@@ -1,4 +1,5 @@
 """Run with Python Playwright, a visible or virtual display, and VSCODE_BINARY."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -70,6 +71,52 @@ def exercise(page, workspace):
     assert json.loads(file.read_text())["nodes"][0]["position"] == original["nodes"][0]["position"]
     backups = list((workspace / ".a8n/backups").glob("*.pre-editor.workflow.json"))
     assert any(json.loads(p.read_text()) == original for p in backups)
+
+
+    # Restore the trigger and edit the business rule through the installed canvas.
+    select.select_option(start["id"])
+    expect(save).to_be_enabled()
+    canvas.locator("#disabled").uncheck()
+    save.click()
+    expect(save).to_be_enabled()
+    select.select_option(branch["id"])
+    expect(save).to_be_enabled()
+    rule = json.loads(params.input_value())
+    condition = rule["conditions"]["conditions"][0]
+    assert condition["rightValue"] == 1000
+    condition["rightValue"] = 1500
+    params.fill(json.dumps(rule, indent=2))
+    save.click()
+    expect(save).to_be_enabled()
+    expect(canvas.locator("#build")).to_be_enabled()
+    evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
+    if evidence:
+        directory = Path(evidence)
+        directory.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=directory / "canvas.png")
+    canvas.locator("#build").click()
+    expect(page.locator(".tab.active").filter(has_text="workflow.ts")).to_be_visible(timeout=20000)
+
+    # Run the exact module produced by the button, in the temporary project.
+    generated = workspace / "generated/workflow.mjs"
+    runner = """import { runWorkflow } from './generated/workflow.mjs';
+console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount}}))));"""
+    output = subprocess.check_output(["node", "--input-type=module", "-e", runner],
+                                     cwd=workspace, text=True)
+    observed = json.loads(output)
+    expected = [
+        {"status": 200, "body": {"amount": 1200, "discount": 0, "total": 1200}},
+        {"status": 200, "body": {"amount": 1500, "discount": 150, "total": 1350}},
+    ]
+    assert observed == expected, observed
+    if evidence:
+        report = {"originalThreshold": 1000, "editedThreshold": 1500,
+                  "inputs": [1200, 1500], "expected": expected, "observed": observed,
+                  "moduleSHA256": hashlib.sha256(generated.read_bytes()).hexdigest()}
+        (directory / "canvas-results.json").write_text(json.dumps(report, indent=2) + "\n")
+        shutil.copy(generated, directory / generated.name)
+        shutil.copy(file, directory / "edited-workflow.json")
+    print("The canvas-compiled module returned totals 1200 and 1350 for inputs 1200 and 1500.")
 
 
 def main():
