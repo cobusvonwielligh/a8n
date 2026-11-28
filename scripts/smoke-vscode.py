@@ -137,6 +137,10 @@ def exercise(page, workspace):
     assert not stale_controls, f"Inspector controls enabled during selection: {stale_controls}"
     expect(save).to_be_enabled()
     assert json.loads(params.input_value()) == third["parameters"]
+    assert canvas.locator('#params-highlight .json-key').count() > 0
+    params.fill(json.dumps(third['parameters']))
+    canvas.locator('#format-json').click()
+    assert '\n' in params.input_value()
     select.select_option(start["id"])
     expect(save).to_be_enabled()
     file = workspace / "workflow.json"
@@ -192,8 +196,11 @@ def exercise(page, workspace):
     box = shape.bounding_box()
     x, y = box["x"] + 18, box["y"] + 20
     page.mouse.move(x, y)
+    before_edges=canvas.locator('.edge').evaluate_all("edges=>edges.map(e=>e.getAttribute('d'))")
     page.mouse.down()
     page.mouse.move(x + 32, y + 16, steps=4)
+    during_edges=canvas.locator('.edge').evaluate_all("edges=>edges.map(e=>e.getAttribute('d'))")
+    assert during_edges != before_edges, 'Edges must follow the dragged node before release'
     page.mouse.up()
     expect(shape).to_have_attribute("transform", "translate(32,16)")
     expect(save).to_be_enabled()
