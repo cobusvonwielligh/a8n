@@ -13,11 +13,11 @@ The extension bundles its own engine; no npm install is required. Node.js is sti
 
 ## CLI
 
-Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.6.tgz`. Check `a8n --version` and run `a8n start` in your project.
+Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.7.tgz`. Check `a8n --version` and run `a8n start` in your project.
 
 ## Optional connections
 
-Use **Configure AI profile** to select a provider and model ID. A8N requests a key only when needed; model usage may cost money. Use **Connect sandbox** for an existing dedicated n8n instance. Neither connection is required for local compilation.
+Use **AI provider setup** to select a provider, model ID and API key. Existing environment keys or VS Code SecretStorage can be reused or replaced. Hosted API usage is separate from chat subscriptions. For a key-free local option, install Ollama, pull a model and keep the local service running. Click **Test** before generating; this sends a minimal request without project data and may incur a small charge. Configure the per-request deadline in **A8N: Model Timeout Seconds** (default 180). Use **Connect sandbox** for an existing dedicated n8n instance. Neither connection is required for local compilation.
 
 ## Troubleshooting
 
@@ -31,8 +31,14 @@ Use **Configure AI profile** to select a provider and model ID. A8N requests a k
 
 ## Publisher setup
 
-The intended Marketplace identifier is `a8nexus-dev.a8nexus-workflow-studio`, pending registration and availability. A maintainer must register or verify ownership of the publisher at [Marketplace publisher management](https://marketplace.visualstudio.com/manage), and configure an authorized publishing credential. Never place credentials in the repository or chat.
+The published extension identifier is `a8nexus-dev.a8nexus-workflow-studio`. Keep it unchanged for updates.
 
-After merging a version bump to `main`, successful push CI automatically triggers **Release A8N**. To run it manually, provide a successful CI run ID for that same commit. It publishes the tested VSIX, npm archive, checksums and actual UI screenshots to GitHub Releases. Optional Marketplace publishing requires the `marketplace` GitHub environment with a `VSCE_PAT` secret, scoped to the authorized publisher. Alternatively upload the tested VSIX manually in publisher management. Marketplace publication is not enabled by default.
+GitHub Releases are created automatically after successful CI on main. Marketplace publication can use Microsoft Trusted Publishing with GitHub Actions OIDC. No PAT or stored publishing secret is needed.
 
-See the [official publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).
+1. In [Marketplace publisher management](https://marketplace.visualstudio.com/manage), open publisher `a8nexus-dev` and select **Trusted Publishing**.
+2. Create a policy named `A8N release` for repository owner `cobusvonwielligh`, repository `a8n`, workflow `release.yml`, environment `marketplace`.
+3. In GitHub repository settings, configure the `marketplace` environment to allow main only and optionally require a reviewer.
+4. Run **Release A8N** from main with its successful CI run ID and select publish_marketplace. This publishes the tested VSIX, not a rebuilt package.
+5. After verifying the first trusted publish, optionally set the repository Actions variable `A8N_AUTO_PUBLISH_MARKETPLACE` to `true`. Future successful main CI runs can then publish to the Marketplace automatically. Do not enable automatic publishing until the policy is ready.
+
+See the [official publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing). Manual VSIX upload remains available.

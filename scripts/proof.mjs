@@ -41,6 +41,11 @@ try{
     .replace('interface OrderInput','interface Error').replace('interface OrderQuote','interface Array'));
   run('context-globals-build',node,[cli,'build',example,'--out',join(ctx,'collision'),'--contract',join(ctx,'collision.json')]);
   run('context-globals-typecheck',tsc,['--strict','--noEmit','--module','NodeNext','--target','ES2022',join(ctx,'collision','context.ts')]);
+  for(const framework of ['express','fastify','next','hono']){
+    const dir=join(ctx,framework);
+    run('framework-'+framework+'-build',node,[cli,'build',example,'--out',dir,'--framework',framework]);
+    run('framework-'+framework+'-typecheck',tsc,['--strict','--noEmit','--module','NodeNext','--target','ES2022',join(dir,'integration.ts')]);
+  }
   run('extension-syntax',npm,['run','check:extension']);
   run('extension-stage',node,[join(root,'scripts','stage-extension.mjs')]);
   run('npm-pack',npm,['pack','--pack-destination',scratch]);

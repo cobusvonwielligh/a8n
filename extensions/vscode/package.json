@@ -2,7 +2,7 @@
   "name": "a8nexus-workflow-studio",
   "displayName": "A8N | Contextual JS/TS Workflow Studio",
   "description": "Design n8n workflows visually and compile supported workflows into contextual JavaScript and TypeScript.",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "publisher": "a8nexus-dev",
   "engines": {
     "vscode": "^1.95.0"
@@ -141,8 +141,24 @@
       {
         "command": "a8nexus.history",
         "title": "A8N: Show Prompt History"
+      },
+      {
+        "command": "a8nexus.testProvider",
+        "title": "A8N: Test AI Provider Connection"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "A8N",
+      "properties": {
+        "a8nexus.modelTimeoutSeconds": {
+          "type": "integer",
+          "default": 180,
+          "minimum": 15,
+          "maximum": 900,
+          "description": "Per-model-request timeout in seconds. Team runs may make multiple requests."
+        }
+      }
+    }
   },
   "scripts": {
     "check": "node --check extension.cjs"

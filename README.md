@@ -11,7 +11,7 @@
 
 A8N turns editable n8n workflows into deterministic, standalone TypeScript. Start locally, add AI when you need it, and review the generated code before shipping.
 
-> **v0.1.6 development candidate.** The publisher has reported the Marketplace listing live; this update is pending verification.
+> **v0.1.7 development candidate.** This update is pending verification.
 
 ## Install
 
@@ -20,7 +20,7 @@ A8N turns editable n8n workflows into deterministic, standalone TypeScript. Star
 | Interface | Installation |
 | --- | --- |
 | VS Code | Install [A8N from the Marketplace](https://marketplace.visualstudio.com/items?itemName=a8nexus-dev.a8nexus-workflow-studio). Alternatively:  Get `a8n.vsix` from [Releases](https://github.com/cobusvonwielligh/a8n/releases) when available, or download a successful [CI build](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml). In VS Code choose **Extensions > Install from VSIX**. |
-| CLI | Get `a8nexus-0.1.6.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.1.6.tgz`. |
+| CLI | Get `a8nexus-0.1.7.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.1.7.tgz`. |
 
 CI downloads require a GitHub account. Extract the `a8n-build-node-22` ZIP first; the CLI archive is inside `proof/`.
 
@@ -32,7 +32,7 @@ CI downloads require a GitHub account. Extract the `a8n-build-node-22` ZIP first
 2. Click **Create starter workflow**, or select your own workflow JSON.
 3. Open the workflow canvas, edit a node and click **Compile**.
 
-Connect an optional AI provider or dedicated n8n sandbox when needed. Secrets are stored in VS Code SecretStorage.
+Choose detected or manual project context, a native framework adapter and an optional custom system prompt. Configure an AI provider and use Test before sending your first prompt. Connect a dedicated n8n sandbox when needed. Secrets are stored in VS Code SecretStorage.
 
 ### Terminal
 

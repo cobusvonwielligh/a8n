@@ -66,3 +66,7 @@ Marketplace display name changed to A8N - Workflow-to-TypeScript Studio. Availab
 ### v0.1.6 development candidate
 
 Precision grid, aligned control geometry, orthogonal connectors and collapsible inspector. Publisher reports the Marketplace listing live; no change to its identifier or display name. Full CI verification is required for this update.
+
+### v0.1.7 development candidate
+
+Context selection, fixed-template framework handlers and guided AI setup. Live provider-account compatibility remains unverified. The activity feed shows actual stages, not token streaming or private model reasoning.

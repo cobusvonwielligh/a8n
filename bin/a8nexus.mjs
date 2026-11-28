@@ -25,8 +25,9 @@ Create and revise
 Inspect and deliver
   a8n check FILE                            Check compiler compatibility
   a8n inspect FILE                          Inspect graph and compatibility
-  a8n build FILE --out DIR [--contract FILE] [--preset http] [--diff]
+  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono] [--diff]
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
+  a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
   a8n capabilities                          Show supported node versions
 
@@ -36,6 +37,8 @@ Workspace and editor
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
   a8n workspace cache-clear                 Clear local provider responses
   a8n workspace history                     Read local prompt history
+  a8n workspace target                      Detect and display project technology settings
+  a8n workspace target --stdin --yes        Save context settings as JSON
   a8n editor snapshot FILE                  Read the canvas and revision
   a8n editor node FILE --id ID              Inspect node parameters
   a8n editor apply FILE --stdin --yes       Apply local edits with a backup
@@ -81,7 +84,7 @@ function printError(e, json) {
 function parse(args) {
   const pos = [], opts = {};
   const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
-  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size']);
+  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith('--')) { pos.push(a); continue; }
@@ -144,10 +147,18 @@ async function run(args, promptOverride, sessionContext) {
     }
     finally { rl.close(); } return;
   }
+  if(cmd==='provider-test'){
+    invariant(opts.yes,'E2403','Use --yes to approve a minimal provider request');
+    const provider=createProvider({provider:opts.provider??process.env.A8N_PROVIDER,model:opts.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],env:{...process.env,A8N_MODEL_CACHE:'off'}});
+    reportGeneration('Waiting for model response');
+    await provider.complete('Respond with OK.','Connectivity test only. No project data.',{signal:generation.signal});
+    print({connected:true,provider:provider.provider,model:provider.model});return;
+  }
   if(cmd==='workspace'){
     const ws=new Workspace();const [action,file]=rest;
     if(action==='select'){invariant(file,'E2400','Workflow file required');print(await ws.select(file));return;}
     if(action==='status'){print(await ws.status());return;}
+    if(action==='target'){invariant(!opts.stdin||opts.yes,'E2403','Use --stdin --yes to save context settings');print(await ws.target(opts.stdin?JSON.parse(await stdinText(64000)):undefined));return;}
     if (action === 'cache-clear') {
       await modelCache({ ...process.env, A8N_MODEL_CACHE: 'clear' }, process.cwd())(null);
       print({ cleared: true });
@@ -179,8 +190,9 @@ async function run(args, promptOverride, sessionContext) {
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
     const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
+    const target=await ws.target();
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
-    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,memory);
+    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{...memory,target});
     await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});return;
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
@@ -228,7 +240,7 @@ async function run(args, promptOverride, sessionContext) {
       onCacheHit: () => reportGeneration('Reused a validated local provider response'),
     };
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined };
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history} : opts.context ? (await new Workspace(opts.context).target()).effective : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
@@ -247,6 +259,7 @@ async function run(args, promptOverride, sessionContext) {
       invariant(report.passed, 'E2501', `Team review or acceptance failed. Candidate not installed. Review ${reportFile}`);
       workflow = report.workflow;
     } else workflow = await synthesize(provider, { ...input, onAttempt: i => reportGeneration(`Synthesis attempt ${i}/3`) });
+    reportGeneration('Validating candidate and checking workflow revision');
     // Do not overwrite changes made while the model was responding.
     await mkdir(dirname(f),{recursive:true});
     await withWorkflowLock(f,async()=>{
@@ -269,7 +282,8 @@ async function run(args, promptOverride, sessionContext) {
   if (cmd === 'check') { const ir = analyse(await readJson(f)); if (human) summary('Compatible', ir.name + ' · POST /' + ir.graph.path);
     else print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
   if (cmd === 'build') {
-    const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', diff:opts.diff });
+    const framework=opts.framework==='auto'?(await new Workspace().target()).effective.adapter??undefined:opts.framework;
+    const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', framework, diff:opts.diff });
     if (opts.diff) process.stdout.write(build.patch);
     else if (human) summary('Built', Object.keys(build.manifest.artifacts).length + ' artifacts → ' + build.output);
     else print(build);
@@ -284,7 +298,7 @@ async function run(args, promptOverride, sessionContext) {
     if (!report.passed) process.exitCode = 1; return; }
   throw new Error(`Unknown command: ${cmd}`);
 }
-const cancellable = ['prompt','generate'].includes(process.argv[2]);
+const cancellable = ['prompt','generate','provider-test'].includes(process.argv[2]);
 const cancel = () => generation.abort(new Error('Generation cancelled'));
 const receive = message => { if (message?.type === 'cancel') cancel(); };
 if (cancellable) {
