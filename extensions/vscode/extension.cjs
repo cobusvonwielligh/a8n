@@ -116,7 +116,7 @@ function activate(context) {
     const keyNames={openai:'OPENAI_API_KEY',anthropic:'ANTHROPIC_API_KEY',gemini:'GEMINI_API_KEY',openrouter:'OPENROUTER_API_KEY'};
     const extra={};
     if(provider!=='ollama') { let key=await context.secrets.get(`provider.${provider}`);if(!key){key=await vscode.window.showInputBox({prompt:`${provider} API key`,password:true,ignoreFocusOut:true});if(!key)return;await context.secrets.store(`provider.${provider}`,key);}extra[keyNames[provider]]=key; }
-    if(await vscode.window.showWarningMessage(`Send prompt, current workflow, repository metadata and recent prompt history to ${provider}? ${teamSize} AI role(s). Review for secrets. The local workflow may be replaced.`,{modal:true},'Continue')!=='Continue')return;
+    if(await vscode.window.showWarningMessage(`Send prompt, current workflow, selected technology context, custom system guidance and recent prompt history to ${provider}? ${teamSize} AI role(s). Review for secrets. The local workflow may be replaced.`,{modal:true},'Continue')!=='Continue')return;
     saved(f);
     const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Generating workflow',cancellable:true},
       (progress,token)=>cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt,{progress,token}));
@@ -148,6 +148,10 @@ function activate(context) {
     const sub=panel.webview.onDidReceiveMessage(m=>{pending=pending.then(()=>handle(m),()=>handle(m));});
     panel.onDidDispose(()=>{disposed=true;sub.dispose();});
     panel.webview.html=renderCanvas();
+  }
+  async function sendTarget(v,settings){
+    try{guard();const args=['workspace','target',...(settings===undefined?[]:['--stdin','--yes'])];const response=JSON.parse(await cli(args,{},settings===undefined?undefined:JSON.stringify(settings)));if(view===v)await v.webview.postMessage({type:'target',target:response});}
+    catch(error){if(view===v)await v.webview.postMessage({type:'targetError',message:error.message});}
   }
   async function action(name,draft) {
     if(busy)return;busy=true;errorText='';resultText='';progressText='Working…';refresh();
@@ -242,7 +246,13 @@ function activate(context) {
             if(!busy&&view===v){await context.workspaceState.update('workflow',file);refresh();}
           }
         } catch(e){if(view===v&&!busy){errorText=e.message;refresh();}}
+        await sendTarget(v);
         return;
+      }
+      if(m.action==='targetLoad'||m.action==='targetSave'){
+        if(busy)return;
+        if(m.action==='targetSave'&&(!m.target||typeof m.target!=='object'||JSON.stringify(m.target).length>64000))return;
+        busy=true;refresh();try{await sendTarget(v,m.action==='targetSave'?m.target:undefined);}finally{busy=false;refresh();}return;
       }
       if(!actions.includes(m.action))return;
       if(m.prompt!==undefined&&(!['generate','team','team10'].includes(m.action)||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000))return;

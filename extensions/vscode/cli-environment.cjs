@@ -34,6 +34,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2200: 'Check provider, model and API key configuration.',
     E2201: 'The provider returned no usable text. Check the selected model.',
     E2202: 'The model could not produce a compatible workflow. Refine the prompt.',
+    E2820: 'Check the selected technologies, context mode and system prompt length.',
     E2810: 'Check node parameters, coordinates and connection settings.',
     E2811: 'Workflow changed on disk. Refresh the canvas before editing again.'
   };

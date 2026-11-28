@@ -140,21 +140,65 @@ summary span { min-width:0;overflow-wrap:anywhere; }
   .canvas span svg,.quick-actions svg { display:none; }
   .canvas { gap:4px; }
 }
+
+/* Context controls share the studio's 4px grid. */
+.target-panel { display:grid;gap:8px;padding:12px;border:1px solid var(--a8n-border);border-radius:4px;background:var(--a8n-surface); }
+.target-heading { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+.target-heading h2 { display:flex;align-items:center;gap:8px; }
+.target-heading svg { color:var(--a8n-accent); }
+.target-panel select { width:100%;height:32px;min-width:0;border:1px solid var(--a8n-border);border-radius:4px;padding:0 8px;background:var(--vscode-dropdown-background);color:var(--vscode-dropdown-foreground); }
+.target-field { display:grid;gap:4px;min-width:0; }
+.target-pills { display:flex;flex-wrap:wrap;gap:4px; }
+.target-pills button { min-height:28px;display:inline-flex;align-items:center;gap:4px;padding:0 8px;border-radius:4px;font-size:11px;line-height:16px;max-width:100%; }
+.target-pills button[aria-pressed="true"] { border-color:var(--a8n-accent);background:color-mix(in srgb,var(--a8n-accent) 13%,transparent); }
+.target-pills button[aria-pressed="true"]::before { content:'✓';font-weight:650;color:var(--a8n-accent); }
+.target-pills button[data-detected="true"] { text-decoration:underline;text-decoration-color:var(--a8n-muted);text-underline-offset:3px; }
+.target-pills button[aria-pressed="true"][data-detected="true"] { text-decoration:none; }
+.target-panel details { border-top:1px solid var(--a8n-border);padding-top:4px; }
+.target-panel summary { display:flex;gap:8px;align-items:center;padding:4px 0; }
+#system-prompt { min-height:112px;border:1px solid var(--a8n-border);border-radius:4px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);padding:8px;font-family:var(--vscode-editor-font-family,monospace);font-size:12px; }
+.target-actions { display:grid;grid-template-columns:1fr 1fr;gap:8px; }
+.target-actions button { display:flex;align-items:center;justify-content:center;gap:4px;padding:0 4px; }
+#target-status { white-space:pre-wrap;overflow-wrap:anywhere; }
 </style></head><body><main><header class="brand"><div><h1>A8N</h1><div class="tagline">Workflow studio</div></div><div class="brand-tile" title="A8N: Intelligence, compiled.">${mark}</div></header>
 <section id="getting-started" class="card onboarding" aria-label="Getting started"><div class="eyebrow">Quick start</div><svg class="starter-art" viewBox="0 0 192 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path opacity=".28" d="M0 16H192M0 32H192M0 48H192M32 0V64M64 0V64M96 0V64M128 0V64M160 0V64"/><path d="M44 32H76V16H108M76 32V48H108"/><rect x="12" y="20" width="32" height="24" rx="2"/><rect x="108" y="4" width="32" height="24" rx="2"/><rect x="108" y="36" width="32" height="24" rx="2"/><path d="M140 16H160V48H140M160 32H180M20 32H36M24 28L20 32L24 36M28 28L32 32L28 36M116 16L122 22L132 10M116 48L122 54L132 42"/></svg><h2>Get started</h2><p>Try A8N locally. No API key or n8n server required.</p><button class="canvas primary" data-action="start">Create starter workflow ${icon('right')}</button><div class="commands"><button data-action="select">Use existing workflow</button><button data-action="installNode">Get Node.js 22+</button></div></section><section class="card" aria-label="Current workflow"><div class="eyebrow">Current workflow</div><div class="context">${icon('file')}<span id="workflow">Select a workflow</span></div><button class="canvas primary" data-action="canvas"><span>${icon('graph')}Open workflow canvas</span>${icon('right')}</button><div class="quick-actions"><button type="button" data-action="build">${icon("code")}<span>Compile</span></button><button type="button" data-action="verify">${icon("check")}<span>Verify</span></button></div></section>
+<section class="target-panel" aria-label="Repository context"><div class="target-heading"><h2>${icon("layers")} Project context</h2><button id="target-detect" class="icon-button" type="button" title="Refresh repository detection" aria-label="Refresh repository detection">${icon("refresh")}</button></div>
+<label class="target-field">Selection mode<select id="target-mode" disabled><option value="auto">Detect from repository</option><option value="manual">Manual selection</option></select></label>
+<label class="target-field">Preferred language<select id="target-language" disabled><option value="auto">Auto-detect</option><option value="typescript">TypeScript</option><option value="javascript">JavaScript</option></select></label>
+<p class="hint" id="target-summary">Loading project context...</p><div class="target-pills" id="target-pills" aria-label="Technology selectors"></div>
+<details id="all-technologies"><summary>All technologies</summary><div class="target-pills" id="target-catalog"></div></details>
+<details><summary>${icon("gear")} System prompt</summary><p class="hint">Optional instructions for every AI role. A8N validation and output constraints remain enforced. Do not include secrets.</p><textarea id="system-prompt" maxlength="12000" aria-label="Custom system prompt" placeholder="Use project naming conventions, strict types, and explicit validation." disabled></textarea></details>
+<div class="target-actions"><button id="target-reset" type="button" disabled>Reset</button><button id="target-save" class="primary" type="button" disabled>${icon("check")} Save</button></div><p id="target-status" class="hint" role="status"></p></section>
 <section><form id="compose"><div class="section-heading"><label for="prompt">${icon("spark")} Workflow prompt</label><button type="button" class="icon-button" data-action="history" title="Prompt history" aria-label="Prompt history">${icon("history")}</button></div><div class="composer"><textarea id="prompt" maxlength="100000" placeholder="Describe a workflow or a change…" aria-describedby="shortcut"></textarea><div class="toolbar"><button type="button" class="model-button" data-action="profile" title="Configure AI model">${icon("gear")}<span id="model-label">Model setup</span></button><select id="roles" aria-label="AI team size"><option value="generate">Single role</option><option value="team">5-role team</option><option value="team10">10-role team</option></select><button class="send" id="send" type="submit" title="Send workflow prompt" aria-label="Send workflow prompt" disabled>${icon('arrow')}</button></div></div><p id="shortcut" class="hint">Ctrl / Cmd + Enter to send</p></form><div class="progress notice" id="progress" role="status"></div><div class="notice" id="result" role="status"></div><div class="notice error" id="error" role="alert"></div></section>
 <section class="tools"><h2 class="eyebrow">Workspace tools</h2><div class="tool-filter">${icon("search")}<input id="tool-search" type="search" aria-label="Filter workspace tools" placeholder="Find a tool"></div>${tools}<p id="no-tools" class="hint" hidden>No matching tools.</p></section></main><script nonce="${nonce}">
 const api=acquireVsCodeApi(),byId=id=>document.getElementById(id),prompt=byId('prompt'),roles=byId('roles'),form=byId('compose');
 const stored=api.getState()||{};prompt.value=typeof stored.prompt==='string'?stored.prompt:'';if(['generate','team','team10'].includes(stored.roles))roles.value=stored.roles;
+let targetData=null,targetDirty=false,targetPending=false;
+const mode=byId('target-mode'),language=byId('target-language'),systemPrompt=byId('system-prompt');
+let selectedTech=new Set();
+function targetConfig(){return {mode:mode.value,language:language.value,technologies:[...selectedTech],systemPrompt:systemPrompt.value};}
+function targetChanged(){targetDirty=true;byId('target-status').textContent='Unsaved context changes. Save before sending a prompt.';renderPills();sync();}
+function renderPills(){if(!targetData)return;const detected=new Set(targetData.detected.technologies);const active=mode.value==='auto'?detected:selectedTech;
+  const make=tech=>{const b=document.createElement('button');b.type='button';b.textContent=tech.label;b.dataset.detected=String(detected.has(tech.id));b.setAttribute('aria-pressed',String(active.has(tech.id)));b.disabled=busy||targetPending;b.addEventListener('click',()=>{if(busy||targetPending)return;if(mode.value==='auto'){selectedTech=new Set(detected);mode.value='manual';}if(selectedTech.has(tech.id))selectedTech.delete(tech.id);else selectedTech.add(tech.id);targetChanged();});return b;};
+  byId('target-pills').replaceChildren(...targetData.catalog.filter(t=>active.has(t.id)).map(make));
+  byId('target-catalog').replaceChildren(...targetData.catalog.map(make));
+  byId('target-summary').textContent=(active.size?active.size+' technologies selected':'No known technologies selected')+' · '+(language.value==='auto'?(targetData.detected.language||'language not detected'):language.value)+(targetData.detected.limited?' · scan limited':'');
+}
+function syncTarget(){const disabled=busy||targetPending;for(const id of ['target-mode','target-language','system-prompt','target-reset'])byId(id).disabled=disabled||!targetData;byId('target-detect').disabled=disabled||targetDirty;byId('target-save').disabled=disabled||!targetData||!targetDirty;document.querySelectorAll('.target-pills button').forEach(b=>b.disabled=disabled);}
+function loadTarget(data){targetData=data;targetPending=false;targetDirty=false;mode.value=data.config.mode;language.value=data.config.language;systemPrompt.value=data.config.systemPrompt;selectedTech=new Set(data.config.technologies);renderPills();byId('target-status').textContent='Context ready. Only known technology metadata is shared.';sync();}
+mode.addEventListener('change',()=>{if(mode.value==='manual'&&targetData)selectedTech=new Set(targetData.detected.technologies);targetChanged();});language.addEventListener('change',targetChanged);systemPrompt.addEventListener('input',()=>{targetDirty=true;byId('target-status').textContent='Unsaved system prompt. Save before sending.';sync();});
+byId('target-reset').addEventListener('click',()=>{mode.value='auto';language.value='auto';selectedTech.clear();systemPrompt.value='';targetChanged();});
+byId('target-detect').addEventListener('click',()=>{if(busy||targetPending||targetDirty)return;targetPending=true;sync();api.postMessage({action:'targetLoad'});});
+byId('target-save').addEventListener('click',()=>{if(busy||targetPending||!targetDirty)return;targetPending=true;sync();api.postMessage({action:'targetSave',target:targetConfig()});});
 let busy=false;function save(){api.setState({prompt:prompt.value,roles:roles.value});}
-function sync(){byId('send').disabled=busy||!prompt.value.trim();roles.disabled=busy;document.querySelectorAll('[data-action]').forEach(b=>b.disabled=busy);}
+function sync(){byId('send').disabled=busy||targetPending||targetDirty||!prompt.value.trim();syncTarget();roles.disabled=busy;document.querySelectorAll('[data-action]').forEach(b=>b.disabled=busy);}
 prompt.addEventListener('input',()=>{save();sync();});roles.addEventListener('change',save);
-form.addEventListener('submit',e=>{e.preventDefault();if(busy||!prompt.value.trim())return;api.postMessage({action:roles.value,prompt:prompt.value});});
+form.addEventListener('submit',e=>{e.preventDefault();if(busy||targetPending||targetDirty||!prompt.value.trim())return;api.postMessage({action:roles.value,prompt:prompt.value});});
 prompt.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{if(!busy)api.postMessage({action:b.dataset.action});}));
 const search=byId('tool-search');let openGroups=null;
 search.addEventListener('input',()=>{const query=search.value.trim().toLowerCase();const groups=[...document.querySelectorAll('.tools details')];if(query&&!openGroups)openGroups=groups.map(g=>g.open);let count=0;groups.forEach((g,i)=>{const groupMatch=g.querySelector('summary').textContent.toLowerCase().includes(query);let matches=0;g.querySelectorAll('button').forEach(b=>{const show=groupMatch||b.textContent.toLowerCase().includes(query);b.hidden=!show;if(show)matches++;});g.hidden=matches===0;if(matches)count++;if(query)g.open=matches>0;else if(openGroups)g.open=openGroups[i];});if(!query)openGroups=null;byId('no-tools').hidden=count>0||!query;});
-window.addEventListener('message',e=>{const m=e.data;if(m.type==='state'){busy=Boolean(m.busy);byId('workflow').textContent=m.workflow;byId('workflow').title=m.workflow;byId('getting-started').hidden=m.selected===true;byId('model-label').textContent=m.modelLabel||'Model setup';byId('model-label').title=m.modelLabel||'Configure AI model';byId('progress').textContent=m.progress||'';byId('error').textContent=m.error||'';byId('result').textContent=m.result||'';sync();}if(m.type==='sent'&&prompt.value===m.prompt){prompt.value='';save();sync();}});
+window.addEventListener('message',e=>{const m=e.data;if(m.type==='target'){loadTarget(m.target);return;}if(m.type==='targetError'){targetPending=false;byId('target-status').textContent=m.message;sync();return;}if(m.type==='state'){busy=Boolean(m.busy);byId('workflow').textContent=m.workflow;byId('workflow').title=m.workflow;byId('getting-started').hidden=m.selected===true;byId('model-label').textContent=m.modelLabel||'Model setup';byId('model-label').title=m.modelLabel||'Configure AI model';byId('progress').textContent=m.progress||'';byId('error').textContent=m.error||'';byId('result').textContent=m.result||'';sync();}if(m.type==='sent'&&prompt.value===m.prompt){prompt.value='';save();sync();}});
 sync();api.postMessage({action:'ready'});
 </script></body></html>`;
 }

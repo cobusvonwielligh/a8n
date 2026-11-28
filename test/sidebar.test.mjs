@@ -22,7 +22,7 @@ function webview(stored = {}) {
   const messages = [], elements = new Map();
   const window = new EventTarget();
   const el = id => {
-    if (!elements.has(id)) elements.set(id, Object.assign(new EventTarget(), { value: '', textContent: '', disabled: false }));
+    if (!elements.has(id)) elements.set(id, Object.assign(new EventTarget(), { value: '', textContent: '', disabled: false, replaceChildren() {}, setAttribute() {}, dataset: {} }));
     return elements.get(id);
   };
   el('compose').requestSubmit = () => el('compose').dispatchEvent(new Event('submit', { cancelable: true }));
