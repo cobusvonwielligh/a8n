@@ -15,7 +15,7 @@ const help = `A8Nexus / A8N 0.0.3 — Intelligence, compiled.
   a8n init [workflow.json]             create editable demo
   a8n generate <workflow.json> --prompt TEXT --provider NAME --model ID [--team --rounds N --fixtures FILE]
   a8n check <workflow.json>            compiler compatibility
-  a8n build <workflow.json> --out DIR   deterministic TypeScript + JS [--contract FILE] [--preset http]
+  a8n build <workflow.json> --out DIR   deterministic TypeScript + JS [--contract FILE] [--preset http] [--diff]
   a8n verify <workflow.json> --fixtures FILE [--reference-url URL --yes]
   a8n inspect <workflow.json>          graph and compatibility preview
   a8n context [repository]             metadata-only project scan
@@ -51,7 +51,7 @@ Keys are never accepted as arguments or stored by the CLI.
 `;
 function parse(args) {
   const pos = [], opts = {};
-  const flags = new Set(['json', 'yes', 'help', 'draft', 'team', 'apply', 'stdin', 'remember']);
+  const flags = new Set(['json', 'yes', 'help', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
   const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -214,7 +214,12 @@ async function run(args, promptOverride, sessionContext) {
   }
   if (cmd === 'inspect') { print(inspectDraft(await readJson(f))); return; }
   if (cmd === 'check') { const ir = analyse(await readJson(f)); print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
-  if (cmd === 'build') { print(await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library' })); return; }
+  if (cmd === 'build') {
+    const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', diff:opts.diff });
+    if (opts.diff) process.stdout.write(build.patch);
+    else print(build);
+    return;
+  }
   if (cmd === 'verify') { invariant(opts.fixtures, 'E2400', '--fixtures required'); invariant(!opts['reference-url'] || opts.yes, 'E2403', 'Live reference execution requires --yes and a dedicated sandbox endpoint'); const report = await verifyFile(f, opts.fixtures, { referenceUrl: opts['reference-url'] }); print(report); if (!report.passed) process.exitCode = 1; return; }
   throw new Error(`Unknown command: ${cmd}`);
 }

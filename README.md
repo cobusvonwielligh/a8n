@@ -50,6 +50,8 @@ a8n n8n status workflow.json
 a8n n8n diff workflow.json
 a8n n8n pull workflow.json
 a8n check workflow.json
+# Preview the patch relative to the output directory (requires Git). Empty output means no changes.
+a8n build workflow.json --out generated --diff
 a8n build workflow.json --out generated
 ```
 
