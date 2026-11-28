@@ -34,6 +34,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2402: 'This workflow is local only. Push or adopt it before opening the full n8n editor. AI generation and compilation do not require n8n.',
     E2403: 'The operation requires confirmation before sending data or changing files.',
     E2801: 'The local workspace profile or history is invalid. Review .a8n/workspace.json; do not delete workflow files.',
+    E2910: 'Project-local Prettier failed. Check the local configuration or disable A8N: Format With Project Prettier, then retry. Existing output was not replaced.',
     E2900: 'Unexpected local engine error. Check the last activity stage and report this code.',
     E2901: 'A required local file or directory was not found. Check the selected workflow and workspace.',
     E2902: 'Local access denied. Check workspace permissions and whether another application has locked a file.',

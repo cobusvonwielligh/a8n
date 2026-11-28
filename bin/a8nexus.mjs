@@ -25,7 +25,7 @@ Create and revise
 Inspect and deliver
   a8n check FILE                            Check compiler compatibility
   a8n inspect FILE                          Inspect graph and compatibility
-  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono] [--diff]
+  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono] [--format auto|prettier|none] [--diff]
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
@@ -88,7 +88,7 @@ function printError(e, json) {
 function parse(args) {
   const pos = [], opts = {};
   const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
-  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework']);
+  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith('--')) { pos.push(a); continue; }
@@ -288,7 +288,7 @@ async function run(args, promptOverride, sessionContext) {
     else print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
   if (cmd === 'build') {
     const framework=opts.framework==='auto'?(await new Workspace().target()).effective.adapter??undefined:opts.framework;
-    const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', framework, diff:opts.diff });
+    const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', framework, format:opts.format??'none', diff:opts.diff });
     if (opts.diff) process.stdout.write(build.patch);
     else if (human) summary('Built', Object.keys(build.manifest.artifacts).length + ' artifacts → ' + build.output);
     else print(build);

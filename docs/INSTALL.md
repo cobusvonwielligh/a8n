@@ -42,3 +42,7 @@ GitHub Releases are created automatically after successful CI on main. Marketpla
 5. After verifying the first trusted publish, optionally set the repository Actions variable `A8N_AUTO_PUBLISH_MARKETPLACE` to `true`. Future successful main CI runs can then publish to the Marketplace automatically. Do not enable automatic publishing until the policy is ready.
 
 See the [official publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing). Manual VSIX upload remains available.
+
+## Project-local formatting
+
+In a trusted VS Code workspace A8N uses the installed project-local Prettier (if present) before writing generated JS/TS and calculating artifact hashes. It honours project configuration and EditorConfig, does not download a formatter, and preserves source-map line references. Project formatter configuration/plugins can execute local code; disable **A8N: Format With Project Prettier** if not desired. CLI formatting is explicit: `a8n build workflow.json --format auto` or `--format prettier` (requires installation). A formatting error stops the build before replacing existing files.

@@ -149,7 +149,9 @@ function activate(context) {
   }
   async function compileSelected(f){
     const target=JSON.parse(await cli(['workspace','target']));
-    const built=JSON.parse(await cli(['build',f,...(target.effective.adapter?['--framework',target.effective.adapter]:[])]));
+    const format=vscode.workspace.getConfiguration('a8nexus').get('formatWithProjectPrettier',true)?'auto':'none';
+    const built=JSON.parse(await cli(['build',f,'--format',format,...(target.effective.adapter?['--framework',target.effective.adapter]:[])]));
+    if(built.manifest.formatter)result('Compiled with project-local Prettier '+built.manifest.formatter.version+'.');
     const base=built.manifest.framework?'integration':'workflow';
     await vscode.window.showTextDocument(vscode.Uri.file(path.join(built.output,base+(target.effective.language==='javascript'?'.mjs':'.ts'))));
   }

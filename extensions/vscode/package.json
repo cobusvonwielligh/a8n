@@ -156,6 +156,11 @@
           "minimum": 15,
           "maximum": 900,
           "description": "Per-model-request timeout in seconds. Team runs may make multiple requests."
+        },
+        "a8nexus.formatWithProjectPrettier": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use installed project-local Prettier and its configuration in trusted workspaces. Never install a formatter automatically."
         }
       }
     }

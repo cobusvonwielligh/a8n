@@ -22,6 +22,7 @@ const definitions = [
  ['svelte','Svelte','frontend',['svelte'],'Separate client components from server-side workflow execution.'],
  ['sveltekit','SvelteKit','framework',['@sveltejs/kit'],'Use server endpoints or actions as adapters, not browser code.'],
  ['astro','Astro','framework',['astro'],'Use server endpoints when available; do not assume SSR is enabled.'],
+ ['prettier','Prettier','tooling',['prettier'],'Follow the project formatter when compiling generated artifacts.'],
  ['vite','Vite','tooling',['vite'],'Treat Vite as build tooling, not a production workflow server.'],
  ['prisma','Prisma','data',['prisma','@prisma/client'],'Keep database access outside the deterministic workflow; do not invent models or queries.'],
  ['drizzle','Drizzle','data',['drizzle-orm'],'Keep database queries at the repository boundary; do not invent schema fields.'],
