@@ -7,3 +7,9 @@ Use a separately installed n8n instance or the experimental Compose recipe in th
 Run `node scripts/live-discount.mjs` with Node 22+ and Docker. The script imports the example into a fresh n8n 1.119.2 container, activates the webhook, and compares the generated function and the HTTP response against the five discount fixtures. It prints the image digest, workflow hash and per-fixture results as JSON, exits unsuccessfully on a mismatch, and removes the disposable container on completion. It requires no n8n credentials.
 
 The recorded [discount reference run](discount-reference.json) used the Linux amd64 image layers directly after Docker exhausted its layer storage. The standalone container launcher has not been verified end to end.
+
+## Authenticated workflow round trip
+
+On a dedicated loopback n8n instance, complete owner setup and create an API key with workflow create, read, update and delete scopes. With `N8N_URL` and `N8N_API_KEY` set in the environment, run `node scripts/live-bridge.mjs`. It creates a uniquely named inactive workflow through the CLI, pushes a local rename, changes a node position through the public API, pulls that change and checks the local backup and sync status. It deletes its test workflow on exit.
+
+This check passed against n8n 1.119.2 on Linux amd64 using the unpacked image identified in the discount reference report. The sandbox owner created the key through the same authenticated requests used by n8n's settings UI. The remote position edit exercises the public API independently of a browser-editor save.
