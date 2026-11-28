@@ -180,7 +180,7 @@ async function run(args, promptOverride, sessionContext) {
     invariant(!existing || opts.yes, 'E2403', 'File exists; use --yes to approve replacement and provider submission');
     if (existing) analyse(existing);
     const provider = createProvider({ provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history,omittedHistoryEntries:sessionContext.omitted || undefined} : opts.context ? await scanContext(opts.context) : undefined };
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
@@ -205,6 +205,7 @@ async function run(args, promptOverride, sessionContext) {
       generation.signal.throwIfAborted();
       const current = await optionalJson(f);
       invariant(hash(current ?? null) === hash(existing ?? null), 'E2103', 'Local workflow changed during generation. Retry.');
+      if (existing && hash(current) === hash(workflow)) return;
       if (existing) {
         const folder = join(dirname(f), '.a8n', 'backups');
         await mkdir(folder, { recursive: true, mode: 0o700 });
