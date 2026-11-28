@@ -2,6 +2,8 @@
 
 ## 0.1.6
 
+- Refined Marketplace display name to A8N | Contextual JS/TS Workflow Studio; extension identifier remains unchanged.
+
 - Aligned UI controls to a 4px spacing scale, with 16px icons and 32px control heights.
 - Added orthogonal workflow connectors, square grid, sharper node cards and a collapsible inspector.
 - Added geometry assertions to the installed VS Code smoke test.

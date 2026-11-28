@@ -1,4 +1,4 @@
-# A8N - Workflow-to-TypeScript Studio
+# A8N | Contextual JS/TS Workflow Studio
 
 **Edit workflows visually. Compile to native TypeScript.**
 

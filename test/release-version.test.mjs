@@ -33,7 +33,7 @@ test('Marketplace identity matches release configuration and versioned package m
   assert.equal(lock.packages[''].version,pkg.version);
   assert.equal(extension.name,'a8nexus-workflow-studio');
   assert.equal(extension.publisher,'a8nexus-dev');
-  assert.equal(extension.displayName,'A8N - Workflow-to-TypeScript Studio');
+  assert.equal(extension.displayName,'A8N | Contextual JS/TS Workflow Studio');
   const release=await readFile(new URL('../.github/workflows/release.yml',import.meta.url),'utf8');
   assert.ok(release.includes('assert p["name"] == "'+extension.name+'"'));
   const guide=await readFile(new URL('../docs/INSTALL.md',import.meta.url),'utf8');
