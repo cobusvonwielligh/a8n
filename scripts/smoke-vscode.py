@@ -56,6 +56,36 @@ def exercise(page, workspace):
     assert json.loads(params.input_value()) == third["parameters"]
     select.select_option(start["id"])
     expect(save).to_be_enabled()
+    file = workspace / "workflow.json"
+    unchanged = file.read_bytes()
+    params.fill("{invalid")
+    save.click()
+    expect(canvas.locator("#status")).to_contain_text("valid JSON")
+    expect(params).to_have_value("{invalid")
+    assert file.read_bytes() == unchanged
+    params.fill("[]")
+    save.click()
+    expect(canvas.locator("#status")).to_contain_text("E2810")
+    expect(save).to_be_enabled()
+    expect(params).to_have_value("[]")
+    assert file.read_bytes() == unchanged
+    external = json.loads(unchanged)
+    external["name"] += " (external edit)"
+    file.write_text(json.dumps(external))
+    external_bytes = file.read_bytes()
+    params.fill(json.dumps(start["parameters"]))
+    save.click()
+    expect(canvas.locator("#status")).to_contain_text("E2811")
+    expect(save).to_be_disabled()
+    expect(params).to_be_disabled()
+    assert file.read_bytes() == external_bytes
+    canvas.locator("#refresh").click()
+    expect(canvas.locator("#title")).to_have_text(external["name"])
+    expect(save).to_be_enabled()
+    file.write_bytes(unchanged)
+    canvas.locator("#refresh").click()
+    expect(canvas.locator("#title")).to_have_text(original["name"])
+    expect(save).to_be_enabled()
     updated = {**start["parameters"], "path": "edited-from-canvas"}
     params.fill(json.dumps(updated))
     canvas.locator("#disabled").check()

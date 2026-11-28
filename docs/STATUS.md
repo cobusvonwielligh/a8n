@@ -39,3 +39,8 @@
 - Standalone Node HTTP target; actual subprocess and socket tests, plus 2,001 threshold oracle checks. Adapter error statuses are not n8n equivalence claims.
 - Linked reference verification checks stable saved revision and available publication version IDs. Execution history metadata retrieval; not per-node trace payloads.
 - Reproducible offline proof command; for the original v0.0.2 baseline.
+
+### v0.1.1 development candidate
+
+- HTTP, network, malformed JSON and timeout diagnostics; preserve cancellation and never automatically retry mutations.
+- Safe VS Code recovery hints and revision-conflict refresh. CI must verify the new regression cases. Hosted provider failure coverage and exhaustive redaction remain unverified.

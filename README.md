@@ -6,7 +6,7 @@ Agent → n8n → Nexus: the bridge between executable AI-designed logic and nat
 
 A8N is an experimental local-first developer tool. Design a workflow with an AI model or by hand, open it in the real n8n editor, change any node you wish, pull the saved draft, and compile the supported subset into standalone TypeScript. Compilation itself is deterministic and uses no AI, network calls, or n8n runtime.
 
-**v0.1.0 development candidate.** The sidebar puts the selected workflow, prompt composer and canvas actions together. Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. A constrained local Qwen model produced a three-node workflow. The inference record includes the rejected drafts and the accepted prompt. See the [verification scope](docs/STATUS.md).
+**v0.1.1 development candidate.** The sidebar puts the selected workflow, prompt composer and canvas actions together. Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. A constrained local Qwen model produced a three-node workflow. The inference record includes the rejected drafts and the accepted prompt. See the [verification scope](docs/STATUS.md).
 
 ## Prompt costs and local storage
 

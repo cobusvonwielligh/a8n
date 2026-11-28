@@ -2,7 +2,7 @@
   "name": "a8nexus-vscode",
   "displayName": "A8Nexus \u2014 Workflow Bridge",
   "description": "A8N: edit n8n workflows visually, synchronise changes and compile native code.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "a8nexus-dev",
   "engines": {
     "vscode": "^1.95.0"
