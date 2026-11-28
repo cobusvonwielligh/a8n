@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3 (development)
+
+- Compact corner branding, model-aware composer, quick workflow actions and searchable tools.
+- Shared visual tokens, high contrast styles, keyboard focus and reduced motion support.
+- Bounded graph zoom and an organized inspector with readiness feedback.
+- Consistent preview branding and expanded installed-extension UI regression coverage.
+
 ## 0.1.2 (development)
 
 - Added offline starter workflow and Node.js runtime readiness checks.

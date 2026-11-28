@@ -32,10 +32,20 @@ def exercise(page, workspace):
     expect(starter).to_be_visible()
     expect(sidebar.locator(".brand h1")).to_have_text("A8N")
     expect(sidebar.locator(".brand-mark")).to_be_visible()
+    assert sidebar.locator('.brand-tile').bounding_box()['x'] > sidebar.locator('.brand h1').bounding_box()['x']
+    expect(sidebar.locator('#model-label')).to_have_text('Model setup')
+    search=sidebar.locator('#tool-search')
+    search.fill('execution')
+    expect(sidebar.locator('.tools button[data-action="executions"]')).to_be_visible()
+    expect(sidebar.locator('.tools button[data-action="adopt"]')).not_to_be_visible()
+    search.fill('not-a-real-tool')
+    expect(sidebar.locator('#no-tools')).to_be_visible()
+    search.fill('')
+    expect(sidebar.locator('#no-tools')).not_to_be_visible()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
         directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
         directory.mkdir(parents=True, exist_ok=True)
-        sidebar.locator("body").screenshot(path=directory / "onboarding.png")
+        page.screenshot(path=directory / "onboarding.png")
     starter.click()
     expect(sidebar.locator("#workflow")).to_have_text("workflow.json", timeout=30000)
     expect(sidebar.locator("#result")).to_contain_text("Starter workflow ready")
@@ -46,7 +56,7 @@ def exercise(page, workspace):
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
         directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
         directory.mkdir(parents=True, exist_ok=True)
-        sidebar.locator("body").screenshot(path=directory / "sidebar.png")
+        page.screenshot(path=directory / "sidebar.png")
     sidebar.locator('button[data-action="canvas"]').click()
     canvas = webview(page, "#nodes")
     select = canvas.locator("#nodes")
@@ -58,6 +68,19 @@ def exercise(page, workspace):
     expect(canvas.locator('.canvas-heading .brand-mark')).to_be_visible()
     expect(canvas.locator('.node-branch')).to_have_count(1)
     expect(canvas.locator('.node-transform')).to_have_count(2)
+    graph=canvas.locator('#graph')
+    original_width=int(graph.get_attribute('width'))
+    canvas.locator('#zoom-in').click()
+    expect(canvas.locator('#zoom-level')).to_have_text('125%')
+    assert abs(int(graph.get_attribute('width')) - original_width * 1.25) <= 0.5
+    canvas.locator('#zoom-out').click()
+    expect(canvas.locator('#zoom-level')).to_have_text('100%')
+    canvas.locator('#zoom-out').click()
+    expect(canvas.locator('#zoom-level')).to_have_text('75%')
+    canvas.locator('#zoom-reset').click()
+    expect(canvas.locator('#zoom-level')).to_have_text('100%')
+    assert int(graph.get_attribute('width')) == original_width
+    expect(canvas.locator('#inspector-state')).to_contain_text('Ready')
     # Switch twice in the same event turn, while the first host lookup is pending.
     stale_controls = select.evaluate("""(select, ids) => {
       for (const id of ids) {
@@ -94,6 +117,7 @@ def exercise(page, workspace):
     expect(canvas.locator("#status")).to_contain_text("E2811")
     expect(save).to_be_disabled()
     expect(params).to_be_disabled()
+    expect(canvas.locator('#inspector-state')).to_have_text('Refresh required')
     assert file.read_bytes() == external_bytes
     canvas.locator("#refresh").click()
     expect(canvas.locator("#title")).to_have_text(external["name"])

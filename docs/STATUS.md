@@ -49,3 +49,8 @@
 
 - Offline starter onboarding, Node.js runtime checks, branded theme-aware studio and canvas, 256px Marketplace icon.
 - CI packages the VSIX and captures screenshots from the installed extension. The manual release workflow promotes the exact successful CI build. Marketplace publication requires a registered publisher and an authorized publishing credential; it is not yet confirmed.
+
+### v0.1.3 development candidate
+
+- Studio design-system pass, compact corner mark, model profile label, searchable tools, canvas zoom and improved inspector.
+- UI checks cover installed VS Code interactions. Full cross-platform and visual contrast verification remains outstanding until tested.

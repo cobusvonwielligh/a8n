@@ -16,7 +16,7 @@ test('release manifests upgrade supported compiler versions and protect unknown 
   const path = join(output, 'manifest.json');
   const { manifest } = await buildFile(workflow, output);
   assert.equal(manifest.compiler, pkg.version);
-  for (const compiler of ['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1']) {
+  for (const compiler of ['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1', '0.1.2']) {
     await writeFile(path, JSON.stringify({ ...manifest, compiler }));
     await buildFile(workflow, output);
     assert.equal(JSON.parse(await readFile(path)).compiler, pkg.version);

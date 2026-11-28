@@ -74,3 +74,13 @@ test('sidebar uses the A8N mark and theme-aware controls without remote assets',
   assert.match(html,/body\.vscode-light/);
   assert.doesNotMatch(html,/<img|<link|https?:\/\//);
 });
+
+
+test('model label and workflow path are presented as text, not executable markup', () => {
+  const view=webview();
+  view.receive({type:'state',selected:true,workflow:'very-long-workflow.json',modelLabel:'<img src=x onerror=alert(1)>'});
+  assert.equal(view.el('model-label').textContent,'<img src=x onerror=alert(1)>');
+  assert.equal(view.el('workflow').title,'very-long-workflow.json');
+  view.receive({type:'state',selected:true,workflow:'other.json'});
+  assert.equal(view.el('model-label').textContent,'Model setup');
+});
