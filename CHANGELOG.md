@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.6
+
+- Refined Marketplace display name to A8N | Contextual JS/TS Workflow Studio; extension identifier remains unchanged.
+
+- Aligned UI controls to a 4px spacing scale, with 16px icons and 32px control heights.
+- Added orthogonal workflow connectors, square grid, sharper node cards and a collapsible inspector.
+- Added geometry assertions to the installed VS Code smoke test.
+- Preserved Marketplace identity and prior compiler upgrade compatibility.
+
+## 0.1.5
+
+- Changed the Marketplace display name to "A8N - Workflow-to-TypeScript Studio" to address a separate display-name collision.
+- Preserved the package identifier, branding, functionality and compiler upgrade compatibility.
+
 ## 0.1.4
 
 - Changed the Marketplace package identity to `a8nexus-dev.a8nexus-workflow-studio` to avoid the previously reported naming conflict.

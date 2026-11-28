@@ -34,6 +34,19 @@ def exercise(page, workspace):
     expect(sidebar.locator(".brand-mark")).to_be_visible()
     assert sidebar.locator('.brand-tile').bounding_box()['x'] > sidebar.locator('.brand h1').bounding_box()['x']
     expect(sidebar.locator('#model-label')).to_have_text('Model setup')
+    # Verify layout geometry from the real installed webview, not from CSS text.
+    geometry = sidebar.locator('.toolbar').evaluate("""toolbar => {
+      const roles=toolbar.querySelector('#roles').getBoundingClientRect();
+      const send=toolbar.querySelector('#send').getBoundingClientRect();
+      const model=toolbar.querySelector('.model-button').getBoundingClientRect();
+      const icon=toolbar.querySelector('#send svg').getBoundingClientRect();
+      return {rolesHeight:roles.height,sendHeight:send.height,modelHeight:model.height,
+        aligned:Math.abs(roles.top-send.top)<1,iconWidth:icon.width,iconHeight:icon.height,
+        centered:Math.abs(icon.left+icon.width/2-send.left-send.width/2)<1};
+    }""")
+    assert geometry["rolesHeight"] == geometry["sendHeight"] == geometry["modelHeight"] == 32, geometry
+    assert geometry["aligned"] and geometry["centered"], geometry
+    assert geometry["iconWidth"] == geometry["iconHeight"] == 16, geometry
     search=sidebar.locator('#tool-search')
     search.fill('execution')
     expect(sidebar.locator('.tools button[data-action="executions"]')).to_be_visible()
@@ -81,6 +94,23 @@ def exercise(page, workspace):
     expect(canvas.locator('#zoom-level')).to_have_text('100%')
     assert int(graph.get_attribute('width')) == original_width
     expect(canvas.locator('#inspector-state')).to_contain_text('Ready')
+    toggle=canvas.locator('#toggle-inspector')
+    toggle.click()
+    expect(toggle).to_have_attribute('aria-expanded','false')
+    expect(canvas.locator('#inspector')).not_to_be_visible()
+    toggle.click()
+    expect(toggle).to_have_attribute('aria-expanded','true')
+    expect(save).to_be_enabled()
+    edges=canvas.locator('.edge').evaluate_all("edges => edges.map(e=>e.getAttribute('d'))")
+    assert edges and all(' H ' in e and ' V ' in e and ' C ' not in e for e in edges), edges
+    rect=canvas.locator('.node > rect:first-of-type').first
+    expect(rect).to_have_attribute('width','176')
+    expect(rect).to_have_attribute('height','64')
+    fields=canvas.locator('.field-pair').first.evaluate("""pair=>{
+      const [a,b]=[...pair.querySelectorAll('input')].map(e=>e.getBoundingClientRect());
+      return {sameTop:Math.abs(a.top-b.top)<1,sameWidth:Math.abs(a.width-b.width)<1,height:a.height};
+    }""")
+    assert fields["sameTop"] and fields["sameWidth"] and fields["height"]>=32, fields
     # Switch twice in the same event turn, while the first host lookup is pending.
     stale_controls = select.evaluate("""(select, ids) => {
       for (const id of ids) {

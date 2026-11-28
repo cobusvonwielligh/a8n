@@ -52,6 +52,7 @@ jobs:
               assert p["version"] == version
               assert p["publisher"] == "a8nexus-dev"
               assert p["name"] == "a8nexus-workflow-studio"
+              assert p["displayName"] == "A8N | Contextual JS/TS Workflow Studio"
               assert "extension/marketplace-icon.png" in z.namelist()
           with tarfile.open(f"build/proof/a8nexus-{version}.tgz") as t:
               assert json.load(t.extractfile("package/package.json"))["version"] == version

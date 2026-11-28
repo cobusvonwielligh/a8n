@@ -1,8 +1,8 @@
 {
   "name": "a8nexus-workflow-studio",
-  "displayName": "A8Nexus: Workflow Bridge",
-  "description": "A8N: edit n8n workflows visually, synchronise changes and compile native code.",
-  "version": "0.1.4",
+  "displayName": "A8N | Contextual JS/TS Workflow Studio",
+  "description": "Design n8n workflows visually and compile supported workflows into contextual JavaScript and TypeScript.",
+  "version": "0.1.6",
   "publisher": "a8nexus-dev",
   "engines": {
     "vscode": "^1.95.0"

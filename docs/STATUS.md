@@ -58,3 +58,11 @@
 ### v0.1.4
 
 Marketplace package identifier updated to `a8nexus-dev.a8nexus-workflow-studio`. Publication and name acceptance must be verified by the Marketplace. The v0.1.3 UI and functionality are preserved.
+
+### v0.1.5
+
+Marketplace display name changed to A8N - Workflow-to-TypeScript Studio. Availability remains subject to Marketplace validation.
+
+### v0.1.6 development candidate
+
+Precision grid, aligned control geometry, orthogonal connectors and collapsible inspector. Publisher reports the Marketplace listing live; no change to its identifier or display name. Full CI verification is required for this update.
