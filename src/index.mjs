@@ -17,3 +17,5 @@ export { Workspace, workspaceFile } from './workspace.mjs';
 export { editorSnapshot, nodeSnapshot, editDraft, applyEdits, undoEdit } from './editor.mjs';
 
 export { detectTechnologies, effectiveTarget, technologyCatalog, validateTarget } from './repo-target.mjs';
+
+export { emitFrameworkAdapter, adapterFrameworks } from './framework-target.mjs';

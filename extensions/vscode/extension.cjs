@@ -122,6 +122,12 @@ function activate(context) {
       (progress,token)=>cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt,{progress,token}));
     return response !== undefined;
   }
+  async function compileSelected(f){
+    const target=JSON.parse(await cli(['workspace','target']));
+    const built=JSON.parse(await cli(['build',f,...(target.effective.adapter?['--framework',target.effective.adapter]:[])]));
+    const base=built.manifest.framework?'integration':'workflow';
+    await vscode.window.showTextDocument(vscode.Uri.file(path.join(built.output,base+(target.effective.language==='javascript'?'.mjs':'.ts'))));
+  }
   async function canvas(f){
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
     let pending=Promise.resolve(),disposed=false;
@@ -143,7 +149,7 @@ function activate(context) {
         await post({ type: 'status', text: 'Last canvas edit undone.' });
       }
       else if(m.action==='open'){const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');if(target.origin!==configured.origin)throw new Error('Editor origin does not match configured sandbox.');await vscode.env.openExternal(await vscode.env.asExternalUri(vscode.Uri.parse(url)));}
-      else if(m.action==='build'){await cli(['build',f]);await vscode.window.showTextDocument(vscode.Uri.file(path.join(path.dirname(f),'generated','workflow.ts')));}
+      else if(m.action==='build'){await compileSelected(f);}
     }catch(e){if(!disposed)await post({type:'error',action:m.action,request:m.request,code:e.code,message:e.message});}}
     const sub=panel.webview.onDidReceiveMessage(m=>{pending=pending.then(()=>handle(m),()=>handle(m));});
     panel.onDidDispose(()=>{disposed=true;sub.dispose();});
@@ -198,7 +204,7 @@ function activate(context) {
         if(target.origin!==configured.origin)throw new Error('Editor origin does not match configured sandbox.');
         await vscode.env.openExternal(await vscode.env.asExternalUri(vscode.Uri.parse(url)));
       } else if(name==='build') {
-        await cli(['build',f]);await vscode.window.showTextDocument(vscode.Uri.file(path.join(path.dirname(f),'generated','workflow.ts')));
+        await compileSelected(f);
       } else if(name==='status'||name==='diff'||name==='executions') {
         const out=await cli(['n8n',name,f]);await showResult(out);return;
       } else if(name==='merge') {

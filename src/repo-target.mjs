@@ -1,6 +1,7 @@
 import { lstat, readdir, realpath, open } from 'node:fs/promises';
 import { join, relative, sep, isAbsolute } from 'node:path';
 import { invariant, isObject } from './util.mjs';
+import { adapterFrameworks } from './framework-target.mjs';
 
 // Only fixed, reviewed technology labels and guidance leave the detector.
 // Never read source code, env files, dependency versions or arbitrary scripts.
@@ -36,13 +37,14 @@ const definitions = [
 ];
 export const technologyCatalog=Object.freeze(definitions.map(([id,label,category,packages,guidance])=>Object.freeze({id,label,category,packages:Object.freeze(packages),guidance})));
 const allowed=new Set(technologyCatalog.map(x=>x.id));
-export const defaultTarget=()=>({mode:'auto',language:'auto',technologies:[],systemPrompt:''});
+export const defaultTarget=()=>({mode:'auto',language:'auto',adapter:'auto',technologies:[],systemPrompt:''});
 export function validateTarget(value){
- invariant(isObject(value)&&Object.keys(value).every(k=>['mode','language','technologies','systemPrompt'].includes(k)), 'E2820','Invalid context settings');
+ invariant(isObject(value)&&Object.keys(value).every(k=>['mode','language','adapter','technologies','systemPrompt'].includes(k)), 'E2820','Invalid context settings');
  invariant(['auto','manual'].includes(value.mode)&&['auto','javascript','typescript'].includes(value.language),'E2820','Invalid context mode or language');
  invariant(Array.isArray(value.technologies)&&value.technologies.length<=allowed.size&&value.technologies.every(id=>allowed.has(id)),'E2820','Unknown technology selection');
  invariant(typeof value.systemPrompt==='string'&&value.systemPrompt.length<=12000,'E2820','System prompt must be at most 12000 characters');
- return {mode:value.mode,language:value.language,technologies:technologyCatalog.filter(x=>value.technologies.includes(x.id)).map(x=>x.id),systemPrompt:value.systemPrompt};
+ invariant(['auto','none',...adapterFrameworks].includes(value.adapter??'auto'),'E2820','Unsupported adapter selection');
+ return {mode:value.mode,language:value.language,adapter:value.adapter??'auto',technologies:technologyCatalog.filter(x=>value.technologies.includes(x.id)).map(x=>x.id),systemPrompt:value.systemPrompt};
 }
 const ignored=new Set(['node_modules','dist','build','coverage','vendor','generated','out']);
 async function info(file){try{return await lstat(file);}catch(e){if(e.code==='ENOENT'||e.code==='ENOTDIR')return null;throw e;}}
@@ -80,9 +82,12 @@ export async function detectTechnologies(root=process.cwd()){
 }
 export function effectiveTarget(settings,detected){
  const s=validateTarget(settings);
- const technologies=s.mode==='auto'?detected.technologies:s.technologies;
+ const technologies=[...(s.mode==='auto'?detected.technologies:s.technologies)];
+ const candidates=adapterFrameworks.filter(id=>technologies.includes(id));
+ const adapter=s.adapter==='auto'?(candidates.length===1?candidates[0]:null):s.adapter==='none'?null:s.adapter;
+ if(adapter&&!technologies.includes(adapter))technologies.push(adapter);
  const language=s.language==='auto'?(s.mode==='auto'?detected.language:technologies.includes('typescript')?'typescript':technologies.includes('javascript')?'javascript':null):s.language;
- return {mode:s.mode,language,technologies,moduleSystem:detected.moduleSystem,guidance:technologyCatalog.filter(t=>technologies.includes(t.id)).map(t=>t.label+': '+t.guidance),scope:'Context guides workflow design; generated code requires integration into the application.'};
+ return {mode:s.mode,language,adapter,technologies,moduleSystem:detected.moduleSystem,guidance:technologyCatalog.filter(t=>technologies.includes(t.id)).map(t=>t.label+': '+t.guidance),scope:'Context guides workflow design; generated code requires integration into the application.'};
 }
 export function systemGuidance(value=''){
  invariant(typeof value==='string'&&value.length<=12000,'E2820','System prompt must be at most 12000 characters');

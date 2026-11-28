@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { emitHttpTarget } from './http-target.mjs';
 import { compile } from './compiler.mjs';
 import { emitContextAdapter } from './context-contract.mjs';
+import { emitFrameworkAdapter, adapterFrameworks } from './framework-target.mjs';
 import { readJson, invariant, hash, canonical, endpoint } from './util.mjs';
 export async function scanContext(root = process.cwd()) { const pkg = await readJson(join(root, 'package.json')).catch(() => ({})); const tsconfig = await readFile(join(root, 'tsconfig.json'), 'utf8').catch(() => null); const files = []; async function walk(dir, depth) { if (depth > 4 || files.length >= 200)
     return; for (const entry of (await readdir(join(root, dir), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -48,15 +49,16 @@ async function generatedPatch(changes) {
     }
 }
 
-export async function buildFile(file, out, { functionName = 'runWorkflow', contract, preset = 'library', diff = false } = {}) {
+export async function buildFile(file, out, { functionName = 'runWorkflow', contract, preset = 'library', framework, diff = false } = {}) {
     invariant(['library','http'].includes(preset), 'E2300', 'Unknown build preset');
+    invariant(framework===undefined||adapterFrameworks.includes(framework),'E2821','Unknown framework adapter');
     const result = compile(await readJson(file), { functionName });
     const output = resolve(out);
-    if (diff) return buildOutput(output, result, { functionName, contract, preset, diff });
+    if (diff) return buildOutput(output, result, { functionName, contract, preset, framework, diff });
     await mkdir(output, { recursive: true });
     const directory = await realpath(output);
     const built = await withWorkflowLock(join(directory, 'manifest.json'), () =>
-        buildOutput(directory, result, { functionName, contract, preset, diff }));
+        buildOutput(directory, result, { functionName, contract, preset, framework, diff }));
     return { ...built, output };
 }
 
@@ -107,7 +109,7 @@ async function installChanges(directory, changes, snapshots) {
     }
 }
 
-async function buildOutput(output, result, { functionName, contract, preset, diff }) {
+async function buildOutput(output, result, { functionName, contract, preset, framework, diff }) {
     const originalManifest = await readArtifact(output, 'manifest.json');
     const previous = originalManifest === null ? null : JSON.parse(originalManifest);
     const files = { 'workflow.ts': result.ts, 'workflow.mjs': result.js };
@@ -123,6 +125,14 @@ async function buildOutput(output, result, { functionName, contract, preset, dif
         result.manifest.artifacts['context.ts'] = hash(files['context.ts']);
     } else {
         invariant(!previous?.artifacts?.['context.ts'], 'E2600', 'Previous build contains a context adapter; supply the contract or use a new output directory');
+    }
+    if(framework){
+        files['integration.ts']=emitFrameworkAdapter(framework,functionName,'typescript');
+        files['integration.mjs']=emitFrameworkAdapter(framework,functionName,'javascript');
+        result.manifest.framework=framework;
+        for(const name of ['integration.ts','integration.mjs'])result.manifest.artifacts[name]=hash(files[name]);
+    }else{
+        invariant(!previous?.artifacts?.['integration.ts']&&!previous?.artifacts?.['integration.mjs'],'E2821','Previous build contains a framework adapter; select a framework or use a new output directory');
     }
     files['manifest.json'] = JSON.stringify(result.manifest, null, 2) + '\n';
     const changes = [], snapshots = new Map();

@@ -25,7 +25,7 @@ Create and revise
 Inspect and deliver
   a8n check FILE                            Check compiler compatibility
   a8n inspect FILE                          Inspect graph and compatibility
-  a8n build FILE --out DIR [--contract FILE] [--preset http] [--diff]
+  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono] [--diff]
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n context [repository]                  Scan project metadata
   a8n capabilities                          Show supported node versions
@@ -83,7 +83,7 @@ function printError(e, json) {
 function parse(args) {
   const pos = [], opts = {};
   const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
-  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size']);
+  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith('--')) { pos.push(a); continue; }
@@ -232,7 +232,7 @@ async function run(args, promptOverride, sessionContext) {
       onCacheHit: () => reportGeneration('Reused a validated local provider response'),
     };
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history} : opts.context ? (await new Workspace(opts.context).target()).effective : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
@@ -273,7 +273,8 @@ async function run(args, promptOverride, sessionContext) {
   if (cmd === 'check') { const ir = analyse(await readJson(f)); if (human) summary('Compatible', ir.name + ' · POST /' + ir.graph.path);
     else print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
   if (cmd === 'build') {
-    const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', diff:opts.diff });
+    const framework=opts.framework==='auto'?(await new Workspace().target()).effective.adapter??undefined:opts.framework;
+    const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', framework, diff:opts.diff });
     if (opts.diff) process.stdout.write(build.patch);
     else if (human) summary('Built', Object.keys(build.manifest.artifacts).length + ' artifacts → ' + build.output);
     else print(build);
