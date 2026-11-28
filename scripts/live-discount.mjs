@@ -65,8 +65,12 @@ async function verifyRevision(draft, cases, directory) {
     const deadline = Date.now() + 180000;
     while (true) {
       const logs = checkActivation();
-      const response = await fetch(origin + '/healthz/readiness', { signal: AbortSignal.timeout(1500) }).catch(() => null);
-      if (response?.ok && logs.includes('Activated workflow "' + draft.name + '" (ID: ' + id + ')')) break;
+      if (logs.includes('Activated workflow "' + draft.name + '" (ID: ' + id + ')')) {
+        const ready = await fetch(origin + '/healthz/readiness', { signal: AbortSignal.timeout(1500) })
+          .then(async response => { await response.text(); return response.ok; })
+          .catch(() => false);
+        if (ready) break;
+      }
       if (Date.now() >= deadline) throw new Error('n8n startup timed out: ' + logs);
       await delay(500);
     }
