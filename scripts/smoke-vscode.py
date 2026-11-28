@@ -16,8 +16,26 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/discount/workflow.json"
 
 
+def webview(page, selector):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        for frame in page.frames:
+            if frame.locator(selector).count() and frame.locator(selector).first.is_visible():
+                return frame
+        page.wait_for_timeout(100)
+    raise AssertionError(f"Webview control did not appear: {selector}")
+
+
 def exercise(page, workspace):
-    canvas = page.frame_locator("iframe.webview").frame_locator("iframe#active-frame")
+    sidebar = webview(page, "#prompt")
+    sidebar.locator("#prompt").fill("Raise the discount threshold to 1500.")
+    expect(sidebar.locator("#send")).to_be_enabled()
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
+        directory.mkdir(parents=True, exist_ok=True)
+        sidebar.locator("body").screenshot(path=directory / "sidebar.png")
+    sidebar.locator('button[data-action="canvas"]').click()
+    canvas = webview(page, "#nodes")
     select = canvas.locator("#nodes")
     save = canvas.locator("#save")
     params = canvas.locator("#params")
@@ -146,7 +164,7 @@ def main():
         test_entry = temp / "open-canvas.cjs"
         test_entry.write_text("""const vscode = require('vscode');
 exports.run = async () => {
-  await vscode.commands.executeCommand('a8nexus.canvas');
+  await vscode.commands.executeCommand('a8nexus.dashboard.focus');
   await new Promise(() => {}); // The Python runner drives the open webview.
 };
 """)
