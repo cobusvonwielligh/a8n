@@ -28,17 +28,9 @@ Human / model provider / future external agent
         native acceptance + optional reference HTTP comparison
 ```
 
-## Five engineering workstreams
+## Eight engineering pillars
 
-These are ownership boundaries, not a claim that five independent coding agents were executed in this chat.
-
-| Workstream | Owns | This milestone | Next milestone |
-|---|---|---|---|
-| 01 Compiler | `compiler`, `expressions`, `context-contract` | Four node types, strict grammar, deterministic source and mappings | Extract node registry; typed IR; scalar/cardinality schema; AST emitter |
-| 02 Workflow bridge | `bridge`, `sync`, `sandbox` | Public API, adopt, revision checks, structural diff, backups | Real instance conformance, optimistic concurrency, version history, live editor round-trip |
-| 03 Agent intelligence | `providers`, `team` | Six provider adapters and five-role synthesis gate | Tool calling, compact graph DSL, bounded repairs, model budgets, MCP SDK |
-| 04 Developer experience | `bin`, `extensions/vscode`, `scripts` | Interactive command shell, VS Code dashboard, graph preview, native diff editor | Provider profiles, cancellation and diagnostics |
-| 05 Verification and release | `test`, `examples`, `.github`, `docs` | Offline tests, reproducibility, strict typecheck, staging | Docker integration, fuzz/property tests, VS Code Extension Host tests, benchmarks |
+The [engineering ownership table](../AGENTS.md#eight-engineering-pillars) assigns a branch and scope to each pillar. Run `node scripts/workstreams.mjs` to preview the eight worktree commands.
 
 ## Five-role product mode
 

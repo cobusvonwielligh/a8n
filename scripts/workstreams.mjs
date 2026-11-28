@@ -9,7 +9,7 @@ const root=run(['rev-parse','--show-toplevel'],true);
 const base=run(['rev-parse','HEAD'],true);
 const apply=process.argv.includes('--apply');
 const parent=resolve(dirname(root),`${basename(root)}-worktrees`);
-for(const role of ['compiler','bridge','intelligence','dx','verification']){
+for(const role of ['compiler','bridge','intelligence','cli','vscode','context','verification','release']){
   const folder=join(parent,role), branch=`agent/${role}`;
   const existing=spawnSync('git',['-C',root,'show-ref','--verify','--quiet',`refs/heads/${branch}`],{stdio:'ignore'}).status===0;
   const args=existing?['-C',root,'worktree','add',folder,branch]:['-C',root,'worktree','add','-b',branch,folder,base];

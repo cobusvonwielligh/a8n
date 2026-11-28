@@ -2,20 +2,22 @@
 
 A8N is the everyday brand and CLI (`a8n`); A8Nexus is the title and npm package (`a8nexus`). Build AI → editable n8n workflow → tested, contextual, deterministic native code. Do not add ChatGPT co-author trailers. Use authenticated GitHub identity/configuration, not invented authorship. Public repo: cobusvonwielligh/a8n.
 
-## Execution
+## Eight engineering pillars
 
-Use eight isolated coding agents/worktrees if the environment supports delegation. Otherwise work through the same tracks and explicitly report that delegation was unavailable. Select the strongest available coding model at Medium reasoning effort when supported. Preserve existing implementations and tests; coordinate shared contracts before parallel edits. Do not force-push, publish packages, expose secrets, or use production n8n instances. Submit reviewable changes and evidence; no automatic main merges without successful checks.
+Each pillar has an owner and a worktree. Schedule the work in waves within the available concurrency and report how many agents actually ran. Respect the requested model and reasoning settings.
 
-| Branch | Responsibility |
-| --- | --- |
-| agent/compiler | Compiler, typed IR, registry, HTTP Request semantics, deterministic generation |
-| agent/bridge | n8n public API, saved/published revisions, safe sync/merge, edit round trips |
-| agent/intelligence | BYOK, bounded agent repair, provider selection, frozen fixtures, budgets/cancel |
-| agent/cli | Smart terminal UX, prompts, sessions, shared workspace, diagnostics |
-| agent/vscode | Editable canvas, inspector, prompt UI, graph, diffs, n8n editor launch |
-| agent/context | Project contracts, service bindings, reviewable code patches |
-| agent/verification | Live n8n conformance, property/fuzz tests, real HTTP, benchmarks |
-| agent/release | CI, VSIX, npm, docs, integration and security review |
+| Pillar | Branch | Responsibility |
+| --- | --- | --- |
+| Compiler | `agent/compiler` | Typed IR, node capabilities, HTTP Request semantics and deterministic native output |
+| n8n Bridge | `agent/bridge` | Public API, draft and published revisions, synchronization, merge and editor round trips |
+| Intelligence | `agent/intelligence` | Provider contracts, BYOK, bounded repair, frozen fixtures, budgets and cancellation |
+| CLI | `agent/cli` | Terminal commands, prompts, shared workspace, sessions and diagnostics |
+| VS Code | `agent/vscode` | Editable canvas, inspector, prompts, diffs and n8n editor launch |
+| Context | `agent/context` | Repository contracts, service bindings and reviewable generated patches |
+| Verification | `agent/verification` | End-to-end integration from prompt to edited workflow to validated native code, live n8n conformance, property tests and benchmarks |
+| Release | `agent/release` | CI, reproducible npm and VSIX builds, release documentation and security review of secrets, generated code execution and workspace writes |
+
+Preserve existing implementations and tests. Coordinate shared contracts before parallel edits. Submit reviewable changes with test evidence. Avoid force-pushes, package publication, secret exposure and production side effects.
 
 ## Gates
 

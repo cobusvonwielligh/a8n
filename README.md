@@ -139,7 +139,7 @@ The reference endpoint receives real POST requests. A8N compares status and JSON
 
 ## Architecture and engineering
 
-- [Architecture and five workstreams](docs/ARCHITECTURE.md)
+- [Architecture and eight engineering pillars](docs/ARCHITECTURE.md)
 - [Native n8n bridge](docs/BRIDGE.md)
 - [Supported semantics and roadmap](docs/STATUS.md)
 - [Research and license decisions](docs/RESEARCH.md)
