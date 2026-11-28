@@ -10,7 +10,8 @@ const groups = [
 ];
 function renderSidebar() {
   const nonce = randomBytes(16).toString('hex');
-  const tools = groups.map(([label, items]) => '<details><summary>'+icon('right')+label+'</summary><div class="commands">'+items.map(([action, title]) => '<button type="button" data-action="'+action+'">'+title+'</button>').join('')+'</div></details>').join('');
+  const groupIcons = ["file","spark","link","layers","code"];
+  const tools = groups.map(([label, items],i) => '<details><summary>'+icon(groupIcons[i])+'<span>'+label+'</span>'+icon("right")+'</summary><div class="commands">'+items.map(([action, title]) => '<button type="button" data-action="'+action+'">'+title+'</button>').join('')+'</div></details>').join('');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';"><style nonce="${nonce}">
 ${themeCss}
 * { box-sizing:border-box; }
@@ -66,21 +67,30 @@ textarea::placeholder { color:var(--vscode-input-placeholderForeground); }
 .notice { margin:9px 0 0;padding:9px 10px;border:1px solid var(--a8n-border);border-radius:7px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto; }
 .notice:empty { display:none; }
 .error { color:var(--vscode-errorForeground);border-left:3px solid var(--vscode-errorForeground); }
+.quick-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px; }
+.quick-actions button { display:flex;justify-content:center;align-items:center;gap:4px;padding:5px;min-width:0; }
+.quick-actions svg { width:14px;height:14px;color:var(--a8n-muted); }
+.tool-filter { display:flex;align-items:center;gap:7px;border:1px solid var(--a8n-border);border-radius:7px;padding:0 7px;margin:0 0 8px;color:var(--a8n-muted); }
+.tool-filter:focus-within { border-color:var(--a8n-focus); }
+.tool-filter input { min-width:0;width:100%;padding:7px 0;border:0;background:transparent;color:var(--vscode-input-foreground); }
+.tool-filter input:focus { outline:none; }
 .tools h2 { margin:0 0 8px; }
 .tools details { border:1px solid var(--a8n-border);border-radius:8px;margin-bottom:5px;overflow:hidden; }
 summary { list-style:none;padding:9px 8px;font-weight:500; }
 summary::-webkit-details-marker { display:none; }
-summary svg { width:12px;height:12px;color:var(--a8n-muted); }
-details[open] summary svg { transform:rotate(90deg); }
+summary span { flex:1; }
+summary svg { width:14px;height:14px;color:var(--a8n-muted); }
+summary svg:last-child { width:11px;height:11px; }
+details[open] summary svg:last-child { transform:rotate(90deg); }
 .commands { display:grid;gap:3px;padding:0 5px 6px 18px; }
 .commands button { text-align:left;padding:5px 7px;border-color:transparent; }
 .onboarding .commands { padding:8px 0 0; }
 .progress { font-size:12px;color:var(--a8n-muted); }
-@media (max-width:220px) { body {padding:10px 7px;} .card{padding:8px;} .brand{gap:7px;} .toolbar{gap:5px;} }
+@media (max-width:220px) { body {padding:10px 7px;} .card{padding:8px;} .brand{gap:7px;} .toolbar{gap:4px;} .canvas span{min-width:0;gap:4px;} .canvas span svg{display:none;} .quick-actions svg{display:none;} .model-button{max-width:100%;} }
 </style></head><body><main><header class="brand"><div><h1>A8N</h1><div class="tagline">Workflow studio</div></div><div class="brand-tile" title="A8N: Intelligence, compiled.">${mark}</div></header>
-<section id="getting-started" class="card onboarding" aria-label="Getting started"><div class="eyebrow">Quick start</div><h2>Get started</h2><p>Try A8N locally. No API key or n8n server required.</p><button class="canvas primary" data-action="start">Create starter workflow ${icon('right')}</button><div class="commands"><button data-action="select">Use existing workflow</button><button data-action="installNode">Get Node.js 22+</button></div></section><section class="card" aria-label="Current workflow"><div class="eyebrow">Current workflow</div><div class="context">${icon('file')}<span id="workflow">Select a workflow</span></div><button class="canvas" data-action="canvas"><span>${icon('graph')}Open workflow canvas</span>${icon('right')}</button></section>
+<section id="getting-started" class="card onboarding" aria-label="Getting started"><div class="eyebrow">Quick start</div><h2>Get started</h2><p>Try A8N locally. No API key or n8n server required.</p><button class="canvas primary" data-action="start">Create starter workflow ${icon('right')}</button><div class="commands"><button data-action="select">Use existing workflow</button><button data-action="installNode">Get Node.js 22+</button></div></section><section class="card" aria-label="Current workflow"><div class="eyebrow">Current workflow</div><div class="context">${icon('file')}<span id="workflow">Select a workflow</span></div><button class="canvas primary" data-action="canvas"><span>${icon('graph')}Open workflow canvas</span>${icon('right')}</button><div class="quick-actions"><button type="button" data-action="build">${icon("code")}<span>Compile</span></button><button type="button" data-action="verify">${icon("check")}<span>Verify</span></button></div></section>
 <section><form id="compose"><div class="section-heading"><label for="prompt">${icon("spark")} Workflow prompt</label><button type="button" class="icon-button" data-action="history" title="Prompt history" aria-label="Prompt history">${icon("history")}</button></div><div class="composer"><textarea id="prompt" maxlength="100000" placeholder="Describe a workflow or a change…" aria-describedby="shortcut"></textarea><div class="toolbar"><button type="button" class="model-button" data-action="profile" title="Configure AI model">${icon("gear")}<span id="model-label">Model setup</span></button><select id="roles" aria-label="AI team size"><option value="generate">Single role</option><option value="team">5-role team</option><option value="team10">10-role team</option></select><button class="send" id="send" type="submit" title="Send workflow prompt" aria-label="Send workflow prompt" disabled>${icon('arrow')}</button></div></div><p id="shortcut" class="hint">Ctrl / Cmd + Enter to send</p></form><div class="progress notice" id="progress" role="status"></div><div class="notice" id="result" role="status"></div><div class="notice error" id="error" role="alert"></div></section>
-<section class="tools"><h2 class="eyebrow">Workspace tools</h2>${tools}</section></main><script nonce="${nonce}">
+<section class="tools"><h2 class="eyebrow">Workspace tools</h2><div class="tool-filter">${icon("search")}<input id="tool-search" type="search" aria-label="Filter workspace tools" placeholder="Find a tool"></div>${tools}<p id="no-tools" class="hint" hidden>No matching tools.</p></section></main><script nonce="${nonce}">
 const api=acquireVsCodeApi(),byId=id=>document.getElementById(id),prompt=byId('prompt'),roles=byId('roles'),form=byId('compose');
 const stored=api.getState()||{};prompt.value=typeof stored.prompt==='string'?stored.prompt:'';if(['generate','team','team10'].includes(stored.roles))roles.value=stored.roles;
 let busy=false;function save(){api.setState({prompt:prompt.value,roles:roles.value});}
@@ -88,7 +98,9 @@ function sync(){byId('send').disabled=busy||!prompt.value.trim();roles.disabled=
 prompt.addEventListener('input',()=>{save();sync();});roles.addEventListener('change',save);
 form.addEventListener('submit',e=>{e.preventDefault();if(busy||!prompt.value.trim())return;api.postMessage({action:roles.value,prompt:prompt.value});});
 prompt.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
-document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>api.postMessage({action:b.dataset.action})));
+document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>{if(!busy)api.postMessage({action:b.dataset.action});}));
+const search=byId('tool-search');let openGroups=null;
+search.addEventListener('input',()=>{const query=search.value.trim().toLowerCase();const groups=[...document.querySelectorAll('.tools details')];if(query&&!openGroups)openGroups=groups.map(g=>g.open);let count=0;groups.forEach((g,i)=>{const groupMatch=g.querySelector('summary').textContent.toLowerCase().includes(query);let matches=0;g.querySelectorAll('button').forEach(b=>{const show=groupMatch||b.textContent.toLowerCase().includes(query);b.hidden=!show;if(show)matches++;});g.hidden=matches===0;if(matches)count++;if(query)g.open=matches>0;else if(openGroups)g.open=openGroups[i];});if(!query)openGroups=null;byId('no-tools').hidden=count>0||!query;});
 window.addEventListener('message',e=>{const m=e.data;if(m.type==='state'){busy=Boolean(m.busy);byId('workflow').textContent=m.workflow;byId('workflow').title=m.workflow;byId('getting-started').hidden=m.selected===true;byId('model-label').textContent=m.modelLabel||'Model setup';byId('model-label').title=m.modelLabel||'Configure AI model';byId('progress').textContent=m.progress||'';byId('error').textContent=m.error||'';byId('result').textContent=m.result||'';sync();}if(m.type==='sent'&&prompt.value===m.prompt){prompt.value='';save();sync();}});
 sync();api.postMessage({action:'ready'});
 </script></body></html>`;
