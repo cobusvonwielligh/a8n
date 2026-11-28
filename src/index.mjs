@@ -19,3 +19,5 @@ export { editorSnapshot, nodeSnapshot, editDraft, applyEdits, undoEdit } from '.
 export { detectTechnologies, effectiveTarget, technologyCatalog, validateTarget } from './repo-target.mjs';
 
 export { emitFrameworkAdapter, adapterFrameworks } from './framework-target.mjs';
+
+export { executeLocal, executionList, executionDetails, stopExecution, triggerLinked } from './execution.mjs';

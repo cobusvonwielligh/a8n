@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -55,7 +55,11 @@ n8n sandbox
   a8n n8n diff FILE                         List changed nodes and fields
   a8n n8n merge FILE [--apply --yes]         Preview or apply a three-way merge
   a8n n8n resolve FILE --take local|remote --yes
+  a8n execute FILE --stdin                  Run compiled workflow with a JSON body, locally
   a8n n8n executions FILE                   Read recent execution metadata
+  a8n n8n execution FILE --id ID             Inspect an execution and node results
+  a8n n8n trigger FILE --stdin --yes          Trigger a published static POST webhook
+  a8n n8n stop FILE --id ID --yes             Stop a running or waiting execution
   a8n n8n verify FILE --fixtures FILE --yes  Verify against the linked sandbox
 
 Use --json for machine-readable command results. Piped results retain their native format.
@@ -221,6 +225,7 @@ async function run(args, promptOverride, sessionContext) {
     return;
   }
   if (cmd === 'init') { const f = resolve(rest[0] ?? 'workflow.json'); invariant(!await stat(f).catch(e => { if (e.code === 'ENOENT') return null; throw e; }), 'E2401', 'File already exists'); await mkdir(dirname(f),{recursive:true}); await withWorkflowLock(f,async()=>{invariant(!await optionalJson(f),'E2401','File already exists');await writeJson(f,await readJson(examplePath));}); print({ workflow: f }); return; }
+  if(cmd==='execute'){invariant(rest[0]&&opts.stdin,'E2400','Use execute FILE --stdin');print(await executeLocal(rest[0],JSON.parse(await stdinText(256*1024))));return;}
   if (cmd === 'n8n') {
     const [action, file] = rest;
     if (action === 'open') { invariant(file, 'E2400', 'Workflow file required'); const state = await getSyncState(file); invariant(state, 'E2402', 'Push or adopt first'); print(state.editor); return; }
@@ -228,7 +233,10 @@ async function run(args, promptOverride, sessionContext) {
     if (action === 'list') { const page = await bridge.list(opts.cursor); print({ workflows: (page.data ?? []).map(w => ({ id: w.id, name: w.name, active: w.active, updatedAt: w.updatedAt, editor: bridge.editor(w.id) })), nextCursor: page.nextCursor ?? null }); return; }
     invariant(file, 'E2400', 'Workflow file required');
     const sync = new WorkflowSync(bridge, file);
-    if (action === 'executions') { const state=await sync.linked();print(await bridge.executions(state.id,opts.cursor));return; }
+    if(action==='executions'){print(await executionList(bridge,file,opts.cursor));return;}
+    if(action==='execution'){print(await executionDetails(bridge,file,opts.id));return;}
+    if(action==='trigger'){invariant(opts.yes&&opts.stdin,'E2403','Explicit remote trigger requires --stdin --yes');print(await triggerLinked(bridge,file,JSON.parse(await stdinText(256*1024))));return;}
+    if(action==='stop'){invariant(opts.yes,'E2403','Explicit remote stop requires --yes');print(await stopExecution(bridge,file,opts.id));return;}
     if (action === 'verify') { invariant(opts.yes&&opts.fixtures,'E2403','Use --fixtures FILE --yes for live dedicated sandbox execution');const report=await verifyLinked(bridge,file,opts.fixtures,{referenceUrl:opts['reference-url']});print(report);if(!report.passed)process.exitCode=1;return; }
     if (action === 'adopt') { invariant(opts.id, 'E2400', '--id required'); print(await sync.adopt(opts.id)); return; }
     if (action === 'push') { invariant(opts.yes, 'E2403', 'Use --yes to explicitly approve a remote write to a dedicated sandbox'); print(await sync.push({ draft: !!opts.draft })); return; }
