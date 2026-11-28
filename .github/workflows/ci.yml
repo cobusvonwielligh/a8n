@@ -1,0 +1,72 @@
+name: A8N CI
+on: [push, pull_request]
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm test
+      - run: npm run demo
+      - run: npx --yes --package typescript@5.8.3 tsc --strict --noEmit --target ES2022 examples/discount/generated/workflow.ts
+      - run: node bin/a8nexus.mjs build examples/discount/workflow.json --out examples/contextual/generated --contract examples/contextual/contract.json
+      - run: npx --yes --package typescript@5.8.3 tsc --strict --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 examples/contextual/generated/context.ts
+      - run: npm run check:extension
+      - run: node scripts/stage-extension.mjs
+      - run: npm exec --yes --package typescript@5.8.3 -- npm run proof
+      - run: npx --yes --package @vscode/vsce@3.6.2 vsce package --no-dependencies --allow-missing-repository --out ../a8n.vsix
+        working-directory: dist/vscode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a8n-build-node-${{ matrix.node }}
+          path: |
+            dist/a8n.vsix
+            dist/proof
+          if-no-files-found: error
+  canvas:
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.55.0
+      - name: Download VS Code 1.96.4
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://update.code.visualstudio.com/1.96.4/linux-x64/stable -o vscode.tar.gz
+          echo '36afc71e07ad0d94ba4f2e4ae173209d39727f33c0adc30f6b55b5599220373f  vscode.tar.gz' | sha256sum --check
+          tar -xzf vscode.tar.gz
+      - uses: actions/download-artifact@v4
+        with:
+          name: a8n-build-node-22
+          path: ${{ runner.temp }}/a8n-artifact
+      - run: xvfb-run -a python scripts/smoke-vscode.py
+        env:
+          VSCODE_BINARY: ${{ runner.temp }}/VSCode-linux-x64/code
+          VSCODE_NO_SANDBOX: '1'
+          VSCODE_VSIX: ${{ runner.temp }}/a8n-artifact/a8n.vsix
+  n8n-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/live-discount.mjs > discount-reference.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discount-reference
+          path: discount-reference.json

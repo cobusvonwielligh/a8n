@@ -1,0 +1,52 @@
+// Reproducible offline release proof. Does not contact model providers or n8n.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const out=resolve(process.argv[2]??join(root,'dist','proof'));
+mkdirSync(out,{recursive:true});
+const scratch=mkdtempSync(join(tmpdir(),'a8n-proof-'));
+const npm=process.platform==='win32'?'npm.cmd':'npm';
+const tsc=process.platform==='win32'?'tsc.cmd':'tsc';
+const node=process.execPath;
+const report={version:JSON.parse(readFileSync(join(root,'package.json'))).version,node:process.version,platform:process.platform,scope:'Offline compiler, CLI, local HTTP and simulated provider/n8n integration; NOT a live n8n or model-provider test',steps:[]};
+function run(name,cmd,args,cwd=root){
+  const p=spawnSync(cmd,args,{cwd,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024,shell:process.platform==='win32'&&cmd.endsWith('.cmd')});
+  const log=`$ ${cmd} ${args.join(' ')}\n${p.stdout??''}${p.stderr??''}${p.error?.message??''}`;
+  const filename=`${String(report.steps.length+1).padStart(2,'0')}-${name}.log`;
+  writeFileSync(join(out,filename),log);report.steps.push({name,passed:p.status===0,exitCode:p.status,log:filename});
+  console.log(`${p.status===0?'PASS':'FAIL'} ${name}`);
+  if(p.status!==0)throw new Error(`${name} failed; see ${filename}`);
+  return p.stdout;
+}
+try{
+  run('test-suite',npm,['test']);
+  const cli=join(root,'bin','a8nexus.mjs');const example=join(root,'examples','discount','workflow.json');const fixtures=join(root,'examples','discount','fixtures.json');
+  const generated=join(out,'generated');
+  run('standalone-build',node,[cli,'build',example,'--out',generated,'--preset','http']);
+  run('strict-typecheck',tsc,['--strict','--noEmit','--target','ES2022',join(generated,'workflow.ts')]);
+  const native=run('native-acceptance',node,[cli,'verify',example,'--fixtures',fixtures]);writeFileSync(join(out,'native-acceptance.json'),native);
+  // Context adapter is tested against an existing interface file in the fixture repository.
+  const ctx=join(scratch,'context');mkdirSync(ctx,{recursive:true});copyFileSync(join(root,'examples','contextual','contracts.ts'),join(ctx,'contracts.ts'));
+  writeFileSync(join(ctx,'package.json'),'{"type":"module"}\n');
+  run('context-build',node,[cli,'build',example,'--out',join(ctx,'generated'),'--contract',join(root,'examples','contextual','contract.json')]);
+  run('context-typecheck',tsc,['--strict','--noEmit','--module','NodeNext','--moduleResolution','NodeNext','--target','ES2022',join(ctx,'generated','context.ts')]);
+  run('extension-syntax',npm,['run','check:extension']);
+  run('extension-stage',node,[join(root,'scripts','stage-extension.mjs')]);
+  run('npm-pack',npm,['pack','--pack-destination',scratch]);
+  const archive=join(scratch,`a8nexus-${report.version}.tgz`);
+  const consumer=join(scratch,'consumer');mkdirSync(consumer);writeFileSync(join(consumer,'package.json'),'{"name":"a8n-proof-consumer","version":"1.0.0","private":true}\n');
+  run('offline-npm-install',npm,['install','--offline','--ignore-scripts','--no-audit','--no-fund',archive],consumer);
+  const installed=join(consumer,'node_modules','a8nexus','bin','a8nexus.mjs');
+  run('installed-cli-check',node,[installed,'check',example],consumer);
+  run('installed-cli-build',node,[installed,'build',example,'--out',join(consumer,'generated'),'--preset','http'],consumer);
+  run('installed-cli-verify',node,[installed,'verify',example,'--fixtures',fixtures],consumer);
+  const h=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
+  for(const name of ['workflow.ts','workflow.mjs','server.mjs','manifest.json'])if(h(join(generated,name))!==h(join(consumer,'generated',name)))throw new Error('Installed build differs: '+name);
+  report.byteIdenticalInstalledBuild=true;report.archiveSHA256=h(archive);copyFileSync(archive,join(out,`a8nexus-${report.version}.tgz`));
+  report.passed=true;
+}catch(e){report.passed=false;report.error=e.message;process.exitCode=1;console.error(e.message);}
+finally{writeFileSync(join(out,'proof.json'),JSON.stringify(report,null,2)+'\n');rmSync(scratch,{recursive:true,force:true});}

@@ -1,0 +1,137 @@
+"""Run with Python Playwright, a visible or virtual display, and VSCODE_BINARY."""
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+from urllib.request import urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "examples/discount/workflow.json"
+
+
+def exercise(page, workspace):
+    canvas = page.frame_locator("iframe.webview").frame_locator("iframe#active-frame")
+    select = canvas.locator("#nodes")
+    save = canvas.locator("#save")
+    params = canvas.locator("#params")
+    original = json.loads(EXAMPLE.read_text())
+    start, branch, third = original["nodes"][:3]
+    expect(save).to_be_enabled(timeout=30000)
+    # Switch twice in the same event turn, while the first host lookup is pending.
+    stale_save = select.evaluate("""(select, ids) => {
+      for (const id of ids) {
+        select.value = id;
+        select.dispatchEvent(new Event('change'));
+      }
+      return !document.getElementById('save').disabled;
+    }""", [branch["id"], third["id"]])
+    assert not stale_save, "Selection changed while Save still targeted stale data"
+    expect(save).to_be_enabled()
+    assert json.loads(params.input_value()) == third["parameters"]
+    select.select_option(start["id"])
+    expect(save).to_be_enabled()
+    updated = {**start["parameters"], "path": "edited-from-canvas"}
+    params.fill(json.dumps(updated))
+    canvas.locator("#disabled").check()
+    save.click()
+    expect(save).to_be_enabled()
+    file = workspace / "workflow.json"
+    stored = json.loads(file.read_text())["nodes"][0]
+    assert stored["parameters"] == updated and stored["disabled"]
+    canvas.locator("#target").select_option(branch["id"])
+    canvas.locator("#disconnect").click()
+    expect(save).to_be_enabled()
+    connections = json.loads(file.read_text())["connections"]
+    assert not connections.get(start["name"], {}).get("main", [[]])[0]
+    canvas.locator("#connect").click()
+    expect(save).to_be_enabled()
+    assert json.loads(file.read_text())["connections"][start["name"]] == original["connections"][start["name"]]
+
+    shape = canvas.get_by_role("button", name=start["name"], exact=True)
+    shape.scroll_into_view_if_needed()
+    box = shape.bounding_box()
+    x, y = box["x"] + 18, box["y"] + 20
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 32, y + 16, steps=4)
+    page.mouse.up()
+    expect(shape).to_have_attribute("transform", "translate(32,16)")
+    expect(save).to_be_enabled()
+    assert json.loads(file.read_text())["nodes"][0]["position"] == [32, 16]
+    canvas.locator("#undo").click()
+    expect(shape).to_have_attribute("transform", "translate(0,0)")
+    expect(canvas.locator("#undo")).to_be_disabled()
+    assert json.loads(file.read_text())["nodes"][0]["position"] == original["nodes"][0]["position"]
+    backups = list((workspace / ".a8n/backups").glob("*.pre-editor.workflow.json"))
+    assert any(json.loads(p.read_text()) == original for p in backups)
+
+
+def main():
+    binary = os.environ["VSCODE_BINARY"]
+    archive = os.environ.get("VSCODE_VSIX")
+    if not archive:
+        subprocess.run(["node", "scripts/stage-extension.mjs"], cwd=ROOT, check=True)
+    with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright:
+        temp = Path(directory)
+        workspace = temp / "workspace"
+        workspace.mkdir()
+        shutil.copy(EXAMPLE, workspace / "workflow.json")
+        subprocess.run(["node", ROOT / "bin/a8nexus.mjs", "workspace", "select", "workflow.json"],
+                       cwd=workspace, check=True)
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        endpoint = f"http://127.0.0.1:{port}"
+        test_entry = temp / "open-canvas.cjs"
+        test_entry.write_text("""const vscode = require('vscode');
+exports.run = async () => {
+  await vscode.commands.executeCommand('a8nexus.canvas');
+  await new Promise(() => {}); // The Python runner drives the open webview.
+};
+""")
+        extension_path = ROOT / "dist/vscode"
+        if archive:
+            cli = Path(binary).parent / "bin/code"
+            subprocess.run([cli, "--user-data-dir", temp / "profile", "--extensions-dir", temp / "extensions",
+                            "--install-extension", Path(archive).resolve()], check=True)
+            manifest = json.loads((ROOT / "extensions/vscode/package.json").read_text())
+            extension_path = temp / "extensions" / f"{manifest['publisher']}.{manifest['name']}-{manifest['version']}"
+            assert (extension_path / "engine/bin/a8nexus.mjs").is_file()
+        args = [binary, "--disable-gpu", "--disable-workspace-trust", "--skip-welcome",
+                "--skip-release-notes", "--password-store=basic", f"--remote-debugging-port={port}",
+                f"--user-data-dir={temp / 'profile'}", f"--extensions-dir={temp / 'extensions'}",
+                f"--extensionTestsPath={test_entry}", f"--extensionDevelopmentPath={extension_path}", str(workspace)]
+        if os.environ.get("VSCODE_NO_SANDBOX") == "1":
+            args.insert(1, "--no-sandbox")
+        with subprocess.Popen(args) as host:
+            try:
+                for _ in range(150):
+                    try:
+                        with urlopen(endpoint + "/json/list", timeout=1) as response:
+                            if json.load(response):
+                                break
+                    except OSError:
+                        if host.poll() is not None:
+                            raise RuntimeError("VS Code exited before startup")
+                    time.sleep(0.2)
+                browser = playwright.chromium.connect_over_cdp(endpoint)
+                page = browser.contexts[0].pages[0]
+                expect(page.locator(".monaco-workbench")).to_be_visible(timeout=30000)
+                exercise(page, workspace)
+                print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
+            finally:
+                host.terminate()
+                try:
+                    host.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    host.kill()
+
+
+if __name__ == "__main__":
+    main()

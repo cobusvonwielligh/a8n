@@ -1,0 +1,142 @@
+{
+  "name": "a8nexus-vscode",
+  "displayName": "A8Nexus \u2014 Workflow Bridge",
+  "description": "A8N: edit n8n workflows visually, synchronise changes and compile native code.",
+  "version": "0.0.3",
+  "publisher": "a8nexus-dev",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages"
+  ],
+  "main": "./extension.cjs",
+  "activationEvents": [
+    "onView:a8nexus.dashboard",
+    "onCommand:a8nexus.configure"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "a8nexus",
+          "title": "A8N",
+          "icon": "icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "a8nexus": [
+        {
+          "id": "a8nexus.dashboard",
+          "name": "Workflow Bridge",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "a8nexus.configure",
+        "title": "A8N: Configure n8n connection"
+      },
+      {
+        "command": "a8nexus.select",
+        "title": "A8N: Select Workflow JSON"
+      },
+      {
+        "command": "a8nexus.push",
+        "title": "A8N: Push to n8n"
+      },
+      {
+        "command": "a8nexus.pull",
+        "title": "A8N: Pull from n8n"
+      },
+      {
+        "command": "a8nexus.open",
+        "title": "A8N: Open n8n Editor"
+      },
+      {
+        "command": "a8nexus.build",
+        "title": "A8N: Compile Native Code"
+      },
+      {
+        "command": "a8nexus.status",
+        "title": "A8N: Synchronisation Status"
+      },
+      {
+        "command": "a8nexus.generate",
+        "title": "A8N: Generate Workflow with AI"
+      },
+      {
+        "command": "a8nexus.adopt",
+        "title": "A8N: Adopt Existing n8n Workflow"
+      },
+      {
+        "command": "a8nexus.diff",
+        "title": "A8N: Inspect Editor Changes"
+      },
+      {
+        "command": "a8nexus.resolve",
+        "title": "A8N: Resolve Workflow Conflict"
+      },
+      {
+        "command": "a8nexus.draft",
+        "title": "A8N: Push Editable Draft"
+      },
+      {
+        "command": "a8nexus.verify",
+        "title": "A8N: Verify Acceptance Fixtures"
+      },
+      {
+        "command": "a8nexus.team",
+        "title": "A8N: Generate with Five AI Roles"
+      },
+      {
+        "command": "a8nexus.local",
+        "title": "A8N: Open Local Workflow JSON"
+      },
+      {
+        "command": "a8nexus.preview",
+        "title": "A8N: Preview Workflow Graph"
+      },
+      {
+        "command": "a8nexus.compare",
+        "title": "A8N: Compare Remote and Local JSON"
+      },
+      {
+        "command": "a8nexus.merge",
+        "title": "A8N: Preview / Apply Three-way Merge"
+      },
+      {
+        "command": "a8nexus.executions",
+        "title": "A8N: Recent n8n Executions"
+      },
+      {
+        "command": "a8nexus.canvas",
+        "title": "A8N: Edit Workflow Canvas"
+      },
+      {
+        "command": "a8nexus.team10",
+        "title": "A8N: Generate with Ten AI Roles"
+      },
+      {
+        "command": "a8nexus.profile",
+        "title": "A8N: Configure Shared AI Profile"
+      },
+      {
+        "command": "a8nexus.history",
+        "title": "A8N: Show Prompt History"
+      }
+    ]
+  },
+  "scripts": {
+    "check": "node --check extension.cjs"
+  }
+}

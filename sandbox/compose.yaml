@@ -1,0 +1,14 @@
+# Experimental local sandbox recipe. Pin a verified n8n image tag or digest before use.
+# This recipe is not a security boundary for untrusted workflow code.
+services:
+  n8n:
+    image: ${A8N_N8N_IMAGE:?Set a pinned n8n image tag or digest}
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+    volumes:
+      - a8n_data:/home/node/.n8n
+volumes:
+  a8n_data:

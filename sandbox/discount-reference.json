@@ -1,0 +1,120 @@
+{
+  "workflowHash": "c1305463aa2c633bf7e47b18f30d520e06b090ea9483022e2f622d748a72049a",
+  "mode": "live-reference-and-acceptance",
+  "referenceProvenance": {
+    "version": "1.119.2",
+    "image": "docker.io/n8nio/n8n:1.119.2",
+    "platform": "linux/amd64",
+    "manifest": "sha256:b8a026292e716a19ecff1311065d2fc1d987c1bbd0a68990781a023e5859ea05",
+    "execution": "Node and n8n from checksum-verified image layers, executed locally with a fresh SQLite database and loopback HTTP",
+    "workflowId": "a8nDiscountProof"
+  },
+  "passed": true,
+  "results": [
+    {
+      "name": "0",
+      "passed": true,
+      "native": {
+        "status": 200,
+        "body": {
+          "amount": 0,
+          "discount": 0,
+          "total": 0
+        }
+      },
+      "reference": {
+        "status": 200,
+        "body": {
+          "amount": 0,
+          "discount": 0,
+          "total": 0
+        }
+      },
+      "error": null
+    },
+    {
+      "name": "999",
+      "passed": true,
+      "native": {
+        "status": 200,
+        "body": {
+          "amount": 999,
+          "discount": 0,
+          "total": 999
+        }
+      },
+      "reference": {
+        "status": 200,
+        "body": {
+          "amount": 999,
+          "discount": 0,
+          "total": 999
+        }
+      },
+      "error": null
+    },
+    {
+      "name": "1000",
+      "passed": true,
+      "native": {
+        "status": 200,
+        "body": {
+          "amount": 1000,
+          "discount": 100,
+          "total": 900
+        }
+      },
+      "reference": {
+        "status": 200,
+        "body": {
+          "amount": 1000,
+          "discount": 100,
+          "total": 900
+        }
+      },
+      "error": null
+    },
+    {
+      "name": "1001",
+      "passed": true,
+      "native": {
+        "status": 200,
+        "body": {
+          "amount": 1001,
+          "discount": 100.10000000000001,
+          "total": 900.9
+        }
+      },
+      "reference": {
+        "status": 200,
+        "body": {
+          "amount": 1001,
+          "discount": 100.10000000000001,
+          "total": 900.9
+        }
+      },
+      "error": null
+    },
+    {
+      "name": "1500",
+      "passed": true,
+      "native": {
+        "status": 200,
+        "body": {
+          "amount": 1500,
+          "discount": 150,
+          "total": 1350
+        }
+      },
+      "reference": {
+        "status": 200,
+        "body": {
+          "amount": 1500,
+          "discount": 150,
+          "total": 1350
+        }
+      },
+      "error": null
+    }
+  ]
+}
