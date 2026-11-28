@@ -1,5 +1,7 @@
 """Run with Python Playwright, a visible or virtual display, and VSCODE_BINARY."""
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread, Event
 import json
 import os
 from pathlib import Path
@@ -26,21 +28,89 @@ def webview(page, selector):
     raise AssertionError(f"Webview control did not appear: {selector}")
 
 
+def exercise_prompt(page, sidebar, workspace):
+    file = workspace / "workflow.json"
+    original = file.read_bytes()
+    candidate = json.loads(original)
+    candidate["name"] = "Installed extension first prompt"
+    requests = []
+    release = Event()
+    class Model(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append((self.path, body))
+            if len(requests) == 1:
+                self.send_response(401)
+                self.end_headers()
+                return
+            release.wait(timeout=12)
+            result = json.dumps({"choices":[{"message":{"content":json.dumps(candidate)}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(result)))
+            self.end_headers()
+            self.wfile.write(result)
+        def log_message(self, *_):
+            pass
+    # The real installed host uses Ollama's loopback API. No hosted account or key.
+    server = ThreadingHTTPServer(("127.0.0.1", 11434), Model)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        subprocess.run(["node", str(ROOT / "bin/a8nexus.mjs"), "workspace", "profile",
+                        "--provider", "ollama", "--model", "a8n-smoke",
+                        "--team-size", "1", "--rounds", "1"], cwd=workspace, check=True,
+                       capture_output=True)
+        prompt = sidebar.locator("#prompt")
+        prompt.fill("Rename this workflow Installed extension first prompt.")
+        sidebar.locator("#roles").select_option("generate")
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#error")).to_contain_text("E2000", timeout=30000)
+        expect(prompt).to_have_value("Rename this workflow Installed extension first prompt.")
+        assert file.read_bytes() == original
+        expect(sidebar.locator("#send")).to_be_enabled()
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#composer")).to_have_attribute("data-running", "true")
+        expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
+        expect(sidebar.locator("#cancel-run")).to_be_enabled()
+        evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
+        if evidence:
+            page.screenshot(path=Path(evidence) / "prompt-loading.png")
+        release.set()
+        expect(sidebar.locator("#result")).to_contain_text("Workflow updated.", timeout=30000)
+        expect(prompt).to_have_value("")
+        assert json.loads(file.read_text())["name"] == candidate["name"]
+        assert len(requests) == 2 and all(p == "/v1/chat/completions" for p, _ in requests)
+        assert all(b["model"] == "a8n-smoke" for _, b in requests)
+        if evidence:
+            page.screenshot(path=Path(evidence) / "prompt-success.png")
+        print("Installed VSIX: prompt sent without modal, authentication failure preserved draft, retry displayed activity and saved valid workflow.")
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        file.write_bytes(original)
+
+
 def exercise(page, workspace):
     sidebar = webview(page, "#prompt")
     starter = sidebar.locator('button[data-action="start"]')
     expect(starter).to_be_visible()
     expect(sidebar.locator(".brand h1")).to_have_text("A8N")
     expect(sidebar.locator(".brand-mark")).to_be_visible()
-    assert sidebar.locator('.brand-tile').bounding_box()['x'] > sidebar.locator('.brand h1').bounding_box()['x']
+    assert sidebar.locator('.brand-tile').bounding_box()['x'] < sidebar.locator('.brand h1').bounding_box()['x']
     expect(sidebar.locator('#model-label')).to_have_text('Model setup')
     expect(sidebar.locator('#target-mode')).to_be_enabled(timeout=30000)
     expect(sidebar.locator('#target-mode')).to_have_value('auto')
+    sidebar.locator('.target-disclosure > summary').click()
     sidebar.locator('#target-language').select_option('typescript')
     expect(sidebar.locator('#target-save')).to_be_enabled()
     sidebar.locator('#target-save').click()
     expect(sidebar.locator('#target-status')).to_contain_text('Context ready.')
     expect(sidebar.locator('#target-save')).to_be_disabled()
+    sidebar.locator('.target-disclosure > summary').click()
+    expect(sidebar.locator('#target-language')).not_to_be_visible()
     expect(sidebar.locator('button[data-action="testProvider"]')).to_be_visible()
     # Verify layout geometry from the real installed webview, not from CSS text.
     geometry = sidebar.locator('.toolbar').evaluate("""toolbar => {
@@ -55,6 +125,8 @@ def exercise(page, workspace):
     assert geometry["rolesHeight"] == geometry["sendHeight"] == geometry["modelHeight"] == 32, geometry
     assert geometry["aligned"] and geometry["centered"], geometry
     assert geometry["iconWidth"] == geometry["iconHeight"] == 16, geometry
+    expect(sidebar.locator('#tool-search')).not_to_be_visible()
+    sidebar.locator('#advanced-tools > summary').click()
     search=sidebar.locator('#tool-search')
     search.fill('execution')
     expect(sidebar.locator('.tools button[data-action="executions"]')).to_be_visible()
@@ -63,6 +135,7 @@ def exercise(page, workspace):
     expect(sidebar.locator('#no-tools')).to_be_visible()
     search.fill('')
     expect(sidebar.locator('#no-tools')).not_to_be_visible()
+    sidebar.locator('#advanced-tools > summary').click()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
         directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
         directory.mkdir(parents=True, exist_ok=True)
@@ -78,6 +151,7 @@ def exercise(page, workspace):
         directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
         directory.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=directory / "sidebar.png")
+    exercise_prompt(page, sidebar, workspace)
     sidebar.locator('button[data-action="canvas"]').click()
     canvas = webview(page, "#nodes")
     select = canvas.locator("#nodes")
@@ -110,10 +184,20 @@ def exercise(page, workspace):
     expect(toggle).to_have_attribute('aria-expanded','true')
     expect(save).to_be_enabled()
     edges=canvas.locator('.edge').evaluate_all("edges => edges.map(e=>e.getAttribute('d'))")
-    assert edges and all(' H ' in e and ' V ' in e and ' C ' not in e for e in edges), edges
+    assert edges and all(' C ' in e and ' H ' not in e for e in edges), edges
+    expect(canvas.locator('.node-glyph')).to_have_count(6)
+    canvas.locator('#execution-toggle').click()
+    canvas.locator('#exec-input').fill('{"amount":1500}')
+    canvas.locator('#exec-run').click()
+    expect(canvas.locator('#exec-state')).to_have_text('Local run completed',timeout=30000)
+    report=json.loads(canvas.locator('#exec-output').text_content())
+    assert report['response']['body']['total']==1350,report
+    canvas.locator('#execution-toggle').click()
+    expect(canvas.locator('.node-trigger .node-icon-path')).to_have_count(1)
     rect=canvas.locator('.node > rect:first-of-type').first
     expect(rect).to_have_attribute('width','176')
     expect(rect).to_have_attribute('height','64')
+    expect(rect).to_have_attribute('rx','10')
     fields=canvas.locator('.field-pair').first.evaluate("""pair=>{
       const [a,b]=[...pair.querySelectorAll('input')].map(e=>e.getBoundingClientRect());
       return {sameTop:Math.abs(a.top-b.top)<1,sameWidth:Math.abs(a.width-b.width)<1,height:a.height};
@@ -131,6 +215,10 @@ def exercise(page, workspace):
     assert not stale_controls, f"Inspector controls enabled during selection: {stale_controls}"
     expect(save).to_be_enabled()
     assert json.loads(params.input_value()) == third["parameters"]
+    assert canvas.locator('#params-highlight .json-key').count() > 0
+    params.fill(json.dumps(third['parameters']))
+    canvas.locator('#format-json').click()
+    assert '\n' in params.input_value()
     select.select_option(start["id"])
     expect(save).to_be_enabled()
     file = workspace / "workflow.json"
@@ -186,8 +274,11 @@ def exercise(page, workspace):
     box = shape.bounding_box()
     x, y = box["x"] + 18, box["y"] + 20
     page.mouse.move(x, y)
+    before_edges=canvas.locator('.edge').evaluate_all("edges=>edges.map(e=>e.getAttribute('d'))")
     page.mouse.down()
     page.mouse.move(x + 32, y + 16, steps=4)
+    during_edges=canvas.locator('.edge').evaluate_all("edges=>edges.map(e=>e.getAttribute('d'))")
+    assert during_edges != before_edges, 'Edges must follow the dragged node before release'
     page.mouse.up()
     expect(shape).to_have_attribute("transform", "translate(32,16)")
     expect(save).to_be_enabled()

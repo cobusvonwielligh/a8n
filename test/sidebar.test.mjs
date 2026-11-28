@@ -69,7 +69,7 @@ test('onboarding disappears only after a workflow has been selected', () => {
 test('sidebar uses the A8N mark and theme-aware controls without remote assets', () => {
   const html=sidebar.renderSidebar();
   assert.match(html,/class="brand-mark"/);
-  assert.match(html,/M24 24C3 0 0 39 24 24/);
+  assert.match(html,/class="ribbon-back"/);
   assert.match(html,/var\(--vscode-focusBorder\)/);
   assert.match(html,/body\.vscode-light/);
   assert.doesNotMatch(html,/<img|<link|https?:\/\//);
@@ -85,4 +85,10 @@ test('model label and workflow path are presented as text, not executable markup
   assert.equal(view.el('model-label').textContent,'Model setup');
 });
 
-test('activity is visible while working and cancel sends an explicit host message',()=>{const view=webview();view.receive({type:'state',busy:true,running:true,canCancel:true,events:['Waiting for model response'],elapsed:61,progress:'Waiting'});assert.equal(view.el('activity').hidden,false);assert.equal(view.el('activity').dataset.running,'true');assert.equal(view.el('elapsed').textContent,'1m 1s');view.el('cancel-run').dispatchEvent(new Event('click'));assert.deepEqual(view.messages.at(-1),{action:'cancelRun'});view.receive({type:'state',error:'Timed out',events:['Waiting for model response'],running:false});assert.equal(view.el('activity-title').textContent,'Run failed');assert.equal(view.el('cancel-run').hidden,true);});
+test('activity is visible while working and cancel sends an explicit host message',()=>{const view=webview();view.receive({type:'state',busy:true,running:true,canCancel:true,events:['Waiting for model response'],elapsed:61,progress:'Waiting'});assert.equal(view.el('activity').hidden,false);assert.equal(view.el('activity').dataset.running,'true');assert.equal(view.el('composer').dataset.running,'true');assert.equal(view.el('elapsed').textContent,'1m 1s');view.el('cancel-run').dispatchEvent(new Event('click'));assert.deepEqual(view.messages.at(-1),{action:'cancelRun'});view.receive({type:'state',error:'Timed out',events:['Waiting for model response'],running:false});assert.equal(view.el('activity-title').textContent,'Run failed');assert.equal(view.el('cancel-run').hidden,true);});
+
+test('composer discloses provider data sharing and keeps single role first',()=>{const html=sidebar.renderSidebar();assert.match(html,/Send shares your prompt, workflow, selected project context/);assert.match(html,/<option value="generate">Single role \(recommended\)<\/option>/);});
+
+test('Munsell green is the shared brand accent and primary with dark button text',()=>{const html=sidebar.renderSidebar();assert.match(html,/--a8n-accent:#00A877/);assert.match(html,/--a8n-primary:#00A877/);assert.match(html,/--a8n-primary-text:#071f18/);assert.doesNotMatch(html,/#fb8969/i);});
+
+test('ribbon identity has a gradient and no terminal dots or central junction',()=>{const html=sidebar.renderSidebar();assert.match(html,/--a8n-secondary:#006047/);assert.match(html,/id="a8n-ribbon"/);assert.doesNotMatch(html,/class="brand-junction"/);});

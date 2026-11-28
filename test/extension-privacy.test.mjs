@@ -30,3 +30,5 @@ test('unknown stderr and subprocess signals never expose raw diagnostics', () =>
   assert.match(privacy.commandDiagnostic('prompt','private-token','SIGTERM').message,/stopped unexpectedly/);
   assert.match(privacy.commandDiagnostic('editor','{"error":"E2811"}').message,/Refresh the canvas/);
 });
+
+test('unlinked n8n and native errors give actionable safe hints',()=>{for(const [code,hint] of [['E2402',/local only/],['E2901',/file or directory/],['E2902',/permissions/],['E2905',/JSON/]]){const d=privacy.commandDiagnostic('prompt',JSON.stringify({error:code,message:'private-token'}));assert.equal(d.code,code);assert.match(d.message,hint);assert.doesNotMatch(d.message,/private-token/);}assert.equal(privacy.commandDiagnostic('prompt','unknown').code,'E2900');});

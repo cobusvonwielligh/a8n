@@ -12,6 +12,8 @@ export class N8nBridge {
         const page=await this.request(`executions?${query}`);
         return {data:(page.data??[]).map(e=>({id:e.id,workflowId:e.workflowId,status:e.status,mode:e.mode,startedAt:e.startedAt,stoppedAt:e.stoppedAt,workflowVersionId:e.workflowVersionId})),nextCursor:page.nextCursor??null};
     }
+    execution(id,includeData=false){return this.request('executions/'+encodeURIComponent(id)+'?includeData='+String(includeData));}
+    stopExecution(id){return this.request('executions/'+encodeURIComponent(id)+'/stop','POST');}
     get(id) { return this.request(`workflows/${encodeURIComponent(id)}`); }
     async create(w) { const r = await this.request('workflows', 'POST', editable(w)); invariant(r.id, 'E2101', 'n8n returned no workflow ID'); return this.get(r.id); }
     async update(id, w, expectedRevision) { const before = await this.get(id); invariant(!before.active, 'E2102', 'Refusing to modify an active/published workflow. Unpublish in the sandbox editor first.'); invariant(revision(before) === expectedRevision, 'E2103', 'Remote changed; pull or reconcile before pushing.'); await this.request(`workflows/${encodeURIComponent(id)}`, 'PUT', editable(w)); return this.get(id); }

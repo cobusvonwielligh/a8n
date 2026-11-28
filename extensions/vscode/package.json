@@ -2,7 +2,7 @@
   "name": "a8nexus-workflow-studio",
   "displayName": "A8N | Contextual JS/TS Workflow Studio",
   "description": "Design n8n workflows visually and compile supported workflows into contextual JavaScript and TypeScript.",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "publisher": "a8nexus-dev",
   "engines": {
     "vscode": "^1.95.0"
@@ -156,6 +156,11 @@
           "minimum": 15,
           "maximum": 900,
           "description": "Per-model-request timeout in seconds. Team runs may make multiple requests."
+        },
+        "a8nexus.formatWithProjectPrettier": {
+          "type": "boolean",
+          "default": true,
+          "description": "Use installed project-local Prettier and its configuration in trusted workspaces. Never install a formatter automatically."
         }
       }
     }

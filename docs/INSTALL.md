@@ -13,11 +13,11 @@ The extension bundles its own engine; no npm install is required. Node.js is sti
 
 ## CLI
 
-Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.7.tgz`. Check `a8n --version` and run `a8n start` in your project.
+Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.8.tgz`. Check `a8n --version` and run `a8n start` in your project.
 
 ## Optional connections
 
-Use **AI provider setup** to select a provider, model ID and API key. Existing environment keys or VS Code SecretStorage can be reused or replaced. Hosted API usage is separate from chat subscriptions. For a key-free local option, install Ollama, pull a model and keep the local service running. Click **Test** before generating; this sends a minimal request without project data and may incur a small charge. Configure the per-request deadline in **A8N: Model Timeout Seconds** (default 180). Use **Connect sandbox** for an existing dedicated n8n instance. Neither connection is required for local compilation.
+Use **AI provider setup** to select a provider, model ID and API key. Existing environment keys or VS Code SecretStorage can be reused or replaced. Hosted API usage is separate from chat subscriptions. For a key-free local option, install Ollama, pull a model and keep the local service running. Click **Test** before generating; this asks the selected model to revise a bundled example and verifies its compiled behavior. No project data is sent; API charges may apply. Use the recommended single role first. Send from the sidebar directly, after reviewing the inline data-sharing disclosure. Configure the per-request deadline in **A8N: Model Timeout Seconds** (default 180). Use **Connect sandbox** for an existing dedicated n8n instance. Neither connection is required for local compilation.
 
 ## Troubleshooting
 
@@ -42,3 +42,11 @@ GitHub Releases are created automatically after successful CI on main. Marketpla
 5. After verifying the first trusted publish, optionally set the repository Actions variable `A8N_AUTO_PUBLISH_MARKETPLACE` to `true`. Future successful main CI runs can then publish to the Marketplace automatically. Do not enable automatic publishing until the policy is ready.
 
 See the [official publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing). Manual VSIX upload remains available.
+
+## Project-local formatting
+
+In a trusted VS Code workspace A8N uses the installed project-local Prettier (if present) before writing generated JS/TS and calculating artifact hashes. It honours project configuration and EditorConfig, does not download a formatter, and preserves source-map line references. Project formatter configuration/plugins can execute local code; disable **A8N: Format With Project Prettier** if not desired. CLI formatting is explicit: `a8n build workflow.json --format auto` or `--format prettier` (requires installation). A formatting error stops the build before replacing existing files.
+
+## Execution console
+
+Open Execute in the workflow canvas. Local native code evaluates the current compiler-compatible graph against JSON input with no model or n8n connection. Linked n8n mode triggers a reviewed, published, static unauthenticated POST webhook in a dedicated sandbox; no automatic deployment or publication. Enable Live monitoring to refresh recent execution metadata every four seconds. Select an execution ID and Inspect to view available node states and output. Stop requests the public cancellation endpoint only for running/waiting executions owned by the linked workflow; a compatible server version and permissions are required. Refresh to confirm cancellation; completed side effects are not undone. No destructive deletion fallback. Local deterministic runs are synchronous and normally complete immediately.

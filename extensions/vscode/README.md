@@ -29,3 +29,7 @@ A8N protects API keys in VS Code SecretStorage. AI requests may include prompt h
 ## Project context and AI setup
 
 Detect known technologies from repository metadata, or choose the stack manually. Select a native adapter (Express, Fastify, Next.js or Hono), or core library output. Other detected technologies influence design guidance only. Save optional system instructions before sending. The compiler's deterministic constraints remain in force. Use AI provider setup and Test before your first request. Local Ollama needs no API key; hosted APIs normally require their own credentials. Review generated handlers and mount them in your application; authentication and request limits remain the host's responsibility.
+
+## Prompt workflow (v0.1.8)
+
+Use Test to exercise a bundled workflow without sending your project. Single role is recommended for the first prompt; team review adds independent generated fixtures and can fail even when connectivity succeeds. The sidebar Send action uses an inline data-sharing disclosure rather than a repeated modal. Review the actual activity events and errors in the composer. Local Prettier is used when available in a trusted project. Advanced tools and project context remain expandable.

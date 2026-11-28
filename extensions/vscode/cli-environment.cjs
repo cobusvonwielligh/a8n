@@ -30,10 +30,28 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2004: 'The request timed out. Check connectivity or increase A8N: Model Timeout Seconds in VS Code Settings.',
     E2100: 'Configure the n8n API key.',
     E2103: 'Remote workflow changed. Review sync status before pushing again.',
+    E2400: 'Check the prompt input and selected workflow.',
+    E2402: 'This workflow is local only. Push or adopt it before opening the full n8n editor. AI generation and compilation do not require n8n.',
+    E2403: 'The operation requires confirmation before sending data or changing files.',
+    E2801: 'The local workspace profile or history is invalid. Review .a8n/workspace.json; do not delete workflow files.',
+    E2920: 'Enter a valid JSON object up to 256 KiB.',
+    E2921: 'Input did not match the compiled workflow contract.',
+    E2922: 'Select a running or waiting execution belonging to this workflow. Refresh history to confirm its current status.',
+    E2923: 'Publish a reviewed, synced workflow with one static unauthenticated POST webhook in your dedicated n8n sandbox.',
+    E2924: 'Webhook request or response interrupted. A remote run may still exist; refresh execution history before retrying.',
+    E2910: 'Project-local Prettier failed. Check the local configuration or disable A8N: Format With Project Prettier, then retry. Existing output was not replaced.',
+    E2900: 'Unexpected local engine error. Check the last activity stage and report this code.',
+    E2901: 'A required local file or directory was not found. Check the selected workflow and workspace.',
+    E2902: 'Local access denied. Check workspace permissions and whether another application has locked a file.',
+    E2903: 'A local file is busy or already exists. Close conflicting operations and retry.',
+    E2904: 'Insufficient disk space. Free space before retrying.',
+    E2905: 'A local JSON file could not be parsed. Check workflow and A8N workspace settings.',
     E2401: 'The file already exists. Select it instead of overwriting it.',
     E2200: 'Check provider, model and API key configuration.',
     E2821: 'Choose a supported framework adapter or a new output directory.',
     E2201: 'The provider returned no usable text. Check the selected model.',
+    E2203: 'The model ran out of output tokens. Use a smaller workflow, simpler request or another model.',
+    E2204: 'The model connected but could not pass the bundled example acceptance checks. Try another model or single-role generation.',
     E2202: 'The model could not produce a supported graph. Try a single POST webhook with scalar mappings and JSON responses, or select another model.',
     E2500: 'AI role returned an invalid plan, review or fixture format. Try single-role mode or a different model.',
     E2501: 'The candidate failed team review or acceptance. Your existing workflow was not replaced.',
@@ -54,16 +72,18 @@ function commandDiagnostic(command, stderr, exitSignal) {
       break;
     } catch {}
   }
-  const code = diagnostic?.error;
+  const code = diagnostic?.error??(!exitSignal?'E2900':undefined);
   let hint = code && Object.hasOwn(hints, code) ? hints[code] : '';
   if (code === 'E2000') {
     const status = diagnostic.details?.status;
-    hint = status === 401 || status === 403 ? 'Check API credentials and permissions.'
+    hint = status === 401 || status === 403 ? 'Check API credentials and permissions. Open AI provider setup to replace the key, then Test.'
       : status === 429 ? 'Rate limit or quota reached. Try again later.'
-      : status === 404 ? 'Check the endpoint, model or resource.'
+      : status === 404 ? 'Model or endpoint not found. Select an exact model ID available to your API account, then Test.'
       : Number.isInteger(status) && status >= 500 && status <= 599 ? 'Remote service unavailable. Check service status.'
       : 'Check remote service and request configuration.';
   }
+  const role = diagnostic?.details?.role;
+  if(code==='E2500'&&typeof role==='string'&&/^(architect|test-designer|workflow-author|workflow-reviewer|integration-reviewer|security-reviewer|boundary-reviewer|contract-reviewer|maintainability-reviewer|release-reviewer)$/.test(role))hint='Role '+role+' returned invalid structured output twice. Try single-role mode or another model.';
   const safeCommand = typeof command === 'string' && /^[a-z-]{1,32}$/.test(command) ? command : 'command';
   const message = 'A8N ' + safeCommand + ' failed' + (code ? ' (' + code + ')' : '') + '. ' +
     (exitSignal ? 'The CLI process stopped unexpectedly. Check the local runtime.' : hint || 'Check the A8N configuration and try again.');

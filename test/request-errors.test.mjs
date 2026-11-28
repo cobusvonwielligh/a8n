@@ -44,3 +44,7 @@ for (const [provider, payload] of [['anthropic',{content:{}}],['gemini',{candida
     await assert.rejects(p.complete('system','user'), {code:'E2201'});
   });
 }
+
+test('Anthropic Messages request uses configured model and secure header, then reports response activity',async()=>{const events=[];const p=createProvider({provider:'anthropic',model:'fixture-haiku',apiKey:'fixture-secret',env:{},onProgress:s=>events.push(s),fetcher:async(url,opts)=>{assert.equal(url,'https://api.anthropic.com/v1/messages');assert.equal(opts.headers['x-api-key'],'fixture-secret');const body=JSON.parse(opts.body);assert.equal(body.model,'fixture-haiku');assert.equal(body.system,'system');assert.equal(body.messages[0].content,'user');return Response.json({content:[{type:'text',text:'OK'}]});}});assert.equal(await p.complete('system','user'),'OK');assert.deepEqual(events,['Sending model request; waiting for response','Provider responded; validating response']);});
+
+test('Anthropic output truncation is distinguished from malformed JSON',async()=>{const p=createProvider({provider:'anthropic',model:'fixture',apiKey:'fixture',env:{},fetcher:async()=>Response.json({stop_reason:'max_tokens',content:[{type:'text',text:'partial'}]})});await assert.rejects(p.complete('system','user'),{code:'E2203'});});

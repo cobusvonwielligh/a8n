@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { analyse, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -25,7 +25,7 @@ Create and revise
 Inspect and deliver
   a8n check FILE                            Check compiler compatibility
   a8n inspect FILE                          Inspect graph and compatibility
-  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono] [--diff]
+  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono] [--format auto|prettier|none] [--diff]
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
@@ -55,7 +55,11 @@ n8n sandbox
   a8n n8n diff FILE                         List changed nodes and fields
   a8n n8n merge FILE [--apply --yes]         Preview or apply a three-way merge
   a8n n8n resolve FILE --take local|remote --yes
+  a8n execute FILE --stdin                  Run compiled workflow with a JSON body, locally
   a8n n8n executions FILE                   Read recent execution metadata
+  a8n n8n execution FILE --id ID             Inspect an execution and node results
+  a8n n8n trigger FILE --stdin --yes          Trigger a published static POST webhook
+  a8n n8n stop FILE --id ID --yes             Stop a running or waiting execution
   a8n n8n verify FILE --fixtures FILE --yes  Verify against the linked sandbox
 
 Use --json for machine-readable command results. Piped results retain their native format.
@@ -75,6 +79,10 @@ function summary(label, detail, ok = true) {
 }
 function printError(e, json) {
   if (e?.name === 'TimeoutError') e = {code:'E2004',message:'Request timed out. Check connectivity or increase the model timeout.'};
+  if (!/^E\d{4}$/.test(e?.code??'')) {
+    const mapped={ENOENT:'E2901',ENOTDIR:'E2901',EACCES:'E2902',EPERM:'E2902',EBUSY:'E2903',ENOSPC:'E2904',EISDIR:'E2901',EEXIST:'E2903'};
+    e={code:mapped[e?.code]??(e instanceof SyntaxError?'E2905':'E2900'),message:'Local A8N operation failed. Check the reported stage and error code.'};
+  }
   if (!json && process.stderr.isTTY) {
     console.error(accent('Error ' + terminalText(e.code ?? 'ERROR'), '1;31', process.stderr) + '  ' + terminalText(e.message));
   } else {
@@ -83,8 +91,8 @@ function printError(e, json) {
 }
 function parse(args) {
   const pos = [], opts = {};
-  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
-  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework']);
+  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test']);
+  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith('--')) { pos.push(a); continue; }
@@ -151,6 +159,14 @@ async function run(args, promptOverride, sessionContext) {
     invariant(opts.yes,'E2403','Use --yes to approve a minimal provider request');
     const provider=createProvider({provider:opts.provider??process.env.A8N_PROVIDER,model:opts.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],env:{...process.env,A8N_MODEL_CACHE:'off'}});
     reportGeneration('Waiting for model response');
+    if(opts['workflow-test']){
+      const example=await readJson(examplePath);
+      const candidate=await synthesize(provider,{prompt:'Revise the example discount workflow to apply a 10 percent discount at 1500 and above instead of 1000. Preserve the remaining behavior.',existing:example,example,attempts:3,signal:generation.signal,onAttempt:i=>reportGeneration('Example synthesis attempt '+i+'/3'),onRejected:code=>reportGeneration('Example candidate rejected: '+code)});
+      const {js}=compile(candidate);
+      const {runWorkflow}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+      for(const [amount,discount] of [[1000,0],[1499,0],[1500,150],[2000,200]]){const actual=runWorkflow({body:{amount}});invariant(hash(actual)===hash({status:200,body:{amount,discount,total:amount-discount}}),'E2204','Example workflow failed acceptance checks');}
+      print({connected:true,exampleVerified:true,provider:provider.provider,model:provider.model});return;
+    }
     await provider.complete('Respond with OK.','Connectivity test only. No project data.',{signal:generation.signal});
     print({connected:true,provider:provider.provider,model:provider.model});return;
   }
@@ -193,7 +209,7 @@ async function run(args, promptOverride, sessionContext) {
     const target=await ws.target();
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
     await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{...memory,target});
-    await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});return;
+    try{await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});}catch{reportGeneration('Workflow saved, but local prompt history could not be recorded. Check workspace permissions.');}return;
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }
@@ -209,6 +225,7 @@ async function run(args, promptOverride, sessionContext) {
     return;
   }
   if (cmd === 'init') { const f = resolve(rest[0] ?? 'workflow.json'); invariant(!await stat(f).catch(e => { if (e.code === 'ENOENT') return null; throw e; }), 'E2401', 'File already exists'); await mkdir(dirname(f),{recursive:true}); await withWorkflowLock(f,async()=>{invariant(!await optionalJson(f),'E2401','File already exists');await writeJson(f,await readJson(examplePath));}); print({ workflow: f }); return; }
+  if(cmd==='execute'){invariant(rest[0]&&opts.stdin,'E2400','Use execute FILE --stdin');print(await executeLocal(rest[0],JSON.parse(await stdinText(256*1024))));return;}
   if (cmd === 'n8n') {
     const [action, file] = rest;
     if (action === 'open') { invariant(file, 'E2400', 'Workflow file required'); const state = await getSyncState(file); invariant(state, 'E2402', 'Push or adopt first'); print(state.editor); return; }
@@ -216,7 +233,10 @@ async function run(args, promptOverride, sessionContext) {
     if (action === 'list') { const page = await bridge.list(opts.cursor); print({ workflows: (page.data ?? []).map(w => ({ id: w.id, name: w.name, active: w.active, updatedAt: w.updatedAt, editor: bridge.editor(w.id) })), nextCursor: page.nextCursor ?? null }); return; }
     invariant(file, 'E2400', 'Workflow file required');
     const sync = new WorkflowSync(bridge, file);
-    if (action === 'executions') { const state=await sync.linked();print(await bridge.executions(state.id,opts.cursor));return; }
+    if(action==='executions'){print(await executionList(bridge,file,opts.cursor));return;}
+    if(action==='execution'){print(await executionDetails(bridge,file,opts.id));return;}
+    if(action==='trigger'){invariant(opts.yes&&opts.stdin,'E2403','Explicit remote trigger requires --stdin --yes');print(await triggerLinked(bridge,file,JSON.parse(await stdinText(256*1024))));return;}
+    if(action==='stop'){invariant(opts.yes,'E2403','Explicit remote stop requires --yes');print(await stopExecution(bridge,file,opts.id));return;}
     if (action === 'verify') { invariant(opts.yes&&opts.fixtures,'E2403','Use --fixtures FILE --yes for live dedicated sandbox execution');const report=await verifyLinked(bridge,file,opts.fixtures,{referenceUrl:opts['reference-url']});print(report);if(!report.passed)process.exitCode=1;return; }
     if (action === 'adopt') { invariant(opts.id, 'E2400', '--id required'); print(await sync.adopt(opts.id)); return; }
     if (action === 'push') { invariant(opts.yes, 'E2403', 'Use --yes to explicitly approve a remote write to a dedicated sandbox'); print(await sync.push({ draft: !!opts.draft })); return; }
@@ -238,6 +258,7 @@ async function run(args, promptOverride, sessionContext) {
     const cacheOptions = {
       env: opts.cache ? { ...process.env, A8N_MODEL_CACHE: opts.cache } : process.env,
       onCacheHit: () => reportGeneration('Reused a validated local provider response'),
+      onProgress: message => reportGeneration(message),
     };
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
     const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history} : opts.context ? (await new Workspace(opts.context).target()).effective : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
@@ -258,7 +279,7 @@ async function run(args, promptOverride, sessionContext) {
       await writeJson(reportFile, report);
       invariant(report.passed, 'E2501', `Team review or acceptance failed. Candidate not installed. Review ${reportFile}`);
       workflow = report.workflow;
-    } else workflow = await synthesize(provider, { ...input, onAttempt: i => reportGeneration(`Synthesis attempt ${i}/3`) });
+    } else workflow = await synthesize(provider, { ...input, onAttempt: i => reportGeneration(`Synthesis attempt ${i}/3`), onRejected: code => reportGeneration('Candidate rejected ('+code+'); checking remaining attempts') });
     reportGeneration('Validating candidate and checking workflow revision');
     // Do not overwrite changes made while the model was responding.
     await mkdir(dirname(f),{recursive:true});
@@ -283,7 +304,7 @@ async function run(args, promptOverride, sessionContext) {
     else print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
   if (cmd === 'build') {
     const framework=opts.framework==='auto'?(await new Workspace().target()).effective.adapter??undefined:opts.framework;
-    const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', framework, diff:opts.diff });
+    const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', framework, format:opts.format??'none', diff:opts.diff });
     if (opts.diff) process.stdout.write(build.patch);
     else if (human) summary('Built', Object.keys(build.manifest.artifacts).length + ' artifacts → ' + build.output);
     else print(build);

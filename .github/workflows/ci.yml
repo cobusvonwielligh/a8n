@@ -12,7 +12,10 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
+      - run: npm install --no-save --ignore-scripts --package-lock=false prettier@3.6.2
       - run: npm test
+        env:
+          A8N_REQUIRE_PRETTIER_TEST: '1'
       - run: npm run demo
       - run: npx --yes --package typescript@5.8.3 tsc --strict --noEmit --target ES2022 examples/discount/generated/workflow.ts
       - run: node bin/a8nexus.mjs build examples/discount/workflow.json --out examples/contextual/generated --contract examples/contextual/contract.json

@@ -5,7 +5,7 @@ import { analyse, capabilities } from './compiler.mjs';
 import { modelCache } from './model-cache.mjs';
 const defaults = { openai: ['https://api.openai.com/v1', 'OPENAI_API_KEY'], anthropic: ['https://api.anthropic.com/v1', 'ANTHROPIC_API_KEY'], gemini: ['https://generativelanguage.googleapis.com/v1beta', 'GEMINI_API_KEY'], openrouter: ['https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY'], ollama: ['http://localhost:11434/v1', null], compatible: [null, 'A8NEXUS_API_KEY'] };
 export const providerNames = Object.keys(defaults);
-export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fetch, env = process.env, workspace = process.cwd(), onCacheHit = () => {} }) {
+export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fetch, env = process.env, workspace = process.cwd(), onCacheHit = () => {}, onProgress = () => {} }) {
     invariant(Object.hasOwn(defaults, provider), 'E2200', `Choose a provider: ${providerNames.join(', ')}`);
     invariant(typeof model === 'string' && model.trim(), 'E2200', 'Explicit model ID required');
     const [url, keyName] = defaults[provider];
@@ -22,7 +22,7 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
                 path = '/messages';
                 headers['x-api-key'] = key;
                 headers['anthropic-version'] = '2023-06-01';
-                body = { model, max_tokens: 4096, system, messages: [{ role: 'user', content: user }] };
+                body = { model, max_tokens: 8192, system, messages: [{ role: 'user', content: user }] };
                 extract = r => r.content?.filter(x => x.type === 'text').map(x => x.text).join('');
             }
             else if (provider === 'gemini') {
@@ -51,8 +51,11 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
             signal?.throwIfAborted();
             const deadline = AbortSignal.timeout(timeoutMs);
             const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+            onProgress('Sending model request; waiting for response');
             const response = await requestJson(base + path, { method: 'POST', headers, body: JSON.stringify(body), signal: requestSignal }, fetcher);
             signal?.throwIfAborted();
+            onProgress('Provider responded; validating response');
+            invariant(!(provider==='anthropic'&&response?.stop_reason==='max_tokens')&&response?.choices?.[0]?.finish_reason!=='length'&&response?.candidates?.[0]?.finishReason!=='MAX_TOKENS','E2203','The model output reached its token limit; use a shorter workflow or another model');
             let text;
             try { text = extract(response); }
             catch { throw new NexusError('E2201', 'Provider returned an invalid response structure. Check the selected provider and model.'); }
@@ -90,7 +93,7 @@ export function acceptGeneratedWorkflow(workflow, existing) {
     const webhookId = typeof previous === 'string' && previous.trim() ? previous : generatedWebhookId(workflow, node);
     return { ...workflow, nodes: workflow.nodes.map(item => item === node ? { ...item, webhookId } : item) };
 }
-export async function synthesize(provider, { prompt, example, existing, context, systemPrompt = '', attempts = 3, signal, onAttempt = () => { } }) {
+export async function synthesize(provider, { prompt, example, existing, context, systemPrompt = '', attempts = 3, signal, onAttempt = () => { }, onRejected = () => {} }) {
     invariant(Number.isInteger(attempts) && attempts >= 1 && attempts <= 5, 'E2200', 'Attempts must be 1–5');
     const schemaGuide = existing
         ? 'Use existingWorkflow as the editable n8n example. Preserve unchanged node IDs, layout and connections.'
@@ -109,6 +112,7 @@ export async function synthesize(provider, { prompt, example, existing, context,
         }
         catch (e) {
             diagnostic = `${e.code ?? 'INVALID_JSON'}: ${e.message}`.slice(0, 500);
+            onRejected(/^E\d{4}$/.test(e.code??'')?e.code:'INVALID_JSON');
         }
     }
     throw new NexusError('E2202', `Workflow generation failed compatibility after ${attempts} attempts: ${diagnostic}`);
