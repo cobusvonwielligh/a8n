@@ -43,14 +43,15 @@ def exercise(page, workspace):
     start, branch, third = original["nodes"][:3]
     expect(save).to_be_enabled(timeout=30000)
     # Switch twice in the same event turn, while the first host lookup is pending.
-    stale_save = select.evaluate("""(select, ids) => {
+    stale_controls = select.evaluate("""(select, ids) => {
       for (const id of ids) {
         select.value = id;
         select.dispatchEvent(new Event('change'));
       }
-      return !document.getElementById('save').disabled;
+      return ['save', 'params', 'disabled', 'posX', 'posY', 'move', 'target', 'output', 'input', 'connect', 'disconnect']
+        .filter(id => !document.getElementById(id).disabled);
     }""", [branch["id"], third["id"]])
-    assert not stale_save, "Selection changed while Save still targeted stale data"
+    assert not stale_controls, f"Inspector controls enabled during selection: {stale_controls}"
     expect(save).to_be_enabled()
     assert json.loads(params.input_value()) == third["parameters"]
     select.select_option(start["id"])
@@ -87,12 +88,27 @@ def exercise(page, workspace):
     expect(shape).to_have_attribute("transform", "translate(0,0)")
     expect(canvas.locator("#undo")).to_be_disabled()
     assert json.loads(file.read_text())["nodes"][0]["position"] == original["nodes"][0]["position"]
-    canvas.locator("#posX").fill("18")
-    canvas.locator("#posY").fill("-9")
-    canvas.locator("#move").focus()
+    # Undo updates the graph before the asynchronous inspector lookup completes.
+    # Wait for the authoritative node response before editing either coordinate.
+    pos_x = canvas.locator("#posX")
+    pos_y = canvas.locator("#posY")
+    move = canvas.locator("#move")
+    expect(pos_x).to_be_enabled()
+    expect(pos_y).to_be_enabled()
+    expect(move).to_be_enabled()
+    expect(pos_x).to_have_value(str(original["nodes"][0]["position"][0]))
+    expect(pos_y).to_have_value(str(original["nodes"][0]["position"][1]))
+    pos_x.fill("18")
+    pos_y.fill("-9")
+    expect(pos_x).to_have_value("18")
+    expect(pos_y).to_have_value("-9")
+    move.focus()
     page.keyboard.press("Enter")
     expect(shape).to_have_attribute("transform", "translate(18,-9)")
     assert json.loads(file.read_text())["nodes"][0]["position"] == [18, -9]
+    expect(pos_x).to_be_enabled()
+    expect(pos_x).to_have_value("18")
+    expect(pos_y).to_have_value("-9")
     backups = list((workspace / ".a8n/backups").glob("*.pre-editor.workflow.json"))
     assert any(json.loads(p.read_text()) == original for p in backups)
 
