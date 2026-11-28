@@ -1,7 +1,7 @@
 // Static, bundled UI primitives. Never interpolate workflow or prompt data into markup.
 const themeCss = `
 :root {
-  --a8n-accent:#fb8969;
+  --a8n-accent:#00A877;
   --a8n-muted:var(--vscode-descriptionForeground,#a7a7a7);
   --a8n-border:var(--vscode-widget-border,var(--vscode-panel-border,#454a53));
   --a8n-surface:var(--vscode-editor-background);
@@ -15,11 +15,11 @@ const themeCss = `
   --a8n-font:var(--vscode-font-family,system-ui,sans-serif);
   --a8n-type:var(--vscode-font-size,13px);
   --a8n-line:20px;
-  --a8n-primary:#a64029;
-  --a8n-primary-hover:#93351f;
-  --a8n-primary-text:#fff;
+  --a8n-primary:#00A877;
+  --a8n-primary-hover:#00966b;
+  --a8n-primary-text:#071f18;
 }
-body.vscode-light { --a8n-accent:#a6442b; }
+body.vscode-light { --a8n-accent:#007A56; }
 body.vscode-high-contrast,body.vscode-high-contrast-light {
   --a8n-accent:var(--vscode-foreground);
   --a8n-border:var(--vscode-contrastBorder,var(--vscode-foreground));

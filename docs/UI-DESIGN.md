@@ -18,3 +18,7 @@ These workstreams are sequential Git branches implemented in one session, not in
 ## Precision layout (v0.1.6)
 
 Use 4px spacing increments, 16px icon cells, 32px minimum control heights and a 4px corner radius. Text follows 16px, 20px and 24px line-height tiers. Primary actions use the coral brand palette, with native high-contrast overrides. Graph connectors are orthogonal, with stored node positions unchanged. Installed-extension checks measure real DOM geometry, test inspector collapse and confirm right-angle path commands. Exact pixel positions vary by platform font metrics, theme and zoom.
+
+## Munsell green branding (v0.1.8)
+
+The canonical brand color is `#00A877`. Primary buttons use dark foreground text for contrast; light themes use a deeper green for small accent icons. The Marketplace icon and in-webview mark share the green identity. VS Code controls activity bar glyph tint, so its monochrome SVG remains theme-compatible. Semantic graph and JSON syntax colors remain distinct. RGB activity retains multiple hues, anchored by Munsell green.

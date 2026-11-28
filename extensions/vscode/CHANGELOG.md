@@ -2,6 +2,8 @@
 
 ## 0.1.8
 
+- Rebranded primary actions, webview icons and Marketplace artwork to Munsell green (#00A877).
+
 - Removed repeated prompt confirmation modals for sidebar submissions, with inline data-sharing disclosure.
 - Changed Test to exercise compiler-compatible workflow generation and verify fixed acceptance cases.
 - Improved Anthropic output budget, truncation diagnostics and bounded repair for malformed team-role responses.
