@@ -32,15 +32,18 @@ def exercise(page, workspace):
     expect(starter).to_be_visible()
     expect(sidebar.locator(".brand h1")).to_have_text("A8N")
     expect(sidebar.locator(".brand-mark")).to_be_visible()
-    assert sidebar.locator('.brand-tile').bounding_box()['x'] > sidebar.locator('.brand h1').bounding_box()['x']
+    assert sidebar.locator('.brand-tile').bounding_box()['x'] < sidebar.locator('.brand h1').bounding_box()['x']
     expect(sidebar.locator('#model-label')).to_have_text('Model setup')
     expect(sidebar.locator('#target-mode')).to_be_enabled(timeout=30000)
     expect(sidebar.locator('#target-mode')).to_have_value('auto')
+    sidebar.locator('.target-disclosure > summary').click()
     sidebar.locator('#target-language').select_option('typescript')
     expect(sidebar.locator('#target-save')).to_be_enabled()
     sidebar.locator('#target-save').click()
     expect(sidebar.locator('#target-status')).to_contain_text('Context ready.')
     expect(sidebar.locator('#target-save')).to_be_disabled()
+    sidebar.locator('.target-disclosure > summary').click()
+    expect(sidebar.locator('#target-language')).not_to_be_visible()
     expect(sidebar.locator('button[data-action="testProvider"]')).to_be_visible()
     # Verify layout geometry from the real installed webview, not from CSS text.
     geometry = sidebar.locator('.toolbar').evaluate("""toolbar => {
@@ -55,6 +58,8 @@ def exercise(page, workspace):
     assert geometry["rolesHeight"] == geometry["sendHeight"] == geometry["modelHeight"] == 32, geometry
     assert geometry["aligned"] and geometry["centered"], geometry
     assert geometry["iconWidth"] == geometry["iconHeight"] == 16, geometry
+    expect(sidebar.locator('#tool-search')).not_to_be_visible()
+    sidebar.locator('#advanced-tools > summary').click()
     search=sidebar.locator('#tool-search')
     search.fill('execution')
     expect(sidebar.locator('.tools button[data-action="executions"]')).to_be_visible()
@@ -63,6 +68,7 @@ def exercise(page, workspace):
     expect(sidebar.locator('#no-tools')).to_be_visible()
     search.fill('')
     expect(sidebar.locator('#no-tools')).not_to_be_visible()
+    sidebar.locator('#advanced-tools > summary').click()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
         directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
         directory.mkdir(parents=True, exist_ok=True)
