@@ -69,7 +69,28 @@ async function run(args, promptOverride, sessionContext) {
   if (cmd === 'shell') {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     print('A8N shell. Type help, exit, or a command. Double and single quotes supported.');
-    try { while (true) { const s = await rl.question('a8n> '); if (s.trim() === 'exit') break; try { if(s.trim().startsWith('>')){const prompt=s.trim().slice(1).trim();const ok=await rl.question('Send current workflow, context and recent prompts to the saved provider? [y/N] ');if(ok.toLowerCase()==='y')await run(['prompt','--yes'],prompt);continue;} const words = s.match(/"[^"]*"|'[^']*'|[^\s]+/g)?.map(x => x.replace(/^(["'])(.*)\1$/, '$2')) ?? []; if (words[0] !== 'shell') await run(words); } catch (e) { console.error(e.code ?? 'ERROR', e.message); } } }
+    const lines = rl[Symbol.asyncIterator]();
+    const readLine = async message => {
+      process.stdout.write(message);
+      const line = await lines.next();
+      return line.done ? undefined : line.value.trim();
+    };
+    try {
+      while (true) {
+        const command = await readLine('a8n> ');
+        if (command === undefined || command === 'exit') break;
+        try {
+          if (command.startsWith('>')) {
+            const answer = await readLine('Send current workflow, context and recent prompts to the saved provider? [y/N] ');
+            if (answer === undefined) break;
+            if (answer.toLowerCase() === 'y') await run(['prompt','--yes'], command.slice(1).trim());
+            continue;
+          }
+          const words = command.match(/"[^"]*"|'[^']*'|[^\s]+/g)?.map(x => x.replace(/^(["'])(.*)\1$/, '$2')) ?? [];
+          if (words[0] !== 'shell') await run(words);
+        } catch (e) { console.error(e.code ?? 'ERROR', e.message); }
+      }
+    }
     finally { rl.close(); } return;
   }
   if(cmd==='workspace'){
