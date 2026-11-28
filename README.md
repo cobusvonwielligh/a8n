@@ -180,3 +180,9 @@ npm run proof
 ```
 
 The output in `dist/proof` contains logs, native acceptance results, generated application, installed-package reproducibility checks and archive hash. Tests use real local HTTP sockets and a simulated n8n API; a real n8n runtime, live AI APIs and VS Code Extension Host remain separate release gates. See `docs/PROOF.md`.
+
+### Offline compiler benchmark
+
+From a source checkout, run `node scripts/benchmark-compiler.mjs`. The benchmark loads the six-node discount workflow once, warms up each operation 100 times and measures 1,000 calls per operation. It checks the SHA-256 hash of every compiled result outside the timed interval.
+
+One run with compiler 0.0.2, Node v24.22.3, Linux 6.18.57 x64 and an Intel Xeon Platinum 8573C averaged 0.204 ms for analysis and 0.292 ms for compilation including analysis. The compiled output hash was `2c43c8ea3e04800d3cb89c3a98b5488331767e4f885b1eb6663da2d5c8fb3d4b`.
