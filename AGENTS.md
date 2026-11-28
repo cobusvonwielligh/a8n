@@ -2,20 +2,20 @@
 
 A8N is the everyday brand and CLI (`a8n`); A8Nexus is the main title and npm package (`a8nexus`). Build AI → editable n8n workflow → tested, context-aware, deterministic native code. Do not add ChatGPT co-author trailers. Use the configured Git identity; do not invent authorship.
 
-Use ten engineering agents, each in an isolated worktree. When concurrency is limited, run the assignments in waves and report the actual concurrency. Select the strongest available coding model with Medium reasoning if supported.
+## Eight engineering pillars
 
-| Branch | Scope |
-|---|---|
-| agent/compiler | Typed IR, capability registry, HTTP Request semantics, deterministic native output |
-| agent/bridge | Real n8n public API, safe synchronization and editor round trips |
-| agent/intelligence | BYOK, provider contracts, bounded repair, cancellation and frozen tests |
-| agent/cli | Smart CLI, prompt and session UX, shared workspace |
-| agent/vscode | Editable workflow canvas, node inspector, prompts, diffs and editor integration |
-| agent/context | Repository contracts, service bindings and safe patches |
-| agent/verification | Live n8n differential tests, property tests, real HTTP and benchmarks |
-| agent/release | CI, reproducible npm and VSIX builds, release documentation |
-| agent/security | Review BYOK secret handling, generated code execution and workspace file writes |
-| agent/integration | Coordinate shared contracts and exercise the full prompt → edited workflow → validated native code path |
+Each pillar has an owner and a worktree. Schedule the work in waves within the available concurrency and report how many agents actually ran. Respect the requested model and reasoning settings.
+
+| Pillar | Branch | Responsibility |
+| --- | --- | --- |
+| Compiler | `agent/compiler` | Typed IR, node capabilities, HTTP Request semantics and deterministic native output |
+| n8n Bridge | `agent/bridge` | Public API, draft and published revisions, synchronization, merge and editor round trips |
+| Intelligence | `agent/intelligence` | Provider contracts, BYOK, bounded repair, frozen fixtures, budgets and cancellation |
+| CLI | `agent/cli` | Terminal commands, prompts, shared workspace, sessions and diagnostics |
+| VS Code | `agent/vscode` | Editable canvas, inspector, prompts, diffs and n8n editor launch |
+| Context | `agent/context` | Repository contracts, service bindings and reviewable generated patches |
+| Verification | `agent/verification` | End-to-end integration from prompt to edited workflow to validated native code, live n8n conformance, property tests and benchmarks |
+| Release | `agent/release` | CI, reproducible npm and VSIX builds, release documentation and security review of secrets, generated code execution and workspace writes |
 
 The source archive from the preceding development session must be imported before implementation. Do not replace the existing code with a new scaffold. Run the baseline, then extend it. As of handoff, local baseline has 66 passing tests; live n8n, paid model calls and real VS Code Extension Host tests remain outstanding.
 
