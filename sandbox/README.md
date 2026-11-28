@@ -1,3 +1,9 @@
 # Dedicated n8n sandbox
 
-Use a separately installed n8n instance or the experimental Compose recipe in this directory. Set `A8N_N8N_IMAGE` to an explicitly reviewed and pinned image tag or digest. From the repository root run `docker compose -f sandbox/compose.yaml up -d`, complete the local owner setup, and create an API key using n8n's UI. Set `N8N_URL=http://localhost:5678` and `N8N_API_KEY` securely in your environment. The recipe binds the host port to loopback, but it does not restrict outbound network access or securely isolate arbitrary workflow execution. Do not use real credentials or production connections. Docker/live n8n is not available in this build environment; this recipe is untested. No n8n license or binaries are bundled.
+Use a separately installed n8n instance or the experimental Compose recipe in this directory. Set `A8N_N8N_IMAGE` to an explicitly reviewed and pinned image tag or digest. From the repository root run `docker compose -f sandbox/compose.yaml up -d`, complete the local owner setup, and create an API key using n8n's UI. Set `N8N_URL=http://localhost:5678` and `N8N_API_KEY` securely in your environment. The recipe binds the host port to loopback, but it does not restrict outbound network access or securely isolate arbitrary workflow execution. Do not use real credentials or production connections. The Compose recipe is untested. No n8n license or binaries are bundled.
+
+## Discount webhook conformance
+
+Run `node scripts/live-discount.mjs` with Node 22+ and Docker. The script imports the example into a fresh n8n 1.119.2 container, activates the webhook, and compares the generated function and the HTTP response against the five discount fixtures. It prints the image digest, workflow hash and per-fixture results as JSON, exits unsuccessfully on a mismatch, and removes the disposable container on completion. It requires no n8n credentials.
+
+The recorded [discount reference run](discount-reference.json) used the Linux amd64 image layers directly after Docker exhausted its layer storage. The standalone container launcher has not been verified end to end.
