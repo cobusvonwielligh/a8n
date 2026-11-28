@@ -69,6 +69,12 @@ def exercise(page, workspace):
     expect(shape).to_have_attribute("transform", "translate(0,0)")
     expect(canvas.locator("#undo")).to_be_disabled()
     assert json.loads(file.read_text())["nodes"][0]["position"] == original["nodes"][0]["position"]
+    canvas.locator("#posX").fill("18")
+    canvas.locator("#posY").fill("-9")
+    canvas.locator("#move").focus()
+    page.keyboard.press("Enter")
+    expect(shape).to_have_attribute("transform", "translate(18,-9)")
+    assert json.loads(file.read_text())["nodes"][0]["position"] == [18, -9]
     backups = list((workspace / ".a8n/backups").glob("*.pre-editor.workflow.json"))
     assert any(json.loads(p.read_text()) == original for p in backups)
 

@@ -18,3 +18,9 @@ test('a custom workflow name without a collision keeps its direct import', () =>
   assert.ok(source.includes('import { calculateDiscount } from "./workflow.js";'));
   assert.ok(source.includes('const response = calculateDiscount({ body: {'));
 });
+
+test('context export names reject case and extends before emitting invalid declarations', () => {
+  for (const exportName of ['case','extends']) {
+    assert.throws(() => emitContextAdapter({ ...contract, exportName }), {code:'E2600'});
+  }
+});

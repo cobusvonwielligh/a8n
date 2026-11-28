@@ -6,6 +6,8 @@ const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
 
+const { secretName, cliEnvironment, commandFailure } = require('./cli-environment.cjs');
+
 const actions = ['configure','select','adopt','generate','team','team10','local','preview','canvas','profile','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
 function activate(context) {
   const log = vscode.window.createOutputChannel('A8N');
@@ -40,12 +42,7 @@ function activate(context) {
     const dev = path.resolve(context.extensionPath,'../../bin/a8nexus.mjs');
     const packaged = path.join(context.extensionPath,'engine/bin/a8nexus.mjs');
     const executable = await fs.access(packaged).then(()=>packaged,()=>dev);
-    const n8nUrl = context.workspaceState.get('n8nUrl') ?? process.env.N8N_URL;
-    const n8nKey = await context.secrets.get('n8nKey') ?? process.env.N8N_API_KEY;
-    const env = { ...process.env, ...extra };
-    // Avoid coercing undefined environment variables into the string 'undefined'.
-    if(n8nUrl) env.N8N_URL=n8nUrl;
-    if(n8nKey) env.N8N_API_KEY=n8nKey;
+    const env = await cliEnvironment(args[0], root(), context.workspaceState.get('n8nUrl'), context.secrets, process.env, extra);
     return new Promise((resolve,reject)=>{
       const p=spawn('node',[executable,...args],{cwd:root(),env,shell:false,windowsHide:true,
         stdio:controls ? ['pipe','pipe','pipe','ipc'] : 'pipe'});
@@ -60,8 +57,12 @@ function activate(context) {
       }
       let out='',err='';
       p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);
-      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',reject);p.on('close',code=>{subscription?.dispose();if(controls && code===130){resolve(undefined);return;}log.appendLine(out);if(err)log.appendLine(err);code===0?resolve(out.trim()):reject(new Error('Command failed. See A8N output.'));});
+      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',reject);p.on('close',code=>{subscription?.dispose();if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}reject(new Error(commandFailure(args[0],err)));});
     });
+  }
+  async function showResult(text) {
+    if (view?.visible) result(text);
+    else await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({language:'json',content:text}));
   }
   async function configure() {
     const url=await vscode.window.showInputBox({prompt:'Dedicated n8n sandbox base URL',value:context.workspaceState.get('n8nUrl')??'http://localhost:5678'});
@@ -70,7 +71,7 @@ function activate(context) {
     if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))))throw new Error('Use HTTPS or loopback HTTP without credentials.');
     const key=await vscode.window.showInputBox({prompt:'n8n API key (stored in VS Code SecretStorage)',password:true,ignoreFocusOut:true});
     if(!key)return;
-    await context.secrets.store('n8nKey',key);await context.workspaceState.update('n8nUrl',url);refresh();
+    await context.secrets.store(secretName(root(),url),key);await context.workspaceState.update('n8nUrl',url);refresh();
   }
   async function adopt() {
     const page=JSON.parse(await cli(['n8n','list']));
@@ -170,7 +171,7 @@ function activate(context) {
       } else if(name==='build') {
         await cli(['build',f]);await vscode.window.showTextDocument(vscode.Uri.file(path.join(path.dirname(f),'generated','workflow.ts')));
       } else if(name==='status'||name==='diff'||name==='executions') {
-        const out=await cli(['n8n',name,f]);result(out);log.show(true);return;
+        const out=await cli(['n8n',name,f]);await showResult(out);return;
       } else if(name==='merge') {
         const preview=JSON.parse(await cli(['n8n','merge',f]));
         result(JSON.stringify(preview,null,2));
@@ -190,7 +191,7 @@ function activate(context) {
       }
       else if(name==='verify') {
         const fixtures=await vscode.window.showOpenDialog({defaultUri:vscode.Uri.file(path.dirname(f)),filters:{'Fixtures JSON':['json']},canSelectMany:false});if(!fixtures)return;
-        const fixture=await contained(fixtures[0].fsPath);const out=await cli(['verify',f,'--fixtures',fixture]);result(out);log.show(true);return;
+        const fixture=await contained(fixtures[0].fsPath);const out=await cli(['verify',f,'--fixtures',fixture]);await showResult(out);return;
       }
       if(name!=='open')vscode.window.showInformationMessage(`A8N: ${name} completed`);
     }catch(e){errorText=e.message;vscode.window.showErrorMessage(e.message);log.appendLine(e.message);}finally{busy=false;progressText='';refresh();}
