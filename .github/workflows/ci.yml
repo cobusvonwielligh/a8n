@@ -51,3 +51,16 @@ jobs:
         env:
           VSCODE_BINARY: ${{ runner.temp }}/VSCode-linux-x64/code
           VSCODE_NO_SANDBOX: '1'
+  n8n-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/live-discount.mjs > discount-reference.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discount-reference
+          path: discount-reference.json
