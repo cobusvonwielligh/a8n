@@ -14,7 +14,8 @@ const actions = ['start','installNode','configure','select','adopt','generate','
 function activate(context) {
   const log = vscode.window.createOutputChannel('A8N');
   context.subscriptions.push(log);
-  let view, busy = false, progressText = '', errorText = '', resultText = '';
+  let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '';
+  function setModelLabel(profile) { modelLabel = profile?.provider && profile?.model ? profile.provider + ' / ' + profile.model : ''; }
   function result(text) { resultText = text; refresh(); }
   const snapshots = new Set();
   context.subscriptions.push({dispose(){for(const folder of snapshots)fs.rm(folder,{recursive:true,force:true}).catch(()=>{});}});
@@ -98,16 +99,17 @@ function activate(context) {
     const dest=await contained(f.fsPath,true);
     await cli(['n8n','adopt',dest,'--id',id]);await cli(['workspace','select',dest]);await context.workspaceState.update('workflow',dest);await vscode.window.showTextDocument(vscode.Uri.file(dest));
   }
-  async function sharedSelection(){const state=JSON.parse(await cli(['workspace','status']));if(state.selected){const f=await contained(path.resolve(root(),state.selected));await context.workspaceState.update('workflow',f);return f;}return workflow()??await select();}
+  async function sharedSelection(){const state=JSON.parse(await cli(['workspace','status']));setModelLabel(state.profile);if(state.selected){const f=await contained(path.resolve(root(),state.selected));await context.workspaceState.update('workflow',f);return f;}return workflow()??await select();}
   async function profile(size){
     const state=JSON.parse(await cli(['workspace','status']));const provider=await vscode.window.showQuickPick(['openai','anthropic','gemini','openrouter','ollama'],{placeHolder:'Choose model provider'});if(!provider)return;
     const model=await vscode.window.showInputBox({prompt:'Model identifier',value:state.profile?.provider===provider?state.profile.model:undefined});if(!model)return;
     const teamSize=size??Number(await vscode.window.showQuickPick(['1','5','10'],{placeHolder:'Number of AI roles'}));if(![1,5,10].includes(teamSize))return;
     const rounds=teamSize===1?1:Number(await vscode.window.showQuickPick(['1','2','3','4','5'],{placeHolder:'Maximum repair rounds'}));if(!rounds)return;
-    return JSON.parse(await cli(['workspace','profile','--provider',provider,'--model',model,'--team-size',String(teamSize),'--rounds',String(rounds)]));
+    const configured=JSON.parse(await cli(['workspace','profile','--provider',provider,'--model',model,'--team-size',String(teamSize),'--rounds',String(rounds)]));
+    setModelLabel(configured);refresh();return configured;
   }
   async function generate(f,size,draft) {
-    const state=JSON.parse(await cli(['workspace','status']));let p=state.profile;
+    const state=JSON.parse(await cli(['workspace','status']));let p=state.profile;setModelLabel(p);
     if(!p||p.provider==='compatible')p=await profile(size);if(!p)return;
     const provider=p.provider,teamSize=size??p.teamSize;
     const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the workflow to create or revise'});if(!prompt)return;
@@ -221,7 +223,7 @@ function activate(context) {
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,busy,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,busy,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;
@@ -234,6 +236,7 @@ function activate(context) {
         refresh();
         try {
           const state=JSON.parse(await cli(['workspace','status']));
+          if(!busy&&view===v){setModelLabel(state.profile);refresh();}
           if(state.selected&&!busy&&view===v){
             const file=await contained(path.resolve(root(),state.selected));
             if(!busy&&view===v){await context.workspaceState.update('workflow',file);refresh();}
