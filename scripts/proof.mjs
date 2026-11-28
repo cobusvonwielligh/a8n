@@ -34,6 +34,13 @@ try{
   writeFileSync(join(ctx,'package.json'),'{"type":"module"}\n');
   run('context-build',node,[cli,'build',example,'--out',join(ctx,'generated'),'--contract',join(root,'examples','contextual','contract.json')]);
   run('context-typecheck',tsc,['--strict','--noEmit','--module','NodeNext','--moduleResolution','NodeNext','--target','ES2022',join(ctx,'generated','context.ts')]);
+  const collisionContract = JSON.parse(readFileSync(join(root,'examples','contextual','contract.json')));
+  Object.assign(collisionContract,{inputType:'Error',outputType:'Array'});
+  writeFileSync(join(ctx,'collision.json'), JSON.stringify(collisionContract));
+  writeFileSync(join(ctx,'contracts.ts'), readFileSync(join(root,'examples','contextual','contracts.ts'),'utf8')
+    .replace('interface OrderInput','interface Error').replace('interface OrderQuote','interface Array'));
+  run('context-globals-build',node,[cli,'build',example,'--out',join(ctx,'collision'),'--contract',join(ctx,'collision.json')]);
+  run('context-globals-typecheck',tsc,['--strict','--noEmit','--module','NodeNext','--target','ES2022',join(ctx,'collision','context.ts')]);
   run('extension-syntax',npm,['run','check:extension']);
   run('extension-stage',node,[join(root,'scripts','stage-extension.mjs')]);
   run('npm-pack',npm,['pack','--pack-destination',scratch]);
