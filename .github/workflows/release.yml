@@ -1,5 +1,9 @@
 name: Release A8N
 on:
+  workflow_run:
+    workflows: [A8N CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       ci_run_id:
@@ -18,14 +22,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      CI_RUN_ID: ${{ inputs.ci_run_id }}
+      CI_RUN_ID: ${{ inputs.ci_run_id || github.event.workflow_run.id }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify successful CI provenance
@@ -61,14 +65,20 @@ jobs:
           (cd release && sha256sum a8n.vsix *.tgz *.png > SHA256SUMS)
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Publish tested release assets
-        run: gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "A8N v$VERSION" --notes "Built and verified by A8N CI run $CI_RUN_ID. See CHANGELOG.md for details."
+        run: |
+          set -euo pipefail
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists; not replacing published assets."
+            exit 0
+          fi
+          gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "A8N v$VERSION" --notes "Built and verified by A8N CI run $CI_RUN_ID. See CHANGELOG.md for details."
       - uses: actions/upload-artifact@v4
         with:
           name: marketplace-vsix
           path: release/a8n.vsix
   marketplace:
     needs: release
-    if: inputs.publish_marketplace
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_marketplace
     runs-on: ubuntu-latest
     environment: marketplace
     steps:
