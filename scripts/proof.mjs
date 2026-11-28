@@ -47,10 +47,12 @@ try{
   const archive=join(scratch,`a8nexus-${report.version}.tgz`);
   const consumer=join(scratch,'consumer');mkdirSync(consumer);writeFileSync(join(consumer,'package.json'),'{"name":"a8n-proof-consumer","version":"1.0.0","private":true}\n');
   run('offline-npm-install',npm,['install','--offline','--ignore-scripts','--no-audit','--no-fund',archive],consumer);
-  const installed=join(consumer,'node_modules','a8nexus','bin','a8nexus.mjs');
-  run('installed-cli-check',node,[installed,'check',example],consumer);
-  run('installed-cli-build',node,[installed,'build',example,'--out',join(consumer,'generated'),'--preset','http'],consumer);
-  run('installed-cli-verify',node,[installed,'verify',example,'--fixtures',fixtures],consumer);
+  const installed=join(consumer,'node_modules','.bin',process.platform==='win32'?'a8n.cmd':'a8n');
+  const installedVersion=run('installed-cli-version',installed,['--version'],consumer).trim();
+  if(installedVersion!==report.version)throw new Error('Installed CLI version differs from package version');
+  run('installed-cli-check',installed,['check',example],consumer);
+  run('installed-cli-build',installed,['build',example,'--out',join(consumer,'generated'),'--preset','http'],consumer);
+  run('installed-cli-verify',installed,['verify',example,'--fixtures',fixtures],consumer);
   const h=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
   for(const name of ['workflow.ts','workflow.mjs','server.mjs','manifest.json'])if(h(join(generated,name))!==h(join(consumer,'generated',name)))throw new Error('Installed build differs: '+name);
   report.byteIdenticalInstalledBuild=true;report.archiveSHA256=h(archive);copyFileSync(archive,join(out,`a8nexus-${report.version}.tgz`));

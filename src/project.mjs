@@ -1,3 +1,4 @@
+import pkg from '../package.json' with { type: 'json' };
 import { readFile, readdir, lstat, mkdtemp, mkdir, writeFile, rm, realpath, rename, link, unlink } from 'node:fs/promises';
 import { withWorkflowLock } from './lock.mjs';
 import { tmpdir } from 'node:os';
@@ -131,7 +132,7 @@ async function buildOutput(output, result, { functionName, contract, preset, dif
         if (old !== null) {
             if (old === data) continue;
             if (name === 'manifest.json') {
-                invariant(['0.0.1','0.0.2'].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
+                invariant(['0.0.1', '0.0.2', pkg.version].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
                     'E2300', 'Refusing to replace unrelated or changed manifest');
             } else {
                 invariant(previous?.artifacts?.[name] === hash(old), 'E2300', `Refusing to overwrite modified or non-generated ${name}`);

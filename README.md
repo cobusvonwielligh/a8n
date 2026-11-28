@@ -6,7 +6,7 @@ Agent → n8n → Nexus: the bridge between executable AI-designed logic and nat
 
 A8N is an experimental local-first developer tool. Design a workflow with an AI model or by hand, open it in the real n8n editor, change any node you wish, pull the saved draft, and compile the supported subset into standalone TypeScript. Compilation itself is deterministic and uses no AI, network calls, or n8n runtime.
 
-**Development snapshot for v0.0.3.** The npm package remains at 0.0.2. Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. Provider automation uses test doubles. See the [verification scope](docs/STATUS.md).
+**v0.0.3 development candidate.** The npm package, VS Code extension and generated manifests identify this build as 0.0.3. Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. A constrained local Qwen model produced a three-node workflow. The inference record includes the rejected drafts and the accepted prompt. See the [verification scope](docs/STATUS.md).
 
 ## Quick start (offline)
 
@@ -93,6 +93,8 @@ Set the provider's key in your environment or secret manager. Choose the exact m
 ```sh
 a8n generate workflow.json --provider openai --model YOUR_MODEL_ID --prompt "Build a discount calculation API" --yes
 ```
+
+Model calls have a 60-second deadline by default. Set `A8N_MODEL_TIMEOUT_MS` to 1–900000 milliseconds for a different per-request deadline on slower hardware.
 
 The OpenAI-family adapter uses Chat Completions; only compatible models/endpoints are supported. Anthropic uses Messages, Gemini uses generateContent. `--base-url` is available for explicitly chosen compatible endpoints; HTTPS or loopback HTTP only. No paid requests are made during compilation. `generate` can send the prompt, current workflow and optional repository metadata to the chosen provider; inspect these for sensitive literals. Pass `--context .` to include metadata. No source file contents are sent by the scanner. `--yes` permits replacement of an existing workflow; the prior draft is backed up. Review the new draft before pushing.
 

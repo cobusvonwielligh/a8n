@@ -1,6 +1,6 @@
 {
   "name": "a8nexus",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "A8N \u2014 Agent to n8n to native code. Editable workflow bridge and deterministic compiler.",
   "type": "module",
   "engines": {

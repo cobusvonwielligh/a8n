@@ -59,3 +59,21 @@ test('a pre-cancelled request never contacts the provider', async () => {
   await assert.rejects(provider.complete('system', 'user', { signal: AbortSignal.abort() }), { name: 'AbortError' });
   assert.equal(calls, 0);
 });
+
+test('configurable model deadline bounds requests without a caller signal', async () => {
+  const params = { provider: 'ollama', model: 'local' };
+  for (const value of ['', 'no', '-1', '0', '1.2', '900001']) {
+    assert.throws(() => createProvider({ ...params, env: { A8N_MODEL_TIMEOUT_MS: value } }), { code: 'E2200' });
+  }
+  const provider = createProvider({
+    ...params, env: { A8N_MODEL_TIMEOUT_MS: '5' },
+    fetcher: async (_url, { signal }) => new Promise((_resolve, reject) => {
+      const guard = setTimeout(() => reject(new Error('Deadline missed')), 1000);
+      signal.addEventListener('abort', () => {
+        clearTimeout(guard);
+        reject(signal.reason);
+      }, { once: true });
+    })
+  });
+  await assert.rejects(provider.complete('system', 'user'), { name: 'TimeoutError' });
+});
