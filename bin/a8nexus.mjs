@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { analyse, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
 import { readJson, writeJson, invariant, hash } from '../src/util.mjs';
 const examplePath = fileURLToPath(new URL('../examples/discount/workflow.json', import.meta.url));
@@ -144,8 +145,9 @@ async function run(args, promptOverride, sessionContext) {
     const provider=opts.provider??profile.provider??process.env.A8N_PROVIDER, model=opts.model??profile.model??process.env.A8N_MODEL;
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
-    const history=(await ws.history(selected.relative)).slice(-5).map(x=>({requirements:x.prompt.slice(0,20000),workflowHash:x.workflowHash}));
-    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{history});
+    const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
+    if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
+    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,memory);
     await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});return;
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
@@ -178,7 +180,7 @@ async function run(args, promptOverride, sessionContext) {
     invariant(!existing || opts.yes, 'E2403', 'File exists; use --yes to approve replacement and provider submission');
     if (existing) analyse(existing);
     const provider = createProvider({ provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined };
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history,omittedHistoryEntries:sessionContext.omitted || undefined} : opts.context ? await scanContext(opts.context) : undefined };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
