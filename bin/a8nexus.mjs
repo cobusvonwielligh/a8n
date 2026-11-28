@@ -70,6 +70,7 @@ function summary(label, detail, ok = true) {
   console.log(accent(label, ok ? '1;32' : '1;31', process.stdout) + '  ' + terminalText(detail));
 }
 function printError(e, json) {
+  if (e?.name === 'TimeoutError') e = {code:'E2004',message:'Request timed out. Check connectivity or increase the model timeout.'};
   if (!json && process.stderr.isTTY) {
     console.error(accent('Error ' + terminalText(e.code ?? 'ERROR'), '1;31', process.stderr) + '  ' + terminalText(e.message));
   } else {

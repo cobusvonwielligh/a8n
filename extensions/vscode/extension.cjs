@@ -6,7 +6,7 @@ const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
 
-const { secretName, cliEnvironment, commandFailure } = require('./cli-environment.cjs');
+const { secretName, cliEnvironment, commandDiagnostic } = require('./cli-environment.cjs');
 
 const actions = ['configure','select','adopt','generate','team','team10','local','preview','canvas','profile','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
 function activate(context) {
@@ -57,7 +57,7 @@ function activate(context) {
       }
       let out='',err='';
       p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);
-      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',reject);p.on('close',code=>{subscription?.dispose();if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}reject(new Error(commandFailure(args[0],err)));});
+      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{subscription?.dispose();reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{subscription?.dispose();if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code}));});
     });
   }
   async function showResult(text) {
@@ -129,7 +129,7 @@ function activate(context) {
       }
       else if(m.action==='open'){const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');if(target.origin!==configured.origin)throw new Error('Editor origin does not match configured sandbox.');await vscode.env.openExternal(await vscode.env.asExternalUri(vscode.Uri.parse(url)));}
       else if(m.action==='build'){await cli(['build',f]);await vscode.window.showTextDocument(vscode.Uri.file(path.join(path.dirname(f),'generated','workflow.ts')));}
-    }catch(e){if(!disposed)await post({type:'error',message:e.message});}}
+    }catch(e){if(!disposed)await post({type:'error',action:m.action,request:m.request,code:e.code,message:e.message});}}
     const sub=panel.webview.onDidReceiveMessage(m=>{pending=pending.then(()=>handle(m),()=>handle(m));});
     panel.onDidDispose(()=>{disposed=true;sub.dispose();});
     panel.webview.html=renderCanvas();
