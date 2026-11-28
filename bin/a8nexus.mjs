@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { analyse, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { modelCache } from '../src/model-cache.mjs';
+import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
 import { readJson, writeJson, invariant, hash } from '../src/util.mjs';
 const examplePath = fileURLToPath(new URL('../examples/discount/workflow.json', import.meta.url));
@@ -37,6 +39,7 @@ const help = `A8Nexus / A8N ${pkg.version} — Intelligence, compiled.
   a8n workspace select FILE             shared CLI/VS Code workflow selection
   a8n workspace status                  non-secret profile and current selection
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
+  a8n workspace cache-clear             clear this workspace’s provider cache locally
   a8n workspace history                 local prompt history (explicit display)
   a8n prompt --prompt TEXT --yes        revise selected workflow; uses saved profile
   a8n editor snapshot FILE              revision-checked canvas data
@@ -53,7 +56,7 @@ Keys are never accepted as arguments or stored by the CLI.
 function parse(args) {
   const pos = [], opts = {};
   const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
-  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size']);
+  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith('--')) { pos.push(a); continue; }
@@ -119,6 +122,11 @@ async function run(args, promptOverride, sessionContext) {
     const ws=new Workspace();const [action,file]=rest;
     if(action==='select'){invariant(file,'E2400','Workflow file required');print(await ws.select(file));return;}
     if(action==='status'){print(await ws.status());return;}
+    if (action === 'cache-clear') {
+      await modelCache({ ...process.env, A8N_MODEL_CACHE: 'clear' }, process.cwd())(null);
+      print({ cleared: true });
+      return;
+    }
     if(action==='history'){print(await ws.history(file));return;}
     if(action==='profile'){print(await ws.profile({provider:opts.provider,model:opts.model,teamSize:Number(opts['team-size']??5),rounds:Number(opts.rounds??1)}));return;}
     throw new Error('Unknown workspace command');
@@ -144,8 +152,9 @@ async function run(args, promptOverride, sessionContext) {
     const provider=opts.provider??profile.provider??process.env.A8N_PROVIDER, model=opts.model??profile.model??process.env.A8N_MODEL;
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
-    const history=(await ws.history(selected.relative)).slice(-5).map(x=>({requirements:x.prompt.slice(0,20000),workflowHash:x.workflowHash}));
-    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{history});
+    const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
+    if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
+    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,memory);
     await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});return;
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
@@ -177,7 +186,11 @@ async function run(args, promptOverride, sessionContext) {
     const existing = await optionalJson(f);
     invariant(!existing || opts.yes, 'E2403', 'File exists; use --yes to approve replacement and provider submission');
     if (existing) analyse(existing);
-    const provider = createProvider({ provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
+    const cacheOptions = {
+      env: opts.cache ? { ...process.env, A8N_MODEL_CACHE: opts.cache } : process.env,
+      onCacheHit: () => reportGeneration('Reused a validated local provider response'),
+    };
+    const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
     const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined };
     let workflow;
     if (opts.team) {
@@ -188,7 +201,7 @@ async function run(args, promptOverride, sessionContext) {
         invariant(profiles && typeof profiles === 'object' && !Array.isArray(profiles), 'E2500', 'Team config must be an object');
         for (const [role, profile] of Object.entries(profiles)) {
           invariant(teamRoles.includes(role) && profile && typeof profile === 'object' && Object.keys(profile).every(k => ['provider','model','baseUrl'].includes(k)), 'E2500', 'Invalid team profile; keys must remain in the environment');
-          providers[role] = createProvider(profile);
+          providers[role] = createProvider({ ...profile, ...cacheOptions });
         }
       }
       const report = await synthesizeTeam(provider, { ...input, providers, teamSize: Number(opts['team-size']??5), rounds: opts.rounds === undefined ? 1 : Number(opts.rounds), acceptanceFixtures: opts.fixtures ? await readJson(opts.fixtures) : undefined, onStage: s => reportGeneration(`${s.role}: ${s.state}`) });
@@ -203,6 +216,7 @@ async function run(args, promptOverride, sessionContext) {
       generation.signal.throwIfAborted();
       const current = await optionalJson(f);
       invariant(hash(current ?? null) === hash(existing ?? null), 'E2103', 'Local workflow changed during generation. Retry.');
+      if (existing && hash(current) === hash(workflow)) return;
       if (existing) {
         const folder = join(dirname(f), '.a8n', 'backups');
         await mkdir(folder, { recursive: true, mode: 0o700 });
