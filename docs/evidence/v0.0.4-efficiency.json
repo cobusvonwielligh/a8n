@@ -1,0 +1,42 @@
+{
+  "tokenizer": "tiktoken cl100k_base, system and user content encoded separately, excluding chat framing",
+  "historyCase": "Append one 2048-character ASCII prompt after filling 12 workflows with 20 same-length prompts each. Count surviving new or replaced files, excluding filesystem metadata.",
+  "baseline": {
+    "revision": "bf813368efc1879b815071c3093a80233c938c70",
+    "newWorkflow": {
+      "requestBodyBytes": 4280,
+      "contentTokens": 1173
+    },
+    "editNoHistory": {
+      "requestBodyBytes": 7806,
+      "contentTokens": 2201
+    },
+    "editRepeatedHistory": {
+      "requestBodyBytes": 8731,
+      "contentTokens": 2480
+    },
+    "historyWrite": {
+      "changedFiles": 1,
+      "serializedBytes": 514414
+    }
+  },
+  "candidate": {
+    "revision": "e13fb66a158a4b1aac9e01f5a8915ce177f19394",
+    "newWorkflow": {
+      "requestBodyBytes": 4280,
+      "contentTokens": 1173
+    },
+    "editNoHistory": {
+      "requestBodyBytes": 4648,
+      "contentTokens": 1246
+    },
+    "editRepeatedHistory": {
+      "requestBodyBytes": 4833,
+      "contentTokens": 1301
+    },
+    "historyWrite": {
+      "changedFiles": 1,
+      "serializedBytes": 42243
+    }
+  }
+}
