@@ -45,6 +45,8 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2200: 'Check provider, model and API key configuration.',
     E2821: 'Choose a supported framework adapter or a new output directory.',
     E2201: 'The provider returned no usable text. Check the selected model.',
+    E2203: 'The model ran out of output tokens. Use a smaller workflow, simpler request or another model.',
+    E2204: 'The model connected but could not pass the bundled example acceptance checks. Try another model or single-role generation.',
     E2202: 'The model could not produce a supported graph. Try a single POST webhook with scalar mappings and JSON responses, or select another model.',
     E2500: 'AI role returned an invalid plan, review or fixture format. Try single-role mode or a different model.',
     E2501: 'The candidate failed team review or acceptance. Your existing workflow was not replaced.',
@@ -75,6 +77,8 @@ function commandDiagnostic(command, stderr, exitSignal) {
       : Number.isInteger(status) && status >= 500 && status <= 599 ? 'Remote service unavailable. Check service status.'
       : 'Check remote service and request configuration.';
   }
+  const role = diagnostic?.details?.role;
+  if(code==='E2500'&&typeof role==='string'&&/^(architect|test-designer|workflow-author|workflow-reviewer|integration-reviewer|security-reviewer|boundary-reviewer|contract-reviewer|maintainability-reviewer|release-reviewer)$/.test(role))hint='Role '+role+' returned invalid structured output twice. Try single-role mode or another model.';
   const safeCommand = typeof command === 'string' && /^[a-z-]{1,32}$/.test(command) ? command : 'command';
   const message = 'A8N ' + safeCommand + ' failed' + (code ? ' (' + code + ')' : '') + '. ' +
     (exitSignal ? 'The CLI process stopped unexpectedly. Check the local runtime.' : hint || 'Check the A8N configuration and try again.');

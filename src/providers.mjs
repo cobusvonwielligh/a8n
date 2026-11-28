@@ -22,7 +22,7 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
                 path = '/messages';
                 headers['x-api-key'] = key;
                 headers['anthropic-version'] = '2023-06-01';
-                body = { model, max_tokens: 4096, system, messages: [{ role: 'user', content: user }] };
+                body = { model, max_tokens: 8192, system, messages: [{ role: 'user', content: user }] };
                 extract = r => r.content?.filter(x => x.type === 'text').map(x => x.text).join('');
             }
             else if (provider === 'gemini') {
@@ -55,6 +55,7 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
             const response = await requestJson(base + path, { method: 'POST', headers, body: JSON.stringify(body), signal: requestSignal }, fetcher);
             signal?.throwIfAborted();
             onProgress('Provider responded; validating response');
+            invariant(!(provider==='anthropic'&&response?.stop_reason==='max_tokens')&&response?.choices?.[0]?.finish_reason!=='length'&&response?.candidates?.[0]?.finishReason!=='MAX_TOKENS','E2203','The model output reached its token limit; use a shorter workflow or another model');
             let text;
             try { text = extract(response); }
             catch { throw new NexusError('E2201', 'Provider returned an invalid response structure. Check the selected provider and model.'); }

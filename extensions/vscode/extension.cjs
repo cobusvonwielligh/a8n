@@ -130,8 +130,8 @@ function activate(context) {
     }
     const model=await vscode.window.showInputBox({prompt:provider==='ollama'?'Installed Ollama model name (see ollama list)':'Exact model ID from your provider',value:state.profile?.provider===provider?state.profile.model:undefined,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Model ID is required'});if(!model)return;
     const auth=await credentials(provider,true);if(!auth)return;
-    const teamSize=size??Number(await vscode.window.showQuickPick(['1','5','10'],{placeHolder:'Number of AI roles'}));if(![1,5,10].includes(teamSize))return;
-    const rounds=teamSize===1?1:Number(await vscode.window.showQuickPick(['1','2','3','4','5'],{placeHolder:'Maximum repair rounds'}));if(!rounds)return;
+    const teamSize=size??1;if(![1,5,10].includes(teamSize))return;
+    const rounds=teamSize===1?1:2;if(!rounds)return;
     const configured=JSON.parse(await cli(['workspace','profile','--provider',provider,'--model',model.trim(),'--team-size',String(teamSize),'--rounds',String(rounds)]));
     setModelLabel(configured);result('AI profile saved. Use Test to check the model connection.');return configured;
   }
@@ -141,7 +141,8 @@ function activate(context) {
     const provider=p.provider,teamSize=size??p.teamSize;
     const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the workflow to create or revise'});if(!prompt)return;
     const auth=await credentials(provider);if(!auth)return;const extra={...auth,...timeoutEnvironment()};
-    if(await vscode.window.showWarningMessage(`Send prompt, current workflow, selected technology context, custom system guidance and recent prompt history to ${provider}? ${teamSize} AI role(s). Review for secrets. The local workflow may be replaced.`,{modal:true},'Continue')!=='Continue')return;
+    // The sidebar Send button has an explicit inline data disclosure. Command palette invocations retain confirmation.
+    if(draft===undefined&&await vscode.window.showWarningMessage(`Send prompt, workflow, context and recent requirements to ${provider}? ${teamSize} AI role(s). Review for secrets. Validated changes save locally.`,'Send')!=='Send')return;
     saved(f);startRun();recordProgress('Request approved. Preparing workflow and project context.');
     const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Generating workflow',cancellable:true},
       (progress,token)=>cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt,{progress,token}));
@@ -204,7 +205,7 @@ function activate(context) {
       if(name==='select'){await select();return;}
       if(name==='adopt'){await adopt();return;}
       if(name==='profile'){await profile();return;}
-      if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await vscode.window.showInformationMessage('Send a minimal test request to '+p.provider+'? This may incur a small API charge. No project data is sent.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Testing A8N provider',cancellable:true},(progress,token)=>cli(['provider-test','--provider',p.provider,'--model',p.model,'--yes'],{...auth,...timeoutEnvironment()},undefined,{progress,token}));if(response!==undefined){recordProgress('Model responded successfully.');result('Provider connection verified.');}return;}
+      if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await vscode.window.showInformationMessage('Test workflow generation with '+p.provider+' using a bundled example? This may incur API charges. No project data is sent or changed.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Testing A8N provider',cancellable:true},(progress,token)=>cli(['provider-test','--provider',p.provider,'--model',p.model,'--workflow-test','--yes'],{...auth,...timeoutEnvironment()},undefined,{progress,token}));if(response!==undefined){recordProgress('Model produced a compiler-compatible example workflow.');result('Example generation verified. Your project and team review still require their own validation.');}return;}
       let selected=await sharedSelection();if(!selected)return;
       const f=await contained(selected);saved(f);
       if(name==='canvas'){await canvas(f);return;}

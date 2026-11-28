@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { analyse, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -87,7 +87,7 @@ function printError(e, json) {
 }
 function parse(args) {
   const pos = [], opts = {};
-  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
+  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test']);
   const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -155,6 +155,14 @@ async function run(args, promptOverride, sessionContext) {
     invariant(opts.yes,'E2403','Use --yes to approve a minimal provider request');
     const provider=createProvider({provider:opts.provider??process.env.A8N_PROVIDER,model:opts.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],env:{...process.env,A8N_MODEL_CACHE:'off'}});
     reportGeneration('Waiting for model response');
+    if(opts['workflow-test']){
+      const example=await readJson(examplePath);
+      const candidate=await synthesize(provider,{prompt:'Revise the example discount workflow to apply a 10 percent discount at 1500 and above instead of 1000. Preserve the remaining behavior.',existing:example,example,attempts:3,signal:generation.signal,onAttempt:i=>reportGeneration('Example synthesis attempt '+i+'/3'),onRejected:code=>reportGeneration('Example candidate rejected: '+code)});
+      const {js}=compile(candidate);
+      const {runWorkflow}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+      for(const [amount,discount] of [[1000,0],[1499,0],[1500,150],[2000,200]]){const actual=runWorkflow({body:{amount}});invariant(hash(actual)===hash({status:200,body:{amount,discount,total:amount-discount}}),'E2204','Example workflow failed acceptance checks');}
+      print({connected:true,exampleVerified:true,provider:provider.provider,model:provider.model});return;
+    }
     await provider.complete('Respond with OK.','Connectivity test only. No project data.',{signal:generation.signal});
     print({connected:true,provider:provider.provider,model:provider.model});return;
   }

@@ -86,3 +86,5 @@ test('model label and workflow path are presented as text, not executable markup
 });
 
 test('activity is visible while working and cancel sends an explicit host message',()=>{const view=webview();view.receive({type:'state',busy:true,running:true,canCancel:true,events:['Waiting for model response'],elapsed:61,progress:'Waiting'});assert.equal(view.el('activity').hidden,false);assert.equal(view.el('activity').dataset.running,'true');assert.equal(view.el('composer').dataset.running,'true');assert.equal(view.el('elapsed').textContent,'1m 1s');view.el('cancel-run').dispatchEvent(new Event('click'));assert.deepEqual(view.messages.at(-1),{action:'cancelRun'});view.receive({type:'state',error:'Timed out',events:['Waiting for model response'],running:false});assert.equal(view.el('activity-title').textContent,'Run failed');assert.equal(view.el('cancel-run').hidden,true);});
+
+test('composer discloses provider data sharing and keeps single role first',()=>{const html=sidebar.renderSidebar();assert.match(html,/Send shares your prompt, workflow, selected project context/);assert.match(html,/<option value="generate">Single role \(recommended\)<\/option>/);});
