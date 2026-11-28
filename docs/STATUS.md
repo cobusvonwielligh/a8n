@@ -74,3 +74,7 @@ Context selection, fixed-template framework handlers and guided AI setup. Live p
 ### v0.1.8 candidate
 
 Includes first-prompt interaction and diagnostics, composer simplification, live graph connections, editable JSON syntax highlighting and project-local Prettier. Hosted account behavior remains unverified; all release claims require the integrated CI run.
+
+### Execution console candidate
+
+Local native execution and remote webhook trigger/history/inspect/stop are implemented. Remote endpoint compatibility is version-dependent; fixture tests do not prove a particular user's server supports cancellation.

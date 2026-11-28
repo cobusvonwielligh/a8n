@@ -186,6 +186,13 @@ def exercise(page, workspace):
     edges=canvas.locator('.edge').evaluate_all("edges => edges.map(e=>e.getAttribute('d'))")
     assert edges and all(' C ' in e and ' H ' not in e for e in edges), edges
     expect(canvas.locator('.node-glyph')).to_have_count(6)
+    canvas.locator('#execution-toggle').click()
+    canvas.locator('#exec-input').fill('{"amount":1500}')
+    canvas.locator('#exec-run').click()
+    expect(canvas.locator('#exec-state')).to_have_text('Local run completed',timeout=30000)
+    report=json.loads(canvas.locator('#exec-output').text_content())
+    assert report['response']['body']['total']==1350,report
+    canvas.locator('#execution-toggle').click()
     expect(canvas.locator('.node-trigger .node-icon-path')).to_have_count(1)
     rect=canvas.locator('.node > rect:first-of-type').first
     expect(rect).to_have_attribute('width','176')

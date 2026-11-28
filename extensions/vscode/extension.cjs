@@ -179,7 +179,31 @@ function activate(context) {
       else if(m.action==='open'){const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');if(target.origin!==configured.origin)throw new Error('Editor origin does not match configured sandbox.');await vscode.env.openExternal(await vscode.env.asExternalUri(vscode.Uri.parse(url)));}
       else if(m.action==='build'){await compileSelected(f);}
     }catch(e){if(!disposed)await post({type:'error',action:m.action,request:m.request,code:e.code,message:e.message});}}
-    const sub=panel.webview.onDidReceiveMessage(m=>{pending=pending.then(()=>handle(m),()=>handle(m));});
+    const runningActions=new Set();
+    async function handleExecution(m){
+      if(disposed||runningActions.has(m.action))return;
+      runningActions.add(m.action);
+      try{
+        guard();saved(f);await contained(f);
+        let response;
+        if(m.action==='execRun'){
+          if(!['local','remote'].includes(m.mode)||!m.body||typeof m.body!=='object'||Array.isArray(m.body))throw new Error('Select a target and enter a JSON object.');
+          const input=JSON.stringify(m.body);if(Buffer.byteLength(input)>256*1024)throw new Error('Execution input exceeds 256 KiB.');
+          response=await cli(m.mode==='local'?['execute',f,'--stdin']:['n8n','trigger',f,'--stdin','--yes'],{},input);
+        }else if(m.action==='execList')response=await cli(['n8n','executions',f]);
+        else if(m.action==='execInspect'||m.action==='execStop'){
+          if(typeof m.id!=='string'||!m.id||m.id.length>200)throw new Error('Select a valid execution.');
+          if(m.action==='execStop'){
+            const approved=await vscode.window.showWarningMessage('Request cancellation of n8n execution #'+m.id+'? Completed side effects are not undone.','Stop execution');
+            if(approved!=='Stop execution'){if(!disposed)await post({type:'execStopResult',result:{stopRequested:false}});return;}
+          }
+          response=await cli(['n8n',m.action==='execStop'?'stop':'execution',f,'--id',m.id,...(m.action==='execStop'?['--yes']:[])]);
+        }else return;
+        if(!disposed)await post({type:m.action+'Result',result:JSON.parse(response)});
+      }catch(error){if(!disposed)await post({type:'execError',action:m.action,message:error.message});}
+      finally{runningActions.delete(m.action);}
+    }
+    const sub=panel.webview.onDidReceiveMessage(m=>{if(m&&['execRun','execList','execInspect','execStop'].includes(m.action)){void handleExecution(m);return;}pending=pending.then(()=>handle(m),()=>handle(m));});
     panel.onDidDispose(()=>{disposed=true;sub.dispose();});
     panel.webview.html=renderCanvas();
   }

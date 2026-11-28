@@ -40,7 +40,7 @@ export async function executionDetails(bridge,file,id){
 export async function stopExecution(bridge,file,id){
  const run=await owned(bridge,file,id);
  invariant(stoppable.has(run.status),'E2922','Execution is no longer running or waiting');
- await bridge.stopExecution(id);
+ try{await bridge.stopExecution(id);}catch(error){if(error.details?.status===404||error.details?.status===405)throw new NexusError('E2922','Stop endpoint unavailable or execution already finished. Refresh; use n8n editor if necessary.');throw error;}
  // A stop acknowledgement is not proof that cancellation has completed.
  return {id,stopRequested:true};
 }

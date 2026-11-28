@@ -2,6 +2,9 @@
 
 ## 0.1.8
 
+- Added local execution, scoped n8n webhook triggering, execution history, live monitoring, node status inspection and explicit remote stop requests.
+- Added rounded node cards, semantic vector icons and curved connectors; refined the gradient ribbon logo.
+
 - Rebranded primary actions, webview icons and Marketplace artwork to Munsell green (#00A877).
 
 - Removed repeated prompt confirmation modals for sidebar submissions, with inline data-sharing disclosure.

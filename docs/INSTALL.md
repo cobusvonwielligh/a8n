@@ -46,3 +46,7 @@ See the [official publishing guide](https://code.visualstudio.com/api/working-wi
 ## Project-local formatting
 
 In a trusted VS Code workspace A8N uses the installed project-local Prettier (if present) before writing generated JS/TS and calculating artifact hashes. It honours project configuration and EditorConfig, does not download a formatter, and preserves source-map line references. Project formatter configuration/plugins can execute local code; disable **A8N: Format With Project Prettier** if not desired. CLI formatting is explicit: `a8n build workflow.json --format auto` or `--format prettier` (requires installation). A formatting error stops the build before replacing existing files.
+
+## Execution console
+
+Open Execute in the workflow canvas. Local native code evaluates the current compiler-compatible graph against JSON input with no model or n8n connection. Linked n8n mode triggers a reviewed, published, static unauthenticated POST webhook in a dedicated sandbox; no automatic deployment or publication. Enable Live monitoring to refresh recent execution metadata every four seconds. Select an execution ID and Inspect to view available node states and output. Stop requests the public cancellation endpoint only for running/waiting executions owned by the linked workflow; a compatible server version and permissions are required. Refresh to confirm cancellation; completed side effects are not undone. No destructive deletion fallback. Local deterministic runs are synchronous and normally complete immediately.
