@@ -1,0 +1,5 @@
+[
+  {"name":"positive","body":{"value":7},"expected":{"status":200,"body":{"tripled":21}}},
+  {"name":"negative fractional","body":{"value":-2.5},"expected":{"status":200,"body":{"tripled":-7.5}}},
+  {"name":"zero with extra field","body":{"value":0,"extra":"omit"},"expected":{"status":200,"body":{"tripled":0}}}
+]

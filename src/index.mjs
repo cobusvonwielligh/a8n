@@ -1,6 +1,6 @@
 export { compile, analyse, capabilities } from './compiler.mjs';
 export { N8nBridge, syncStatus, syncState, revision } from './bridge.mjs';
-export { createProvider, providerNames, synthesize } from './providers.mjs';
+export { createProvider, providerNames, synthesize, acceptGeneratedWorkflow } from './providers.mjs';
 export { scanContext, buildFile, verifyFile } from './project.mjs';
 export { NexusError } from './util.mjs';
 
