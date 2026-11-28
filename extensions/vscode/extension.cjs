@@ -16,7 +16,7 @@ function activate(context) {
   context.subscriptions.push(log);
   let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '';
   let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false;
-  function recordProgress(message){if(typeof message!=='string')return;progressText=message;runEvents=[...runEvents,message].slice(-40);refresh();}
+  function recordProgress(message){if(typeof message!=='string')return;progressText=message;runEvents=[...runEvents,message].slice(-40);log.appendLine('[activity] '+message);refresh();}
   function startRun(){runStarted=Date.now();runElapsed=0;runEvents=[];runCancelled=false;clearInterval(runTimer);runTimer=setInterval(refresh,1000);runTimer.unref?.();}
   function finishRun(){if(runStarted)runElapsed=Math.floor((Date.now()-runStarted)/1000);runStarted=0;runCancel=undefined;clearInterval(runTimer);refresh();}
   context.subscriptions.push({dispose(){clearInterval(runTimer);runCancel?.();}});
@@ -76,7 +76,7 @@ function activate(context) {
       }
       let out='',err='';
       p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);
-      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{subscription?.dispose();reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{subscription?.dispose();if(controls)runCancel=undefined;if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code}));});
+      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{subscription?.dispose();reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{subscription?.dispose();if(controls)runCancel=undefined;if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);log.appendLine('[engine] '+diagnostic.message+' · exit '+String(code??signal??'unknown'));reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code}));});
     });
   }
   async function showResult(text) {
@@ -248,7 +248,7 @@ function activate(context) {
         const completed=await generate(f,name==='team10'?10:name==='team'?5:1,draft);
         if(!completed){result('Generation cancelled.');return;}
         if(draft!==undefined)await view?.webview.postMessage({type:'sent',prompt:draft});
-        result('Workflow updated.');
+        result('Workflow updated. Open the canvas to review the generated nodes, then Compile or Verify.');
       }
       else if(name==='verify') {
         const fixtures=await vscode.window.showOpenDialog({defaultUri:vscode.Uri.file(path.dirname(f)),filters:{'Fixtures JSON':['json']},canSelectMany:false});if(!fixtures)return;

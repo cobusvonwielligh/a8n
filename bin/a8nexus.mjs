@@ -75,6 +75,10 @@ function summary(label, detail, ok = true) {
 }
 function printError(e, json) {
   if (e?.name === 'TimeoutError') e = {code:'E2004',message:'Request timed out. Check connectivity or increase the model timeout.'};
+  if (!/^E\d{4}$/.test(e?.code??'')) {
+    const mapped={ENOENT:'E2901',ENOTDIR:'E2901',EACCES:'E2902',EPERM:'E2902',EBUSY:'E2903',ENOSPC:'E2904',EISDIR:'E2901',EEXIST:'E2903'};
+    e={code:mapped[e?.code]??(e instanceof SyntaxError?'E2905':'E2900'),message:'Local A8N operation failed. Check the reported stage and error code.'};
+  }
   if (!json && process.stderr.isTTY) {
     console.error(accent('Error ' + terminalText(e.code ?? 'ERROR'), '1;31', process.stderr) + '  ' + terminalText(e.message));
   } else {
@@ -193,7 +197,7 @@ async function run(args, promptOverride, sessionContext) {
     const target=await ws.target();
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
     await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{...memory,target});
-    await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});return;
+    try{await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});}catch{reportGeneration('Workflow saved, but local prompt history could not be recorded. Check workspace permissions.');}return;
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }
@@ -238,6 +242,7 @@ async function run(args, promptOverride, sessionContext) {
     const cacheOptions = {
       env: opts.cache ? { ...process.env, A8N_MODEL_CACHE: opts.cache } : process.env,
       onCacheHit: () => reportGeneration('Reused a validated local provider response'),
+      onProgress: message => reportGeneration(message),
     };
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
     const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history} : opts.context ? (await new Workspace(opts.context).target()).effective : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
@@ -258,7 +263,7 @@ async function run(args, promptOverride, sessionContext) {
       await writeJson(reportFile, report);
       invariant(report.passed, 'E2501', `Team review or acceptance failed. Candidate not installed. Review ${reportFile}`);
       workflow = report.workflow;
-    } else workflow = await synthesize(provider, { ...input, onAttempt: i => reportGeneration(`Synthesis attempt ${i}/3`) });
+    } else workflow = await synthesize(provider, { ...input, onAttempt: i => reportGeneration(`Synthesis attempt ${i}/3`), onRejected: code => reportGeneration('Candidate rejected ('+code+'); checking remaining attempts') });
     reportGeneration('Validating candidate and checking workflow revision');
     // Do not overwrite changes made while the model was responding.
     await mkdir(dirname(f),{recursive:true});
