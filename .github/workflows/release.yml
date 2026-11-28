@@ -47,7 +47,7 @@ jobs:
               p = json.loads(z.read("extension/package.json"))
               assert p["version"] == version
               assert p["publisher"] == "a8nexus-dev"
-              assert p["name"] == "a8nexus-vscode"
+              assert p["name"] == "a8nexus-workflow-studio"
               assert "extension/marketplace-icon.png" in z.namelist()
           with tarfile.open(f"build/proof/a8nexus-{version}.tgz") as t:
               assert json.load(t.extractfile("package/package.json"))["version"] == version

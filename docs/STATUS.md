@@ -54,3 +54,7 @@
 
 - Studio design-system pass, compact corner mark, model profile label, searchable tools, canvas zoom and improved inspector.
 - UI checks cover installed VS Code interactions. Full cross-platform and visual contrast verification remains outstanding until tested.
+
+### v0.1.4
+
+Marketplace package identifier updated to `a8nexus-dev.a8nexus-workflow-studio`. Publication and name acceptance must be verified by the Marketplace. The v0.1.3 UI and functionality are preserved.
