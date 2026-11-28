@@ -10,7 +10,7 @@ The HTTP tests launch the emitted service as a separate Node process. They exerc
 
 Run `node scripts/live-discount.mjs` with Docker available. It starts a disposable pinned n8n instance, submits the five discount fixtures and prints both sets of results. See the [reference report](../sandbox/discount-reference.json).
 
-Set `VSCODE_BINARY` to the VS Code executable and run `python scripts/smoke-vscode.py` with Python Playwright and a display. On headless Linux use `xvfb-run -a python scripts/smoke-vscode.py`. The script stages the extension and exercises its canvas through a real Extension Host. GitHub Actions retains the npm package, VSIX and per-command proof logs as workflow artifacts.
+Set `VSCODE_BINARY` to the VS Code executable and run `python scripts/smoke-vscode.py` with Python Playwright and a display. On headless Linux use `xvfb-run -a python scripts/smoke-vscode.py`. The script stages the extension and exercises its canvas through a real Extension Host. On Linux set `VSCODE_VSIX` to exercise a packaged extension installed in the temporary profile. GitHub Actions retains the npm package, VSIX and per-command proof logs as workflow artifacts.
 
 ## Manual n8n editor round trip
 

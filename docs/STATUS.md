@@ -7,9 +7,9 @@
 - One POST webhook, one item, tree-shaped control flow, no joins/fan-out/cycles, strict scalar mapping and one numeric/string condition per branch. Numeric arithmetic and property paths use an explicit restricted grammar; no `eval`.
 - Valid JSON object body with correctly typed fields, finite numeric results, static response status. Arbitrary n8n coercion, null/missing values, exceptional HTTP responses and engine-specific errors are **not** equivalent by contract yet. The compiler rejects unsupported configurations, but equivalent behaviour of the accepted subset still needs live tests.
 - Content-addressed generated artifacts and source mapping, protected from accidental overwrite; explicit context interface adapter.
-- Public API bridge, mock-tested list/create/get/update/adopt/pull/diff/conflict flows. No publish or execute action in bridge.
+- The public API bridge created and updated an inactive workflow on n8n 1.119.2 using an owner-issued key, detected an independent remote edit, pulled the change with a backup, and returned to synced status. Offline tests cover adoption, conflict handling and merge.
 - Six provider adapters and optional five- or ten-role model orchestration with cancellation, tested using provider doubles. No live provider test. Bounded repair after failed review or acceptance, frozen fixtures, optional user-supplied fixtures; invalid author/provider failures stop.
-- CLI and VS Code share workflow selection, prompt history and provider profiles. A real VS Code 1.96.4 Extension Host exercised selection, node parameters, enable/disable, connection editing, drag, backup and undo. CI packages the VSIX.
+- CLI and VS Code share workflow selection, prompt history and provider profiles. A real VS Code 1.96.4 Extension Host exercised selection, node parameters, enable/disable, connection editing, drag, backup and undo. CI packages the VSIX, installs it into a fresh VS Code profile and runs the canvas smoke test.
 - All five discount fixtures matched the generated native code and the real n8n 1.119.2 webhook on HTTP status and JSON body. The exact tested workflow and image digest are in the [reference report](../sandbox/discount-reference.json).
 
 ## Important missing functionality

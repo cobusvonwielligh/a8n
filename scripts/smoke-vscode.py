@@ -74,7 +74,9 @@ def exercise(page, workspace):
 
 def main():
     binary = os.environ["VSCODE_BINARY"]
-    subprocess.run(["node", "scripts/stage-extension.mjs"], cwd=ROOT, check=True)
+    archive = os.environ.get("VSCODE_VSIX")
+    if not archive:
+        subprocess.run(["node", "scripts/stage-extension.mjs"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as directory, sync_playwright() as playwright:
         temp = Path(directory)
         workspace = temp / "workspace"
@@ -93,10 +95,18 @@ exports.run = async () => {
   await new Promise(() => {}); // The Python runner drives the open webview.
 };
 """)
+        extension_path = ROOT / "dist/vscode"
+        if archive:
+            cli = Path(binary).parent / "bin/code"
+            subprocess.run([cli, "--user-data-dir", temp / "profile", "--extensions-dir", temp / "extensions",
+                            "--install-extension", Path(archive).resolve()], check=True)
+            manifest = json.loads((ROOT / "extensions/vscode/package.json").read_text())
+            extension_path = temp / "extensions" / f"{manifest['publisher']}.{manifest['name']}-{manifest['version']}"
+            assert (extension_path / "engine/bin/a8nexus.mjs").is_file()
         args = [binary, "--disable-gpu", "--disable-workspace-trust", "--skip-welcome",
                 "--skip-release-notes", "--password-store=basic", f"--remote-debugging-port={port}",
                 f"--user-data-dir={temp / 'profile'}", f"--extensions-dir={temp / 'extensions'}",
-                f"--extensionTestsPath={test_entry}", f"--extensionDevelopmentPath={ROOT / 'dist/vscode'}", str(workspace)]
+                f"--extensionTestsPath={test_entry}", f"--extensionDevelopmentPath={extension_path}", str(workspace)]
         if os.environ.get("VSCODE_NO_SANDBOX") == "1":
             args.insert(1, "--no-sandbox")
         with subprocess.Popen(args) as host:

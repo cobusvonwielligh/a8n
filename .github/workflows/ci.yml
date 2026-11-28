@@ -30,6 +30,7 @@ jobs:
             dist/proof
           if-no-files-found: error
   canvas:
+    needs: offline
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -47,10 +48,15 @@ jobs:
           curl --fail --silent --show-error --location --retry 3 https://update.code.visualstudio.com/1.96.4/linux-x64/stable -o vscode.tar.gz
           echo '36afc71e07ad0d94ba4f2e4ae173209d39727f33c0adc30f6b55b5599220373f  vscode.tar.gz' | sha256sum --check
           tar -xzf vscode.tar.gz
+      - uses: actions/download-artifact@v4
+        with:
+          name: a8n-build-node-22
+          path: ${{ runner.temp }}/a8n-artifact
       - run: xvfb-run -a python scripts/smoke-vscode.py
         env:
           VSCODE_BINARY: ${{ runner.temp }}/VSCode-linux-x64/code
           VSCODE_NO_SANDBOX: '1'
+          VSCODE_VSIX: ${{ runner.temp }}/a8n-artifact/a8n.vsix
   n8n-reference:
     runs-on: ubuntu-latest
     timeout-minutes: 10
