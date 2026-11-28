@@ -13,11 +13,11 @@ The extension bundles its own engine; no npm install is required. Node.js is sti
 
 ## CLI
 
-Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.6.tgz`. Check `a8n --version` and run `a8n start` in your project.
+Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.7.tgz`. Check `a8n --version` and run `a8n start` in your project.
 
 ## Optional connections
 
-Use **Configure AI profile** to select a provider and model ID. A8N requests a key only when needed; model usage may cost money. Use **Connect sandbox** for an existing dedicated n8n instance. Neither connection is required for local compilation.
+Use **AI provider setup** to select a provider, model ID and API key. Existing environment keys or VS Code SecretStorage can be reused or replaced. Hosted API usage is separate from chat subscriptions. For a key-free local option, install Ollama, pull a model and keep the local service running. Click **Test** before generating; this sends a minimal request without project data and may incur a small charge. Configure the per-request deadline in **A8N: Model Timeout Seconds** (default 180). Use **Connect sandbox** for an existing dedicated n8n instance. Neither connection is required for local compilation.
 
 ## Troubleshooting
 

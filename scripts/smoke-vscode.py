@@ -34,6 +34,14 @@ def exercise(page, workspace):
     expect(sidebar.locator(".brand-mark")).to_be_visible()
     assert sidebar.locator('.brand-tile').bounding_box()['x'] > sidebar.locator('.brand h1').bounding_box()['x']
     expect(sidebar.locator('#model-label')).to_have_text('Model setup')
+    expect(sidebar.locator('#target-mode')).to_be_enabled(timeout=30000)
+    expect(sidebar.locator('#target-mode')).to_have_value('auto')
+    sidebar.locator('#target-language').select_option('typescript')
+    expect(sidebar.locator('#target-save')).to_be_enabled()
+    sidebar.locator('#target-save').click()
+    expect(sidebar.locator('#target-status')).to_contain_text('Context ready.')
+    expect(sidebar.locator('#target-save')).to_be_disabled()
+    expect(sidebar.locator('button[data-action="testProvider"]')).to_be_visible()
     # Verify layout geometry from the real installed webview, not from CSS text.
     geometry = sidebar.locator('.toolbar').evaluate("""toolbar => {
       const roles=toolbar.querySelector('#roles').getBoundingClientRect();

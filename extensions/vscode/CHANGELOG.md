@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7 (development)
+
+- Added repository technology detection, manual technology selection, language preferences and custom system guidance.
+- Added native Express, Fastify, Next.js and Hono handler generation in JavaScript and TypeScript.
+- Added guided provider setup, credential replacement, connection testing, configurable timeouts, animated activity and cancellation.
+- Added first-prompt failure and framework integration regression cases.
+
 ## 0.1.6
 
 - Refined Marketplace display name to A8N | Contextual JS/TS Workflow Studio; extension identifier remains unchanged.

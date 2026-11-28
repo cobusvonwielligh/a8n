@@ -203,7 +203,7 @@ function activate(context) {
       if(name==='adopt'){await adopt();return;}
       if(name==='profile'){await profile();return;}
       if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await vscode.window.showInformationMessage('Send a minimal test request to '+p.provider+'? This may incur a small API charge. No project data is sent.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Testing A8N provider',cancellable:true},(progress,token)=>cli(['provider-test','--provider',p.provider,'--model',p.model,'--yes'],{...auth,...timeoutEnvironment()},undefined,{progress,token}));if(response!==undefined){recordProgress('Model responded successfully.');result('Provider connection verified.');}return;}
-      const selected=await sharedSelection();if(!selected)return;
+      let selected=await sharedSelection();if(!selected)return;
       const f=await contained(selected);saved(f);
       if(name==='canvas'){await canvas(f);return;}
       if(name==='history'){const out=await cli(['workspace','history',f]);result(out);return;}
