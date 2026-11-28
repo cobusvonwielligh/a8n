@@ -6,7 +6,9 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { verifyFile } from '../src/project.mjs';
+import { once } from 'node:events';
+import { pathToFileURL } from 'node:url';
+import { buildFile, verifyFile } from '../src/project.mjs';
 
 const image = 'n8nio/n8n:1.119.2@sha256:f4fa73d4c9672803f989d59bf02ae9cf5333045ea02c9058e3a5653bfe56654b';
 const workflow = new URL('../examples/discount/workflow.json', import.meta.url);
@@ -70,6 +72,28 @@ async function verifyRevision(draft, cases, directory) {
     }
     const report = await verifyFile(input, cases, { referenceUrl: origin + '/webhook/' + webhook.parameters.path });
     assert.ok(report.passed, JSON.stringify(report));
+    const output = join(directory, 'generated');
+    await buildFile(input, output, { preset: 'http' });
+    const { createWorkflowServer } = await import(pathToFileURL(join(output, 'server.mjs')));
+    const server = createWorkflowServer();
+    try {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const nativeUrl = 'http://127.0.0.1:' + server.address().port + '/' + webhook.parameters.path;
+      const overHttp = await verifyFile(input, cases, { referenceUrl: nativeUrl });
+      assert.ok(overHttp.passed, JSON.stringify(overHttp));
+      const expected = JSON.parse(await readFile(cases, 'utf8'));
+      for (const [index, result] of report.results.entries()) {
+        assert.equal(result.name, expected[index].name);
+        assert.equal(result.name, overHttp.results[index].name);
+        result.input = expected[index].body;
+        result.expected = expected[index].expected;
+        result.nativeHttp = overHttp.results[index].reference;
+        assert.deepEqual(result.nativeHttp, result.reference);
+      }
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
     return report;
   } finally {
     if (cleanup) await cleanup();

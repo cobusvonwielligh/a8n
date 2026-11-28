@@ -4,7 +4,7 @@ Use a separately installed n8n instance or the experimental Compose recipe in th
 
 ## Discount webhook conformance
 
-Run `node scripts/live-discount.mjs` with Node 22+ and Docker. The script imports the example into a fresh n8n 1.119.2 container, activates the webhook, and compares the generated function and the HTTP response against the five discount fixtures. It prints the image digest, workflow hash and per-fixture results as JSON, exits unsuccessfully on a mismatch, and removes the disposable container on completion. It requires no n8n credentials.
+Run `node scripts/live-discount.mjs` with Node 22+ and Docker. The script tests two revisions of the discount example in fresh n8n 1.119.2 containers. It raises the threshold from 1000 to 1500 and checks five frozen cases per revision against the compiled function, the generated HTTP server and the live n8n webhook. It prints the image digest, workflow hash and per-fixture results as JSON, exits unsuccessfully on a mismatch, and removes the disposable container on completion. It requires no n8n credentials.
 
 The recorded [discount reference run](discount-reference.json) used the Linux amd64 image layers directly after Docker exhausted its layer storage. GitHub Actions independently ran the container launcher end to end and retained its JSON report.
 
