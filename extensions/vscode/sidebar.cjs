@@ -45,14 +45,21 @@ section { margin:0 0 16px; }
 .canvas:hover { background:var(--vscode-button-secondaryHoverBackground); }
 .primary,.send { background:var(--vscode-button-background);color:var(--vscode-button-foreground);border-color:var(--vscode-button-border,transparent);font-weight:600; }
 .primary:hover,.send:hover { background:var(--vscode-button-hoverBackground); }
-.composer { margin-top:7px;border:1px solid var(--a8n-border);border-radius:10px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);overflow:hidden; }
+.section-heading { display:flex;justify-content:space-between;align-items:center;gap:6px; }
+.section-heading label { display:flex;align-items:center;gap:6px; }
+.section-heading label svg { color:var(--a8n-accent);width:15px;height:15px; }
+.icon-button { display:grid;place-items:center;border:0;min-height:25px;width:26px;color:var(--a8n-muted); }
+.composer { margin-top:7px;border:1px solid var(--a8n-border);border-radius:11px;background:var(--vscode-input-background);color:var(--vscode-input-foreground);overflow:hidden; }
 .composer:focus-within { border-color:var(--vscode-focusBorder); }
-textarea { width:100%;min-height:108px;padding:11px 12px;border:0;display:block;resize:vertical;color:inherit;background:transparent; }
+textarea { width:100%;min-height:132px;padding:11px 12px;border:0;display:block;resize:vertical;color:inherit;background:transparent; }
 textarea:focus-visible { outline-offset:-2px; }
 textarea::placeholder { color:var(--vscode-input-placeholderForeground); }
-.toolbar { padding:7px;justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--a8n-border); }
+.toolbar { padding:6px;gap:5px;justify-content:flex-start;flex-wrap:wrap;border-top:1px solid var(--a8n-border); }
+.model-button { display:flex;align-items:center;gap:4px;padding:3px 5px;min-height:27px;border:0;max-width:100%;font-size:11px;color:var(--a8n-muted); }
+.model-button span { overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0; }
+.model-button svg { width:14px;height:14px; }
 .toolbar select { max-width:100%;min-width:0;background:var(--vscode-dropdown-background);color:var(--vscode-dropdown-foreground);border:1px solid var(--vscode-dropdown-border,var(--a8n-border));border-radius:6px;padding:5px; }
-.send { display:flex;align-items:center;gap:4px;padding:5px 10px; }
+.send { display:grid;place-items:center;width:29px;height:29px;min-height:29px;margin-left:auto;padding:5px;border-radius:8px; }
 .send svg { width:14px; }
 .hint { color:var(--a8n-muted);font-size:11px;margin:6px 0 0; }
 .sr { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%); }
@@ -72,7 +79,7 @@ details[open] summary svg { transform:rotate(90deg); }
 @media (max-width:220px) { body {padding:10px 7px;} .card{padding:8px;} .brand{gap:7px;} .toolbar{gap:5px;} }
 </style></head><body><main><header class="brand"><div><h1>A8N</h1><div class="tagline">Workflow studio</div></div><div class="brand-tile" title="A8N: Intelligence, compiled.">${mark}</div></header>
 <section id="getting-started" class="card onboarding" aria-label="Getting started"><div class="eyebrow">Quick start</div><h2>Get started</h2><p>Try A8N locally. No API key or n8n server required.</p><button class="canvas primary" data-action="start">Create starter workflow ${icon('right')}</button><div class="commands"><button data-action="select">Use existing workflow</button><button data-action="installNode">Get Node.js 22+</button></div></section><section class="card" aria-label="Current workflow"><div class="eyebrow">Current workflow</div><div class="context">${icon('file')}<span id="workflow">Select a workflow</span></div><button class="canvas" data-action="canvas"><span>${icon('graph')}Open workflow canvas</span>${icon('right')}</button></section>
-<section><form id="compose"><label for="prompt">Workflow prompt</label><div class="composer"><textarea id="prompt" maxlength="100000" placeholder="Describe a workflow or a change…" aria-describedby="shortcut"></textarea><div class="toolbar"><select id="roles" aria-label="AI team size"><option value="generate">Single role</option><option value="team">5-role team</option><option value="team10">10-role team</option></select><button class="send" id="send" type="submit" disabled>${icon('arrow')}Send</button></div></div><p id="shortcut" class="hint">Ctrl / Cmd + Enter to send</p></form><div class="progress notice" id="progress" role="status"></div><div class="notice" id="result" role="status"></div><div class="notice error" id="error" role="alert"></div></section>
+<section><form id="compose"><div class="section-heading"><label for="prompt">${icon("spark")} Workflow prompt</label><button type="button" class="icon-button" data-action="history" title="Prompt history" aria-label="Prompt history">${icon("history")}</button></div><div class="composer"><textarea id="prompt" maxlength="100000" placeholder="Describe a workflow or a change…" aria-describedby="shortcut"></textarea><div class="toolbar"><button type="button" class="model-button" data-action="profile" title="Configure AI model">${icon("gear")}<span id="model-label">Model setup</span></button><select id="roles" aria-label="AI team size"><option value="generate">Single role</option><option value="team">5-role team</option><option value="team10">10-role team</option></select><button class="send" id="send" type="submit" title="Send workflow prompt" aria-label="Send workflow prompt" disabled>${icon('arrow')}</button></div></div><p id="shortcut" class="hint">Ctrl / Cmd + Enter to send</p></form><div class="progress notice" id="progress" role="status"></div><div class="notice" id="result" role="status"></div><div class="notice error" id="error" role="alert"></div></section>
 <section class="tools"><h2 class="eyebrow">Workspace tools</h2>${tools}</section></main><script nonce="${nonce}">
 const api=acquireVsCodeApi(),byId=id=>document.getElementById(id),prompt=byId('prompt'),roles=byId('roles'),form=byId('compose');
 const stored=api.getState()||{};prompt.value=typeof stored.prompt==='string'?stored.prompt:'';if(['generate','team','team10'].includes(stored.roles))roles.value=stored.roles;
@@ -82,7 +89,7 @@ prompt.addEventListener('input',()=>{save();sync();});roles.addEventListener('ch
 form.addEventListener('submit',e=>{e.preventDefault();if(busy||!prompt.value.trim())return;api.postMessage({action:roles.value,prompt:prompt.value});});
 prompt.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>api.postMessage({action:b.dataset.action})));
-window.addEventListener('message',e=>{const m=e.data;if(m.type==='state'){busy=Boolean(m.busy);byId('workflow').textContent=m.workflow;byId('workflow').title=m.workflow;byId('getting-started').hidden=m.selected===true;byId('progress').textContent=m.progress||'';byId('error').textContent=m.error||'';byId('result').textContent=m.result||'';sync();}if(m.type==='sent'&&prompt.value===m.prompt){prompt.value='';save();sync();}});
+window.addEventListener('message',e=>{const m=e.data;if(m.type==='state'){busy=Boolean(m.busy);byId('workflow').textContent=m.workflow;byId('workflow').title=m.workflow;byId('getting-started').hidden=m.selected===true;byId('model-label').textContent=m.modelLabel||'Model setup';byId('model-label').title=m.modelLabel||'Configure AI model';byId('progress').textContent=m.progress||'';byId('error').textContent=m.error||'';byId('result').textContent=m.result||'';sync();}if(m.type==='sent'&&prompt.value===m.prompt){prompt.value='';save();sync();}});
 sync();api.postMessage({action:'ready'});
 </script></body></html>`;
 }
