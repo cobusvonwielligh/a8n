@@ -79,9 +79,12 @@ jobs:
           path: release/a8n.vsix
   marketplace:
     needs: release
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_marketplace
+    if: (github.event_name == 'workflow_dispatch' && inputs.publish_marketplace) || (github.event_name == 'workflow_run' && vars.A8N_AUTO_PUBLISH_MARKETPLACE == 'true')
     runs-on: ubuntu-latest
     environment: marketplace
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -90,9 +93,5 @@ jobs:
         with:
           name: marketplace-vsix
           path: release
-      - name: Publish verified VSIX
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: |
-          test -n "$VSCE_PAT" || { echo "Configure the Marketplace publisher credential first."; exit 1; }
-          npx --yes --package @vscode/vsce@3.6.2 vsce publish --packagePath release/a8n.vsix
+      - name: Publish verified VSIX through Trusted Publishing
+        run: npx --yes --package @vscode/vsce@4.0.2 vsce publish --oidc --packagePath release/a8n.vsix

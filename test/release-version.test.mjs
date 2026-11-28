@@ -39,3 +39,5 @@ test('Marketplace identity matches release configuration and versioned package m
   const guide=await readFile(new URL('../docs/INSTALL.md',import.meta.url),'utf8');
   assert.ok(guide.includes(extension.publisher+'.'+extension.name));
 });
+
+test('Marketplace release is explicitly opted in and uses job-scoped OIDC',async()=>{const release=await readFile(new URL('../.github/workflows/release.yml',import.meta.url),'utf8');assert.match(release,/id-token: write/);assert.match(release,/vsce publish --oidc --packagePath release\/a8n\.vsix/);assert.match(release,/vars\.A8N_AUTO_PUBLISH_MARKETPLACE == 'true'/);assert.doesNotMatch(release,/secrets\.VSCE_PAT/);});

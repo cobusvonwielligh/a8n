@@ -34,7 +34,11 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2200: 'Check provider, model and API key configuration.',
     E2821: 'Choose a supported framework adapter or a new output directory.',
     E2201: 'The provider returned no usable text. Check the selected model.',
-    E2202: 'The model could not produce a compatible workflow. Refine the prompt.',
+    E2202: 'The model could not produce a supported graph. Try a single POST webhook with scalar mappings and JSON responses, or select another model.',
+    E2500: 'AI role returned an invalid plan, review or fixture format. Try single-role mode or a different model.',
+    E2501: 'The candidate failed team review or acceptance. Your existing workflow was not replaced.',
+    E2800: 'Open a trusted local workspace and create or select a workflow JSON.',
+    E2802: 'Workspace state is locked. Finish the other A8N operation before retrying.',
     E2820: 'Check the selected technologies, context mode and system prompt length.',
     E2810: 'Check node parameters, coordinates and connection settings.',
     E2811: 'Workflow changed on disk. Refresh the canvas before editing again.'
