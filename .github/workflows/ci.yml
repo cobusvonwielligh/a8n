@@ -19,4 +19,13 @@ jobs:
       - run: npx --yes --package typescript@5.8.3 tsc --strict --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 examples/contextual/generated/context.ts
       - run: npm run check:extension
       - run: node scripts/stage-extension.mjs
-      - run: npm pack --dry-run
+      - run: npm exec --yes --package typescript@5.8.3 -- npm run proof
+      - run: npx --yes --package @vscode/vsce@3.6.2 vsce package --no-dependencies --allow-missing-repository --out ../a8n.vsix
+        working-directory: dist/vscode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a8n-build-node-${{ matrix.node }}
+          path: |
+            dist/a8n.vsix
+            dist/proof
+          if-no-files-found: error
