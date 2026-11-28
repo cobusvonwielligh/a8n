@@ -1,5 +1,7 @@
 """Run with Python Playwright, a visible or virtual display, and VSCODE_BINARY."""
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread, Event
 import json
 import os
 from pathlib import Path
@@ -24,6 +26,71 @@ def webview(page, selector):
                 return frame
         page.wait_for_timeout(100)
     raise AssertionError(f"Webview control did not appear: {selector}")
+
+
+def exercise_prompt(page, sidebar, workspace):
+    file = workspace / "workflow.json"
+    original = file.read_bytes()
+    candidate = json.loads(original)
+    candidate["name"] = "Installed extension first prompt"
+    requests = []
+    release = Event()
+    class Model(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append((self.path, body))
+            if len(requests) == 1:
+                self.send_response(401)
+                self.end_headers()
+                return
+            release.wait(timeout=12)
+            result = json.dumps({"choices":[{"message":{"content":json.dumps(candidate)}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(result)))
+            self.end_headers()
+            self.wfile.write(result)
+        def log_message(self, *_):
+            pass
+    # The real installed host uses Ollama's loopback API. No hosted account or key.
+    server = ThreadingHTTPServer(("127.0.0.1", 11434), Model)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        subprocess.run(["node", str(ROOT / "bin/a8nexus.mjs"), "workspace", "profile",
+                        "--provider", "ollama", "--model", "a8n-smoke",
+                        "--team-size", "1", "--rounds", "1"], cwd=workspace, check=True,
+                       capture_output=True)
+        prompt = sidebar.locator("#prompt")
+        prompt.fill("Rename this workflow Installed extension first prompt.")
+        sidebar.locator("#roles").select_option("generate")
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#error")).to_contain_text("E2000", timeout=30000)
+        expect(prompt).to_have_value("Rename this workflow Installed extension first prompt.")
+        assert file.read_bytes() == original
+        expect(sidebar.locator("#send")).to_be_enabled()
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#composer")).to_have_attribute("data-running", "true")
+        expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
+        expect(sidebar.locator("#cancel-run")).to_be_enabled()
+        evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
+        if evidence:
+            page.screenshot(path=Path(evidence) / "prompt-loading.png")
+        release.set()
+        expect(sidebar.locator("#result")).to_contain_text("Workflow updated.", timeout=30000)
+        expect(prompt).to_have_value("")
+        assert json.loads(file.read_text())["name"] == candidate["name"]
+        assert len(requests) == 2 and all(p == "/v1/chat/completions" for p, _ in requests)
+        assert all(b["model"] == "a8n-smoke" for _, b in requests)
+        if evidence:
+            page.screenshot(path=Path(evidence) / "prompt-success.png")
+        print("Installed VSIX: prompt sent without modal, authentication failure preserved draft, retry displayed activity and saved valid workflow.")
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+        file.write_bytes(original)
 
 
 def exercise(page, workspace):
@@ -84,6 +151,7 @@ def exercise(page, workspace):
         directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
         directory.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=directory / "sidebar.png")
+    exercise_prompt(page, sidebar, workspace)
     sidebar.locator('button[data-action="canvas"]').click()
     canvas = webview(page, "#nodes")
     select = canvas.locator("#nodes")

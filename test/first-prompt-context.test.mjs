@@ -57,3 +57,22 @@ for(const scenario of ['success','401','429','timeout','malformed'])test('first 
  if(scenario==='success'){assert.equal(result.code,0,result.stderr);assert.equal(JSON.parse(await readFile(file,'utf8')).name,draft.name);assert.equal((await ws.history()).length,1);}
  else {assert.notEqual(result.code,0);assert.deepEqual(await readFile(file),example);assert.deepEqual(await ws.history(),[]);assert.match(result.stderr,new RegExp(scenario==='timeout'?'E2004':scenario==='malformed'?'E2003':'E2000'));}
 });
+
+for(const good of [true,false])test('Anthropic-shaped example generation test '+(good?'passes acceptance':'rejects wrong behavior'),{timeout:15000},async t=>{
+ const dir=await project(t);
+ const draft=JSON.parse(example);
+ if(good)draft.nodes[1].parameters.conditions.conditions[0].rightValue=1500;
+ const received=[];
+ const server=createServer(async(req,res)=>{
+  let raw='';for await(const chunk of req)raw+=chunk;
+  received.push({path:req.url,body:JSON.parse(raw),key:req.headers['x-api-key']});
+  res.end(JSON.stringify({content:[{type:'text',text:JSON.stringify(draft)}],stop_reason:'end_turn'}));
+ });
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>{server.closeAllConnections();server.close();});
+ const result=await run(dir,['provider-test','--workflow-test','--yes','--provider','anthropic','--model','fixture-haiku','--base-url','http://127.0.0.1:'+server.address().port],{ANTHROPIC_API_KEY:'test-only',A8N_MODEL_TIMEOUT_MS:'5000',A8N_MODEL_CACHE:'off'});
+ assert.equal(received.length,1);
+ assert.equal(received[0].path,'/messages');assert.equal(received[0].key,'test-only');
+ assert.equal(received[0].body.model,'fixture-haiku');
+ if(good){assert.equal(result.code,0,result.stderr);assert.equal(JSON.parse(result.stdout).exampleVerified,true);}
+ else{assert.notEqual(result.code,0);assert.match(result.stderr,/E2204/);}
+});

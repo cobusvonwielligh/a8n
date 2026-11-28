@@ -70,3 +70,7 @@ Precision grid, aligned control geometry, orthogonal connectors and collapsible 
 ### v0.1.7 development candidate
 
 Context selection, fixed-template framework handlers and guided AI setup. Live provider-account compatibility remains unverified. The activity feed shows actual stages, not token streaming or private model reasoning.
+
+### v0.1.8 candidate
+
+Includes first-prompt interaction and diagnostics, composer simplification, live graph connections, editable JSON syntax highlighting and project-local Prettier. Hosted account behavior remains unverified; all release claims require the integrated CI run.

@@ -2,7 +2,7 @@
   "name": "a8nexus-workflow-studio",
   "displayName": "A8N | Contextual JS/TS Workflow Studio",
   "description": "Design n8n workflows visually and compile supported workflows into contextual JavaScript and TypeScript.",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "publisher": "a8nexus-dev",
   "engines": {
     "vscode": "^1.95.0"

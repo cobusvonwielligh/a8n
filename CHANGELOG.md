@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.1.7 (development)
+## 0.1.8
+
+- Removed repeated prompt confirmation modals for sidebar submissions, with inline data-sharing disclosure.
+- Changed Test to exercise compiler-compatible workflow generation and verify fixed acceptance cases.
+- Improved Anthropic output budget, truncation diagnostics and bounded repair for malformed team-role responses.
+- Consolidated progress, cancellation and errors into the RGB-animated composer; moved logo left and collapsed secondary controls.
+- Updated connections during node dragging, enlarged graph bounds and added editable JSON syntax highlighting.
+- Applied installed project-local Prettier before artifact hashing, preserving generated source maps and overwrite protection.
+- Added installed VSIX first-prompt success/failure and provider-shaped regression tests.
+
+## 0.1.7
 
 - Added repository technology detection, manual technology selection, language preferences and custom system guidance.
 - Added native Express, Fastify, Next.js and Hono handler generation in JavaScript and TypeScript.
