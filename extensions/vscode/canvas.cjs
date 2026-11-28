@@ -87,7 +87,7 @@ button,select,textarea,input { border-radius:4px;padding:4px 8px; }
 button,select,label input:not([type=checkbox]) { min-height:32px; }
 .header-actions button,#build,.graph-toolbar button { gap:8px; }
 #build,#save { background:var(--a8n-primary);color:var(--a8n-primary-text); }
-#build:hover:not(:disabled),#save:hover:not(:disabled) { background:var(--a8n-primary-hover); }
+#build:hover:not(:disabled),#save:hover:not(:disabled) { background:var(--a8n-primary-hover);color:var(--a8n-primary-hover-text); }
 main { grid-template-columns:minmax(0,1fr) minmax(232px,288px);gap:12px; }
 main.inspector-hidden { grid-template-columns:minmax(0,1fr); }
 .graph-panel,aside { border-radius:4px; }

@@ -22,3 +22,7 @@ Use 4px spacing increments, 16px icon cells, 32px minimum control heights and a 
 ## Munsell green branding (v0.1.8)
 
 The canonical brand color is `#00A877`. Primary buttons use dark foreground text for contrast; light themes use a deeper green for small accent icons. The Marketplace icon and in-webview mark share the green identity. VS Code controls activity bar glyph tint, so its monochrome SVG remains theme-compatible. Semantic graph and JSON syntax colors remain distinct. RGB activity retains multiple hues, anchored by Munsell green.
+
+### Refined junction mark
+
+The secondary color is deep evergreen `#006B4F`, with white text for active/hover surfaces. The original loop silhouette is refined into a symmetrical, rounded geometric figure eight, with two terminal nodes and a central diamond junction. The three details communicate input, transformation and output. Monochrome activity-bar artwork preserves the same silhouette.

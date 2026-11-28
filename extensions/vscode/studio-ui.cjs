@@ -16,7 +16,9 @@ const themeCss = `
   --a8n-type:var(--vscode-font-size,13px);
   --a8n-line:20px;
   --a8n-primary:#00A877;
-  --a8n-primary-hover:#00966b;
+  --a8n-secondary:#006B4F;
+  --a8n-primary-hover:var(--a8n-secondary);
+  --a8n-primary-hover-text:#FFFFFF;
   --a8n-primary-text:#071f18;
 }
 body.vscode-light { --a8n-accent:#007A56; }
@@ -25,6 +27,8 @@ body.vscode-high-contrast,body.vscode-high-contrast-light {
   --a8n-border:var(--vscode-contrastBorder,var(--vscode-foreground));
   --a8n-primary:var(--vscode-button-background);
   --a8n-primary-hover:var(--vscode-button-hoverBackground);
+  --a8n-primary-hover-text:var(--vscode-button-foreground);
+  --a8n-secondary:var(--vscode-editor-background);
   --a8n-primary-text:var(--vscode-button-foreground);
 }
 * { box-sizing:border-box; }
@@ -38,7 +42,7 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-vis
 button:disabled,select:disabled,textarea:disabled,input:disabled { opacity:.55;cursor:default; }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important;animation:none!important; } }
 `;
-const mark = '<svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M24 24C3 0 0 39 24 24S45 1 45 19 38 45 24 24Z"/><circle cx="24" cy="24" r="3" fill="currentColor"/></svg>';
+const mark = '<svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M24 24 15 15Q12 12 9 12H8Q4 12 4 16V32Q4 36 8 36H9Q12 36 15 33L33 15Q36 12 39 12H40Q44 12 44 16V32Q44 36 40 36H39Q36 36 33 33Z"/><circle cx="4" cy="24" r="2.7" fill="currentColor" stroke="none"/><circle cx="44" cy="24" r="2.7" fill="currentColor" stroke="none"/><path class="brand-junction" d="M24 19.5 28.5 24 24 28.5 19.5 24Z" fill="var(--a8n-secondary)" stroke-width="2"/></svg>';
 const paths = Object.freeze({
   graph:'<rect x="2" y="8" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="16" y="15" width="5" height="5" rx="1"/><path d="M7 10.5h3a2 2 0 0 0 2-2V7a1.5 1.5 0 0 1 1.5-1.5H16M7 10.5h3a2 2 0 0 1 2 2V16a1.5 1.5 0 0 0 1.5 1.5H16"/>',
   file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6M9 16h4"/>',

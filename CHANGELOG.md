@@ -2,6 +2,8 @@
 
 ## 0.1.8
 
+- Refined the loop logo with a geometric junction and terminal nodes; added deep evergreen secondary branding and contrast-aware hover text.
+
 - Rebranded primary actions, webview icons and Marketplace artwork to Munsell green (#00A877).
 
 - Removed repeated prompt confirmation modals for sidebar submissions, with inline data-sharing disclosure.

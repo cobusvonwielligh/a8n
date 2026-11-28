@@ -90,3 +90,5 @@ test('activity is visible while working and cancel sends an explicit host messag
 test('composer discloses provider data sharing and keeps single role first',()=>{const html=sidebar.renderSidebar();assert.match(html,/Send shares your prompt, workflow, selected project context/);assert.match(html,/<option value="generate">Single role \(recommended\)<\/option>/);});
 
 test('Munsell green is the shared brand accent and primary with dark button text',()=>{const html=sidebar.renderSidebar();assert.match(html,/--a8n-accent:#00A877/);assert.match(html,/--a8n-primary:#00A877/);assert.match(html,/--a8n-primary-text:#071f18/);assert.doesNotMatch(html,/#fb8969/i);});
+
+test('evergreen secondary and distinctive junction are shared brand primitives',()=>{const html=sidebar.renderSidebar();assert.match(html,/--a8n-secondary:#006B4F/);assert.match(html,/--a8n-primary-hover-text:#FFFFFF/);assert.match(html,/class="brand-junction"/);assert.match(html,/cx="4" cy="24"/);assert.match(html,/cx="44" cy="24"/);assert.doesNotMatch(html,/#00966b/i);});
