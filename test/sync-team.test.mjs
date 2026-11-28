@@ -49,3 +49,24 @@ test('context build includes adapter hash', () => env(async (d) => { const repor
 test('remote snapshot does not replace local draft or sync state', () => env(async (d) => { const f = join(d, 'workflow.json'), { b, change } = fakeBridge(), s = new WorkflowSync(b, f); await s.adopt('7'); change(r => r.name = 'remote'); const snapshot = join(d, 'remote.json'); await s.snapshot(snapshot); assert.equal((await json(snapshot)).name, 'remote'); assert.equal((await json(f)).name, w.name); assert.equal((await s.status()).status, 'remote-changed'); await assert.rejects(s.snapshot(snapshot), { code: 'E2401' }); }));
 test('graph inspection omits workflow values and preserves positions', async () => { const { inspectDraft } = await import('../src/index.mjs'); const graph = inspectDraft(w); assert.equal(graph.nodes.length, w.nodes.length); assert.equal(graph.edges.length, 5); assert.deepEqual(graph.nodes[0].position, w.nodes[0].position); assert.equal(Object.hasOwn(graph.nodes[0], 'parameters'), false); });
 test('extension preview escapes untrusted workflow text', async () => { const { createRequire } = await import('node:module'); const require = createRequire(import.meta.url); const { renderPreview } = require('../extensions/vscode/preview.cjs'); const html = renderPreview({ name: '<script>alert(1)</script>', compilable: true, nodes: [{ name: '<img onerror=evil>', type: 'n8n-nodes-base.set', position: [0, 0] }], edges: [] }); assert.match(html, /&lt;script&gt;/); assert.doesNotMatch(html, /<img onerror=evil>/); assert.match(html, /Content-Security-Policy/); });
+
+for (const operation of ['snapshot', 'adopt']) {
+    test(`${operation} preserves a destination created while fetching the remote workflow`, () => env(async dir => {
+        const source = join(dir, 'source.json');
+        const destination = join(dir, 'destination.json');
+        const { b } = fakeBridge();
+        const sync = new WorkflowSync(b, operation === 'adopt' ? destination : source);
+        if (operation === 'snapshot') await sync.adopt('7');
+
+        const get = b.get.bind(b);
+        b.get = async id => {
+            await writeFile(destination, 'created by the editor', { flag: 'wx' });
+            return get(id);
+        };
+
+        const pending = operation === 'adopt' ? sync.adopt('7') : sync.snapshot(destination);
+        await assert.rejects(pending, { code: 'E2401' });
+        assert.equal(await readFile(destination, 'utf8'), 'created by the editor');
+        await assert.rejects(readFile(destination + '.a8nexus-sync.json'), { code: 'ENOENT' });
+    }));
+}

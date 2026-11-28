@@ -38,6 +38,13 @@ export const statePath = file => `${resolve(file)}.a8nexus-sync.json`;
 export async function getSyncState(file) {
   return readJson(statePath(file)).catch(e => { if (e.code === 'ENOENT') return null; throw e; });
 }
+async function writeNewDraft(file, draft) {
+  try { await writeJson(file, draft, { exclusive: true }); }
+  catch (e) {
+    invariant(e.code !== 'EEXIST', 'E2401', 'Workflow destination already exists');
+    throw e;
+  }
+}
 async function backup(file) {
   const folder = resolve(dirname(file), '.a8n', 'backups');
   await mkdir(folder, { recursive: true, mode: 0o700 });
@@ -66,7 +73,7 @@ export class WorkflowSync {
     const target = resolve(out);
     invariant(!await stat(target).catch(e => { if (e.code === 'ENOENT') return null; throw e; }), 'E2401', 'Snapshot requires a new file');
     const remote = await this.bridge.get(state.id);
-    await writeJson(target, exportDraft(remote));
+    await writeNewDraft(target, exportDraft(remote));
     return { snapshot: target, editor: state.editor, ...compatibility(remote) };
   }
   async adopt(id) { await mkdir(dirname(this.file),{recursive:true}); return withWorkflowLock(this.file,()=>this._adopt(id)); }
@@ -74,7 +81,7 @@ export class WorkflowSync {
     invariant(!await stat(this.file).catch(e => { if (e.code === 'ENOENT') return null; throw e; }), 'E2401', 'Adopt requires a new local file');
     invariant(!await getSyncState(this.file), 'E2401', 'A sync link already exists for this file');
     const remote = await this.bridge.get(id), local = exportDraft(remote);
-    await writeJson(this.file, local);
+    await writeNewDraft(this.file, local);
     const state = await this.save(local, remote);
     return { adopted: this.file, editor: state.editor, ...compatibility(local) };
   }
