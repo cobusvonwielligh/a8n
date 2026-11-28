@@ -57,3 +57,11 @@ test('composer restores multiline drafts, submits by keyboard and keeps drafts t
   assert.equal(view.state().prompt, '');
   assert.equal(el('send').disabled, true);
 });
+
+test('onboarding disappears only after a workflow has been selected', () => {
+  const view=webview();
+  view.receive({type:'state',selected:false,workflow:'No workflow selected'});
+  assert.equal(view.el('getting-started').hidden,false);
+  view.receive({type:'state',selected:true,workflow:'workflow.json'});
+  assert.equal(view.el('getting-started').hidden,true);
+});

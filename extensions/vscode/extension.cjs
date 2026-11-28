@@ -1,14 +1,16 @@
 const vscode = require('vscode');
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
 
 const { secretName, cliEnvironment, commandDiagnostic } = require('./cli-environment.cjs');
 
-const actions = ['configure','select','adopt','generate','team','team10','local','preview','canvas','profile','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
+const actions = ['start','installNode','configure','select','adopt','generate','team','team10','local','preview','canvas','profile','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
 function activate(context) {
   const log = vscode.window.createOutputChannel('A8N');
   context.subscriptions.push(log);
@@ -37,8 +39,19 @@ function activate(context) {
   function saved(file) {
     if (vscode.workspace.textDocuments.find(d => d.uri.fsPath === file)?.isDirty) throw new Error('Save or discard unsaved workflow changes first.');
   }
+  let runtimeReady = false;
+  async function checkRuntime() {
+    if (runtimeReady) return;
+    let stdout;
+    try { ({stdout} = await exec('node', ['--version'], {timeout:5000, windowsHide:true})); }
+    catch { throw new Error('Install Node.js 22+ using Get Node.js, then restart VS Code.'); }
+    if (!/^v(\d+)\./.test(stdout.trim()) || Number(stdout.trim().match(/^v(\d+)\./)[1]) < 22)
+      throw new Error('A8N requires Node.js 22+. Use Get Node.js, then restart VS Code.');
+    runtimeReady = true;
+  }
   async function cli(args, extra = {}, input, controls) {
     guard();
+    await checkRuntime();
     const dev = path.resolve(context.extensionPath,'../../bin/a8nexus.mjs');
     const packaged = path.join(context.extensionPath,'engine/bin/a8nexus.mjs');
     const executable = await fs.access(packaged).then(()=>packaged,()=>dev);
@@ -137,7 +150,17 @@ function activate(context) {
   async function action(name,draft) {
     if(busy)return;busy=true;errorText='';resultText='';progressText='Working…';refresh();
     try {
+      if(name==='installNode'){await vscode.env.openExternal(vscode.Uri.parse('https://nodejs.org/en/download'));return;}
       guard();
+      if(name==='start'){
+        const state=JSON.parse(await cli(['workspace','status']));
+        if(state.selected){result('A workflow is already selected. Open the canvas or select another file.');return;}
+        const created=JSON.parse(await cli(['start']));
+        const file=await contained(path.resolve(root(),created.selected));
+        await context.workspaceState.update('workflow',file);
+        result('Starter workflow ready. Open workflow canvas to edit, or Compile TypeScript to build. No AI key or n8n connection required.');
+        return;
+      }
       if(name==='configure'){await configure();return;}
       if(name==='select'){await select();return;}
       if(name==='adopt'){await adopt();return;}
@@ -198,7 +221,7 @@ function activate(context) {
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',busy,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,busy,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;

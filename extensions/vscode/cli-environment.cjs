@@ -30,6 +30,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2004: 'The request timed out. Check connectivity or increase the model timeout.',
     E2100: 'Configure the n8n API key.',
     E2103: 'Remote workflow changed. Review sync status before pushing again.',
+    E2401: 'The file already exists. Select it instead of overwriting it.',
     E2200: 'Check provider, model and API key configuration.',
     E2201: 'The provider returned no usable text. Check the selected model.',
     E2202: 'The model could not produce a compatible workflow. Refine the prompt.',

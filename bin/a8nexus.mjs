@@ -16,6 +16,7 @@ const optionalJson = f => readJson(f).catch(e => { if (e.code === 'ENOENT') retu
 const help = `A8Nexus / A8N ${pkg.version}
 
 Create and revise
+  a8n start                                Create and select an offline starter workflow
   a8n init [workflow.json]                  Create an editable starter workflow
   a8n shell                                 Open the interactive command prompt
   a8n prompt --prompt TEXT --yes             Revise the selected workflow using its profile
@@ -184,6 +185,17 @@ async function run(args, promptOverride, sessionContext) {
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }
+  if (cmd === 'start') {
+    invariant(rest.length===0,'E2400','Run a8n start inside your project folder');
+    const ws = new Workspace();
+    const file = resolve('workflow.json');
+    await withWorkflowLock(file, async () => {
+      try { await writeJson(file, await readJson(examplePath), { exclusive: true }); }
+      catch (e) { if (e.code==='EEXIST') invariant(false,'E2401','workflow.json already exists; select it with a8n workspace select workflow.json'); throw e; }
+    });
+    print(await ws.select(file));
+    return;
+  }
   if (cmd === 'init') { const f = resolve(rest[0] ?? 'workflow.json'); invariant(!await stat(f).catch(e => { if (e.code === 'ENOENT') return null; throw e; }), 'E2401', 'File already exists'); await mkdir(dirname(f),{recursive:true}); await withWorkflowLock(f,async()=>{invariant(!await optionalJson(f),'E2401','File already exists');await writeJson(f,await readJson(examplePath));}); print({ workflow: f }); return; }
   if (cmd === 'n8n') {
     const [action, file] = rest;

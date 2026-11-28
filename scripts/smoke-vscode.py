@@ -28,6 +28,13 @@ def webview(page, selector):
 
 def exercise(page, workspace):
     sidebar = webview(page, "#prompt")
+    starter = sidebar.locator('button[data-action="start"]')
+    expect(starter).to_be_visible()
+    starter.click()
+    expect(sidebar.locator("#workflow")).to_have_text("workflow.json", timeout=30000)
+    expect(sidebar.locator("#result")).to_contain_text("Starter workflow ready")
+    expect(starter).not_to_be_visible()
+    assert json.loads((workspace / "workflow.json").read_text()) == json.loads(EXAMPLE.read_text())
     sidebar.locator("#prompt").fill("Raise the discount threshold to 1500.")
     expect(sidebar.locator("#send")).to_be_enabled()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
@@ -200,9 +207,6 @@ def main():
         temp = Path(directory)
         workspace = temp / "workspace"
         workspace.mkdir()
-        shutil.copy(EXAMPLE, workspace / "workflow.json")
-        subprocess.run(["node", ROOT / "bin/a8nexus.mjs", "workspace", "select", "workflow.json"],
-                       cwd=workspace, check=True)
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
