@@ -2,6 +2,8 @@
 
 ## VS Code
 
+Install directly from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=a8nexus-dev.a8nexus-workflow-studio), or use `code --install-extension a8nexus-dev.a8nexus-workflow-studio`. The VSIX steps below are an alternative for local or offline installation.
+
 1. Install [Node.js 22+](https://nodejs.org/en/download) and [VS Code 1.95+](https://code.visualstudio.com/download).
 2. Download `a8n.vsix` from [GitHub Releases](https://github.com/cobusvonwielligh/a8n/releases) when a release is available. Alternatively, download the `a8n-build-node-22` artifact from a successful [CI run](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml) and extract it.
 3. In VS Code, open Extensions, select the menu and choose **Install from VSIX**. Or run `code --install-extension ./a8n.vsix`.
@@ -11,7 +13,7 @@ The extension bundles its own engine; no npm install is required. Node.js is sti
 
 ## CLI
 
-Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.5.tgz`. Check `a8n --version` and run `a8n start` in your project.
+Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.6.tgz`. Check `a8n --version` and run `a8n start` in your project.
 
 ## Optional connections
 

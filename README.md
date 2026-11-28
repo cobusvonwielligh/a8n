@@ -11,7 +11,7 @@
 
 A8N turns editable n8n workflows into deterministic, standalone TypeScript. Start locally, add AI when you need it, and review the generated code before shipping.
 
-> **v0.1.5 development candidate.** Marketplace and npm publication are not yet verified.
+> **v0.1.6 development candidate.** The publisher has reported the Marketplace listing live; this update is pending verification.
 
 ## Install
 
@@ -19,8 +19,8 @@ A8N turns editable n8n workflows into deterministic, standalone TypeScript. Star
 
 | Interface | Installation |
 | --- | --- |
-| VS Code | Get `a8n.vsix` from [Releases](https://github.com/cobusvonwielligh/a8n/releases) when available, or download a successful [CI build](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml). In VS Code choose **Extensions > Install from VSIX**. |
-| CLI | Get `a8nexus-0.1.5.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.1.5.tgz`. |
+| VS Code | Install [A8N from the Marketplace](https://marketplace.visualstudio.com/items?itemName=a8nexus-dev.a8nexus-workflow-studio). Alternatively:  Get `a8n.vsix` from [Releases](https://github.com/cobusvonwielligh/a8n/releases) when available, or download a successful [CI build](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml). In VS Code choose **Extensions > Install from VSIX**. |
+| CLI | Get `a8nexus-0.1.6.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.1.6.tgz`. |
 
 CI downloads require a GitHub account. Extract the `a8n-build-node-22` ZIP first; the CLI archive is inside `proof/`.
 

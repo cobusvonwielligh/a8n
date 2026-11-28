@@ -14,3 +14,7 @@ A compact local-first studio that fits into VS Code rather than reproducing a se
 | Verification | Installed VSIX regression tests, screenshot evidence, versioning |
 
 These workstreams are sequential Git branches implemented in one session, not independent autonomous agents. No external web assets or runtime UI dependencies are introduced by the redesign. The palette uses VS Code theme variables; coral is an identity accent, not the sole indication of state. All actions have text or accessible names. Existing revision checks, backup semantics and acceptance fixtures are unchanged.
+
+## Precision layout (v0.1.6)
+
+Use 4px spacing increments, 16px icon cells, 32px minimum control heights and a 4px corner radius. Text follows 16px, 20px and 24px line-height tiers. Primary actions use the coral brand palette, with native high-contrast overrides. Graph connectors are orthogonal, with stored node positions unchanged. Installed-extension checks measure real DOM geometry, test inspector collapse and confirm right-angle path commands. Exact pixel positions vary by platform font metrics, theme and zoom.

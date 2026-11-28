@@ -24,4 +24,4 @@ A8N protects API keys in VS Code SecretStorage. AI requests may include prompt h
 
 ## Extension identifier
 
-`a8nexus-dev.a8nexus-workflow-studio` (Marketplace publication pending).
+`a8nexus-dev.a8nexus-workflow-studio` ([Marketplace listing](https://marketplace.visualstudio.com/items?itemName=a8nexus-dev.a8nexus-workflow-studio)).
