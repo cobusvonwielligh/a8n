@@ -1,6 +1,6 @@
 # A8N — Status and release gates
 
-## Implemented (v0.0.2)
+## Current development snapshot
 
 - Zero npm runtime dependencies. Node.js 22+ compiler/CLI; output is strict TypeScript and ESM JavaScript.
 - Compiler-compatible node versions: Webhook 2, Edit Fields (Set) 3.4, If 2.2, Respond to Webhook 1.4. Unconnected Sticky Note nodes are ignored for code emission but preserved in workflow source.
@@ -8,18 +8,18 @@
 - Valid JSON object body with correctly typed fields, finite numeric results, static response status. Arbitrary n8n coercion, null/missing values, exceptional HTTP responses and engine-specific errors are **not** equivalent by contract yet. The compiler rejects unsupported configurations, but equivalent behaviour of the accepted subset still needs live tests.
 - Content-addressed generated artifacts and source mapping, protected from accidental overwrite; explicit context interface adapter.
 - Public API bridge, mock-tested list/create/get/update/adopt/pull/diff/conflict flows. No publish or execute action in bridge.
-- Six provider adapters and five-role model orchestration, mock-tested. No live provider test. Bounded repair after failed review or acceptance, frozen fixtures, optional user-supplied fixtures; invalid author/provider failures stop.
-- CLI shell and VS Code sidebar, read-only graph preview and native JSON diff; syntax checked and staged. No Extension Host/Marketplace validation yet.
-- Native fixture acceptance and optional live reference comparison (HTTP status and JSON body only).
+- Six provider adapters and optional five- or ten-role model orchestration with cancellation, tested using provider doubles. No live provider test. Bounded repair after failed review or acceptance, frozen fixtures, optional user-supplied fixtures; invalid author/provider failures stop.
+- CLI and VS Code share workflow selection, prompt history and provider profiles. A real VS Code 1.96.4 Extension Host exercised selection, node parameters, enable/disable, connection editing, drag, backup and undo. CI packages the VSIX.
+- All five discount fixtures matched the generated native code and the real n8n 1.119.2 webhook on HTTP status and JSON body. The exact tested workflow and image digest are in the [reference report](../sandbox/discount-reference.json).
 
 ## Important missing functionality
 
-1. Real n8n validation against a pinned version, differential tests for valid and invalid input, runtime error normalisation, and exact node semantics. Test pinning, settings and public API schemas. Docker is not available in the build environment.
+1. Expand pinned n8n differential coverage to invalid inputs, runtime errors and additional node settings.
 2. Full type-safe semantic IR, compiler AST emitter, operation registry, arrays, item linking, expressions and merge/loop semantics. Current code uses a restricted parsed expression AST and controlled text emission; it does not use the TypeScript AST emitter yet.
 3. HTTP Request, databases, retries, credentials, persistent waits, sub-workflows and side-effect comparison. No external integration nodes are compiled yet.
 4. Existing repository method bindings and sandbox contract mocks, framework-specific code generation, project-level test runner, patch review and integration. Current contextual adapter handles scalar interface mapping only.
-5. Official MCP SDK server, streaming model calls, tool calling, provider profiles, token budgets, cancellation, streaming, richer repair diagnostics and agent-authored test review. No MCP endpoint in v0.0.2.
-6. Interactive graph editing integration, automatic save notification, remote workspace support, provider profile UI, VSIX/Extension Host tests. Currently opens the full browser editor.
+5. Official MCP SDK server, streaming model calls, tool calling, token budgets, richer repair diagnostics and agent-authored test review. No MCP endpoint in v0.0.2.
+6. Remote workspace support, Marketplace installation checks, and a full browser editor edit/save/pull test.
 7. Security hardening, public API race/atomicity, source/redaction policy, credential isolation, sandbox network controls, license and trademark review. User-provided data may contain secrets; review before transmitting to a model or storing backups.
 8. Benchmark A8N vs direct AI coding with the same model, tools, task budget, hidden tests and supported-task denominator. No comparative performance result claimed.
 
@@ -38,4 +38,4 @@
 - Conservative three-way merge, common-base snapshots and backups; CLI and VS Code controls. Competing array/node order edits require human reconciliation.
 - Standalone Node HTTP target; actual subprocess and socket tests, plus 2,001 threshold oracle checks. Adapter error statuses are not n8n equivalence claims.
 - Linked reference verification checks stable saved revision and available publication version IDs. Execution history metadata retrieval; not per-node trace payloads.
-- Reproducible offline proof command; actual n8n/AI/VS Code runtime checks still outstanding.
+- Reproducible offline proof command; for the original v0.0.2 baseline.

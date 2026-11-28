@@ -6,7 +6,13 @@ Run `npm run proof` (Node 22+, npm, TypeScript 5.8.3 available on PATH). It crea
 
 The HTTP tests launch the emitted service as a separate Node process. They exercise the CLI, five independent acceptance fixtures, malformed requests and an edit/merge/recompile round trip through an actual HTTP mock of the n8n public API. The threshold oracle checks all integer amounts 0–2000 against independently written arithmetic. These are test cases, not proof of all possible workflow semantics.
 
-## Real n8n gate (manual, dedicated sandbox)
+## Reproduce the live checks
+
+Run `node scripts/live-discount.mjs` with Docker available. It starts a disposable pinned n8n instance, submits the five discount fixtures and prints both sets of results. See the [reference report](../sandbox/discount-reference.json).
+
+Set `VSCODE_BINARY` to the VS Code executable and run `python scripts/smoke-vscode.py` with Python Playwright and a display. On headless Linux use `xvfb-run -a python scripts/smoke-vscode.py`. The script stages the extension and exercises its canvas through a real Extension Host. GitHub Actions retains the npm package, VSIX and per-command proof logs as workflow artifacts.
+
+## Manual n8n editor round trip
 
 1. Start a pinned, compatible n8n version using `sandbox/compose.yaml` or an existing isolated instance. Record its exact version and image digest. Create an API key with workflow read/write and execution read permissions. Do not use production credentials or workflows.
 2. Copy `examples/discount/workflow.json` and its fixtures into a clean directory. Set `N8N_URL` and `N8N_API_KEY` in the shell without putting secrets in source control.
