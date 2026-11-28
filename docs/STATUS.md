@@ -78,3 +78,7 @@ Includes first-prompt interaction and diagnostics, composer simplification, live
 ### Execution console candidate
 
 Local native execution and remote webhook trigger/history/inspect/stop are implemented. Remote endpoint compatibility is version-dependent; fixture tests do not prove a particular user's server supports cancellation.
+
+### v0.1.9
+
+Brand asset refresh only; retains the v0.1.8 execution console and compiler behavior. Verify the packaged VSIX through CI before publication.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.9
+
+- Adopted the approved green ribbon identity with layered crossover shadows and woven light strand throughout the extension and documentation.
+- Retained the stable Marketplace identifier and v0.1.8 compiler migration compatibility.
+
 ## 0.1.8
 
 - Added local execution, scoped n8n webhook triggering, execution history, live monitoring, node status inspection and explicit remote stop requests.

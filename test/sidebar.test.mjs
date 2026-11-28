@@ -92,3 +92,5 @@ test('composer discloses provider data sharing and keeps single role first',()=>
 test('Munsell green is the shared brand accent and primary with dark button text',()=>{const html=sidebar.renderSidebar();assert.match(html,/--a8n-accent:#00A877/);assert.match(html,/--a8n-primary:#00A877/);assert.match(html,/--a8n-primary-text:#071f18/);assert.doesNotMatch(html,/#fb8969/i);});
 
 test('ribbon identity has a gradient and no terminal dots or central junction',()=>{const html=sidebar.renderSidebar();assert.match(html,/--a8n-secondary:#006047/);assert.match(html,/id="a8n-ribbon"/);assert.doesNotMatch(html,/class="brand-junction"/);});
+
+test('approved ribbon vector retains layered crossover and woven light strand',()=>{const html=sidebar.renderSidebar();assert.match(html,/class="ribbon-shadow"/);assert.match(html,/class="ribbon-weave"/);assert.match(html,/id="a8n-front"/);assert.match(html,/viewBox="0 0 96 54"/);});

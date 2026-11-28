@@ -144,7 +144,7 @@ async function buildOutput(output, result, { functionName, contract, preset, fra
         if (old !== null) {
             if (old === data) continue;
             if (name === 'manifest.json') {
-                invariant(['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', pkg.version].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
+                invariant(['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', pkg.version].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
                     'E2300', 'Refusing to replace unrelated or changed manifest');
             } else {
                 invariant(previous?.artifacts?.[name] === hash(old), 'E2300', `Refusing to overwrite modified or non-generated ${name}`);

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="extensions/vscode/marketplace-icon.png" width="88" alt="A8N icon">
+  <img src="extensions/vscode/marketplace-icon.png" width="144" alt="A8N icon">
 </p>
 
 # A8Nexus
@@ -11,7 +11,7 @@
 
 A8N turns editable n8n workflows into deterministic, standalone TypeScript. Start locally, add AI when you need it, and review the generated code before shipping.
 
-> **v0.1.8 development candidate.** This update is pending verification.
+> **v0.1.9** introduces the refined ribbon identity. See [Releases](https://github.com/cobusvonwielligh/a8n/releases) for verified packages.
 
 ## Install
 
@@ -20,7 +20,7 @@ A8N turns editable n8n workflows into deterministic, standalone TypeScript. Star
 | Interface | Installation |
 | --- | --- |
 | VS Code | Install [A8N from the Marketplace](https://marketplace.visualstudio.com/items?itemName=a8nexus-dev.a8nexus-workflow-studio). Alternatively:  Get `a8n.vsix` from [Releases](https://github.com/cobusvonwielligh/a8n/releases) when available, or download a successful [CI build](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml). In VS Code choose **Extensions > Install from VSIX**. |
-| CLI | Get `a8nexus-0.1.8.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.1.8.tgz`. |
+| CLI | Get `a8nexus-0.1.9.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.1.9.tgz`. |
 
 CI downloads require a GitHub account. Extract the `a8n-build-node-22` ZIP first; the CLI archive is inside `proof/`.
 
@@ -63,6 +63,7 @@ The [CI pipeline](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.y
 - [CLI, AI models and n8n integration](docs/USAGE.md)
 - [Supported workflows and limitations](docs/STATUS.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Brand identity and artwork](docs/BRAND.md)
 - [Verification](docs/PROOF.md)
 - [Changelog](CHANGELOG.md)
 
