@@ -16,7 +16,7 @@ test('release manifests upgrade supported compiler versions and protect unknown 
   const path = join(output, 'manifest.json');
   const { manifest } = await buildFile(workflow, output);
   assert.equal(manifest.compiler, pkg.version);
-  for (const compiler of ['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1', '0.1.2']) {
+  for (const compiler of ['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1', '0.1.2', '0.1.3']) {
     await writeFile(path, JSON.stringify({ ...manifest, compiler }));
     await buildFile(workflow, output);
     assert.equal(JSON.parse(await readFile(path)).compiler, pkg.version);
@@ -25,4 +25,16 @@ test('release manifests upgrade supported compiler versions and protect unknown 
   await writeFile(path, unknown);
   await assert.rejects(buildFile(workflow, output), /Refusing to replace/);
   assert.equal(await readFile(path, 'utf8'), unknown);
+});
+
+test('Marketplace identity matches release configuration and versioned package manifests', async () => {
+  const lock = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url)));
+  assert.equal(lock.version,pkg.version);
+  assert.equal(lock.packages[''].version,pkg.version);
+  assert.equal(extension.name,'a8nexus-workflow-studio');
+  assert.equal(extension.publisher,'a8nexus-dev');
+  const release=await readFile(new URL('../.github/workflows/release.yml',import.meta.url),'utf8');
+  assert.ok(release.includes('assert p["name"] == "'+extension.name+'"'));
+  const guide=await readFile(new URL('../docs/INSTALL.md',import.meta.url),'utf8');
+  assert.ok(guide.includes(extension.publisher+'.'+extension.name));
 });

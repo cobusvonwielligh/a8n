@@ -11,7 +11,7 @@ The extension bundles its own engine; no npm install is required. Node.js is sti
 
 ## CLI
 
-Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.3.tgz`. Check `a8n --version` and run `a8n start` in your project.
+Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.4.tgz`. Check `a8n --version` and run `a8n start` in your project.
 
 ## Optional connections
 
@@ -29,8 +29,8 @@ Use **Configure AI profile** to select a provider and model ID. A8N requests a k
 
 ## Publisher setup
 
-The intended Marketplace identifier is `a8nexus-dev.a8nexus-vscode`, pending registration and availability. A maintainer must register or verify ownership of the publisher at [Marketplace publisher management](https://marketplace.visualstudio.com/manage), and configure an authorized publishing credential. Never place credentials in the repository or chat.
+The intended Marketplace identifier is `a8nexus-dev.a8nexus-workflow-studio`, pending registration and availability. A maintainer must register or verify ownership of the publisher at [Marketplace publisher management](https://marketplace.visualstudio.com/manage), and configure an authorized publishing credential. Never place credentials in the repository or chat.
 
-After merging the reviewed release to `main`, run **Release A8N** from Actions using a successful CI run ID for that same commit. It publishes the tested VSIX, npm archive, checksums and actual UI screenshots to GitHub Releases. Optional Marketplace publishing requires the `marketplace` GitHub environment with a `VSCE_PAT` secret, scoped to the authorized publisher. Alternatively upload the tested VSIX manually in publisher management. Marketplace publication is not enabled by default.
+After merging a version bump to `main`, successful push CI automatically triggers **Release A8N**. To run it manually, provide a successful CI run ID for that same commit. It publishes the tested VSIX, npm archive, checksums and actual UI screenshots to GitHub Releases. Optional Marketplace publishing requires the `marketplace` GitHub environment with a `VSCE_PAT` secret, scoped to the authorized publisher. Alternatively upload the tested VSIX manually in publisher management. Marketplace publication is not enabled by default.
 
 See the [official publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- Changed the Marketplace package identity to `a8nexus-dev.a8nexus-workflow-studio` to avoid the previously reported naming conflict.
+- Updated the CLI, compiler and extension version together; preserved existing compiler output upgrade compatibility.
+- Added package identity and release configuration regression checks.
+
 ## 0.1.3 (development)
 
 - Compact corner branding, model-aware composer, quick workflow actions and searchable tools.

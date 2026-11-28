@@ -21,3 +21,7 @@ A8N is a local-first workflow studio. The extension bundles its compiler and sta
 A8N protects API keys in VS Code SecretStorage. AI requests may include prompt history and workflow data; review before sending. The extension targets trusted single-folder desktop workspaces. Native compilation is limited to the documented node subset.
 
 [Installation guide](https://github.com/cobusvonwielligh/a8n/blob/main/docs/INSTALL.md) · [Source and documentation](https://github.com/cobusvonwielligh/a8n) · [Report an issue](https://github.com/cobusvonwielligh/a8n/issues)
+
+## Extension identifier
+
+`a8nexus-dev.a8nexus-workflow-studio` (Marketplace publication pending).
