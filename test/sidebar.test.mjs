@@ -65,3 +65,12 @@ test('onboarding disappears only after a workflow has been selected', () => {
   view.receive({type:'state',selected:true,workflow:'workflow.json'});
   assert.equal(view.el('getting-started').hidden,true);
 });
+
+test('sidebar uses the A8N mark and theme-aware controls without remote assets', () => {
+  const html=sidebar.renderSidebar();
+  assert.match(html,/class="brand-mark"/);
+  assert.match(html,/M24 24C3 0 0 39 24 24/);
+  assert.match(html,/var\(--vscode-focusBorder\)/);
+  assert.match(html,/body\.vscode-light/);
+  assert.doesNotMatch(html,/<img|<link|https?:\/\//);
+});

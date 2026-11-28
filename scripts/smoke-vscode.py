@@ -30,6 +30,12 @@ def exercise(page, workspace):
     sidebar = webview(page, "#prompt")
     starter = sidebar.locator('button[data-action="start"]')
     expect(starter).to_be_visible()
+    expect(sidebar.locator(".brand h1")).to_have_text("A8N")
+    expect(sidebar.locator(".brand-mark")).to_be_visible()
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
+        directory.mkdir(parents=True, exist_ok=True)
+        sidebar.locator("body").screenshot(path=directory / "onboarding.png")
     starter.click()
     expect(sidebar.locator("#workflow")).to_have_text("workflow.json", timeout=30000)
     expect(sidebar.locator("#result")).to_contain_text("Starter workflow ready")
@@ -49,6 +55,9 @@ def exercise(page, workspace):
     original = json.loads(EXAMPLE.read_text())
     start, branch, third = original["nodes"][:3]
     expect(save).to_be_enabled(timeout=30000)
+    expect(canvas.locator('.canvas-heading .brand-mark')).to_be_visible()
+    expect(canvas.locator('.node-branch')).to_have_count(1)
+    expect(canvas.locator('.node-transform')).to_have_count(2)
     # Switch twice in the same event turn, while the first host lookup is pending.
     stale_controls = select.evaluate("""(select, ids) => {
       for (const id of ids) {

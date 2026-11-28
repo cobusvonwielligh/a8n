@@ -1,6 +1,6 @@
 {
   "name": "a8nexus-vscode",
-  "displayName": "A8Nexus — Workflow Bridge",
+  "displayName": "A8Nexus: Workflow Bridge",
   "description": "A8N: edit n8n workflows visually, synchronise changes and compile native code.",
   "version": "0.1.1",
   "publisher": "a8nexus-dev",
@@ -164,7 +164,8 @@
     "ai"
   ],
   "galleryBanner": {
-    "color": "#161b22",
+    "color": "#18212f",
     "theme": "dark"
-  }
+  },
+  "icon": "marketplace-icon.png"
 }
