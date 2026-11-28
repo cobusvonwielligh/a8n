@@ -94,6 +94,8 @@ Set the provider's key in your environment or secret manager. Choose the exact m
 a8n generate workflow.json --provider openai --model YOUR_MODEL_ID --prompt "Build a discount calculation API" --yes
 ```
 
+Model calls have a 60-second deadline by default. Set `A8N_MODEL_TIMEOUT_MS` to 1–900000 milliseconds for a different per-request deadline on slower hardware.
+
 The OpenAI-family adapter uses Chat Completions; only compatible models/endpoints are supported. Anthropic uses Messages, Gemini uses generateContent. `--base-url` is available for explicitly chosen compatible endpoints; HTTPS or loopback HTTP only. No paid requests are made during compilation. `generate` can send the prompt, current workflow and optional repository metadata to the chosen provider; inspect these for sensitive literals. Pass `--context .` to include metadata. No source file contents are sent by the scanner. `--yes` permits replacement of an existing workflow; the prior draft is backed up. Review the new draft before pushing.
 
 ### Five-role AI mode
