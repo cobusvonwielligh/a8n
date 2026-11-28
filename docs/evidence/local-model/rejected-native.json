@@ -1,0 +1,44 @@
+{
+  "workflowHash": "2d40d012d091786607df1364e9acc518934eb6a16e7ba3ff8dfbc28e4a83d964",
+  "mode": "native-acceptance-only",
+  "referenceProvenance": null,
+  "passed": false,
+  "results": [
+    {
+      "name": "positive",
+      "passed": false,
+      "native": {
+        "status": 200,
+        "body": {
+          "value": 10
+        }
+      },
+      "reference": null,
+      "error": null
+    },
+    {
+      "name": "negative fractional",
+      "passed": false,
+      "native": {
+        "status": 200,
+        "body": {
+          "value": 0.5
+        }
+      },
+      "reference": null,
+      "error": null
+    },
+    {
+      "name": "zero with extra field",
+      "passed": false,
+      "native": {
+        "status": 200,
+        "body": {
+          "value": 3
+        }
+      },
+      "reference": null,
+      "error": null
+    }
+  ]
+}

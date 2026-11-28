@@ -70,3 +70,15 @@ for (const operation of ['snapshot', 'adopt']) {
         await assert.rejects(readFile(destination + '.a8nexus-sync.json'), { code: 'ENOENT' });
     }));
 }
+
+test('pull backs up local-only metadata even when synchronization revisions match', () => env(async dir => {
+  const file = join(dir, 'workflow.json');
+  const { b } = fakeBridge();
+  const sync = new WorkflowSync(b, file);
+  await sync.adopt('7');
+  const local = { ...await json(file), description: 'Local notes', metadata: { owner: 'local' } };
+  await writeFile(file, JSON.stringify(local));
+  assert.equal((await sync.status()).status, 'synced');
+  assert.deepEqual(await json((await sync.pull()).backup), local);
+  assert.equal((await sync.pull()).backup, null);
+}));

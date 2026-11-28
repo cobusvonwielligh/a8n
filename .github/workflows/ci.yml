@@ -52,11 +52,24 @@ jobs:
         with:
           name: a8n-build-node-22
           path: ${{ runner.temp }}/a8n-artifact
+      - uses: actions/download-artifact@v4
+        with:
+          name: a8n-build-node-24
+          path: ${{ runner.temp }}/a8n-node-24
+      - name: Compare generated output from Node 22 and Node 24
+        working-directory: ${{ runner.temp }}
+        run: diff --recursive a8n-artifact/proof/generated a8n-node-24/proof/generated
       - run: xvfb-run -a python scripts/smoke-vscode.py
         env:
           VSCODE_BINARY: ${{ runner.temp }}/VSCode-linux-x64/code
           VSCODE_NO_SANDBOX: '1'
           VSCODE_VSIX: ${{ runner.temp }}/a8n-artifact/a8n.vsix
+          A8N_CANVAS_EVIDENCE: ${{ runner.temp }}/canvas-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installed-canvas-evidence
+          path: ${{ runner.temp }}/canvas-evidence
+          if-no-files-found: error
   n8n-reference:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -66,6 +79,11 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/live-discount.mjs > discount-reference.json
+      - run: node scripts/live-model-replay.mjs > model-replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-n8n-replay
+          path: model-replay.json
       - uses: actions/upload-artifact@v4
         with:
           name: discount-reference

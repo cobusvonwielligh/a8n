@@ -1,0 +1,72 @@
+[
+  {
+    "name": "0",
+    "body": {
+      "amount": 0
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 0,
+        "discount": 0,
+        "total": 0
+      }
+    }
+  },
+  {
+    "name": "999",
+    "body": {
+      "amount": 999
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 999,
+        "discount": 0,
+        "total": 999
+      }
+    }
+  },
+  {
+    "name": "1000",
+    "body": {
+      "amount": 1000
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 1000,
+        "discount": 0,
+        "total": 1000
+      }
+    }
+  },
+  {
+    "name": "1001",
+    "body": {
+      "amount": 1001
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 1001,
+        "discount": 0,
+        "total": 1001
+      }
+    }
+  },
+  {
+    "name": "1500",
+    "body": {
+      "amount": 1500
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 1500,
+        "discount": 150.0,
+        "total": 1350.0
+      }
+    }
+  }
+]

@@ -1,12 +1,13 @@
-import { readFile, readdir, lstat, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import pkg from '../package.json' with { type: 'json' };
+import { readFile, readdir, lstat, mkdtemp, mkdir, writeFile, rm, realpath, rename, link, unlink } from 'node:fs/promises';
+import { withWorkflowLock } from './lock.mjs';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { emitHttpTarget } from './http-target.mjs';
 import { compile } from './compiler.mjs';
 import { emitContextAdapter } from './context-contract.mjs';
-import { readJson, writeJson, writeAtomic, invariant, hash, canonical, endpoint } from './util.mjs';
+import { readJson, invariant, hash, canonical, endpoint } from './util.mjs';
 export async function scanContext(root = process.cwd()) { const pkg = await readJson(join(root, 'package.json')).catch(() => ({})); const tsconfig = await readFile(join(root, 'tsconfig.json'), 'utf8').catch(() => null); const files = []; async function walk(dir, depth) { if (depth > 4 || files.length >= 200)
     return; for (const entry of (await readdir(join(root, dir), { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
     if (files.length >= 200)
@@ -51,10 +52,64 @@ export async function buildFile(file, out, { functionName = 'runWorkflow', contr
     invariant(['library','http'].includes(preset), 'E2300', 'Unknown build preset');
     const result = compile(await readJson(file), { functionName });
     const output = resolve(out);
-    const previous = await readJson(join(output, 'manifest.json')).catch(e => {
+    if (diff) return buildOutput(output, result, { functionName, contract, preset, diff });
+    await mkdir(output, { recursive: true });
+    const directory = await realpath(output);
+    const built = await withWorkflowLock(join(directory, 'manifest.json'), () =>
+        buildOutput(directory, result, { functionName, contract, preset, diff }));
+    return { ...built, output };
+}
+
+async function readArtifact(directory, name) {
+    const path = join(directory, name);
+    try {
+        invariant((await lstat(path)).isFile(), 'E2300', `Output is not a file: ${name}`);
+        return await readFile(path, 'utf8');
+    } catch (e) {
         if (e.code === 'ENOENT') return null;
         throw e;
-    });
+    }
+}
+
+async function installChanges(directory, changes, snapshots) {
+    if (!changes.length) return;
+    const stage = await mkdtemp(join(directory, '.a8n-build-'));
+    const installed = [];
+    async function recheck(name, expected) {
+        invariant(await readArtifact(directory, name) === expected, 'E2300', `Output changed during build: ${name}`);
+    }
+    try {
+        for (const { name, data, old } of changes) {
+            await writeFile(join(stage, name), data, { mode: 0o600 });
+            if (old !== null) await writeFile(join(stage, name + '.previous'), old, { mode: 0o600 });
+        }
+        for (const [name, old] of snapshots) await recheck(name, old);
+        // Install the manifest last. Stage all bytes first, then check each target
+        // immediately before replacing it. Exclusive links protect newly created files.
+        for (const change of changes) {
+            const { name, old } = change;
+            const path = join(directory, name), staged = join(stage, name);
+            await recheck(name, old);
+            if (old === null) await link(staged, path);
+            else await rename(staged, path);
+            installed.push(change);
+        }
+    } catch (error) {
+        for (const { name, old, data } of installed.reverse()) {
+            if (await readArtifact(directory, name) !== data) continue;
+            const path = join(directory, name);
+            if (old === null) await unlink(path);
+            else await rename(join(stage, name + '.previous'), path);
+        }
+        throw error;
+    } finally {
+        await rm(stage, { recursive: true, force: true });
+    }
+}
+
+async function buildOutput(output, result, { functionName, contract, preset, diff }) {
+    const originalManifest = await readArtifact(output, 'manifest.json');
+    const previous = originalManifest === null ? null : JSON.parse(originalManifest);
     const files = { 'workflow.ts': result.ts, 'workflow.mjs': result.js };
     if (preset === 'http') {
         files['server.mjs'] = emitHttpTarget(result.manifest.route,functionName);
@@ -70,20 +125,14 @@ export async function buildFile(file, out, { functionName = 'runWorkflow', contr
         invariant(!previous?.artifacts?.['context.ts'], 'E2600', 'Previous build contains a context adapter; supply the contract or use a new output directory');
     }
     files['manifest.json'] = JSON.stringify(result.manifest, null, 2) + '\n';
-    const changes = [];
+    const changes = [], snapshots = new Map();
     for (const [name, data] of Object.entries(files)) {
-        const path = join(output, name);
-        const exists = await lstat(path).catch(e => {
-            if (e.code === 'ENOENT') return null;
-            throw e;
-        });
-        let old = null;
-        if (exists) {
-            invariant(exists.isFile(), 'E2300', `Output is not a file: ${name}`);
-            old = await readFile(path, 'utf8');
+        const old = name === 'manifest.json' ? originalManifest : await readArtifact(output, name);
+        snapshots.set(name, old);
+        if (old !== null) {
             if (old === data) continue;
             if (name === 'manifest.json') {
-                invariant(['0.0.1','0.0.2'].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
+                invariant(['0.0.1', '0.0.2', pkg.version].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
                     'E2300', 'Refusing to replace unrelated or changed manifest');
             } else {
                 invariant(previous?.artifacts?.[name] === hash(old), 'E2300', `Refusing to overwrite modified or non-generated ${name}`);
@@ -92,7 +141,7 @@ export async function buildFile(file, out, { functionName = 'runWorkflow', contr
         changes.push({name,old,data});
     }
     if (diff) return { output, manifest:result.manifest, patch:await generatedPatch(changes) };
-    for (const [name, data] of Object.entries(files)) await writeAtomic(join(output, name), data);
+    await installChanges(output, changes, snapshots);
     return { output, manifest: result.manifest };
 }
 export async function verifyFile(file, fixtures, { referenceUrl, fetcher = fetch } = {}) { const w = await readJson(file), tests = await readJson(fixtures); invariant(Array.isArray(tests) && tests.length > 0, 'E2301', 'Fixtures must be a nonempty array'); const { js, manifest } = compile(w); const { runWorkflow } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64')); invariant(tests.every(t => t && typeof t.name === 'string' && t.name.trim() && t.body && typeof t.body === 'object' && !Array.isArray(t.body) && t.expected && Number.isInteger(t.expected.status) && t.expected.status >= 200 && t.expected.status <= 599 && Object.hasOwn(t.expected,'body')), 'E2301','Invalid fixture; no requests sent'); invariant(new Set(tests.map(t=>t.name)).size===tests.length,'E2301','Duplicate fixture name'); const results = []; const ref = referenceUrl ? endpoint(referenceUrl) : null; for (const t of tests) {

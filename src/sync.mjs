@@ -111,10 +111,10 @@ export class WorkflowSync {
     invariant(takeRemote || ['synced', 'remote-changed', 'diverged'].includes(status), 'E2103', `Cannot pull: ${status}. Resolve explicitly with --take remote.`);
     const next = exportDraft(remote);
     // Re-read immediately before write to catch concurrent local edits.
-    invariant(revision(await readJson(this.file)) === revision(local), 'E2103', 'Local workflow changed during pull; retry');
-    const saved = revision(local) === revision(next) ? null : await backup(this.file);
+    invariant(hash(await readJson(this.file)) === hash(local), 'E2103', 'Local workflow changed during pull; retry');
+    const saved = hash(local) === hash(next) ? null : await backup(this.file);
     invariant(hash(await readJson(this.file))===hash(local),'E2103','Local workflow changed while backing up pull');
-    await writeJson(this.file, next);
+    if (saved) await writeJson(this.file, next);
     const link = await this.save(next, remote);
     return { pulled: this.file, editor: link.editor, backup: saved, ...compatibility(next) };
   }

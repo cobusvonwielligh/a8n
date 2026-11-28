@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { endpoint, invariant, requestJson, NexusError } from './util.mjs';
 import { analyse, capabilities } from './compiler.mjs';
 const defaults = { openai: ['https://api.openai.com/v1', 'OPENAI_API_KEY'], anthropic: ['https://api.anthropic.com/v1', 'ANTHROPIC_API_KEY'], gemini: ['https://generativelanguage.googleapis.com/v1beta', 'GEMINI_API_KEY'], openrouter: ['https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY'], ollama: ['http://localhost:11434/v1', null], compatible: [null, 'A8NEXUS_API_KEY'] };
@@ -9,6 +10,8 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
     const base = endpoint(baseUrl ?? url);
     const key = apiKey ?? (keyName ? (env[keyName] ?? (provider === 'compatible' ? env.A8N_API_KEY : undefined)) : undefined);
     invariant(key || provider === 'ollama', 'E2200', `Set ${keyName}`);
+    const timeoutMs = Number(env.A8N_MODEL_TIMEOUT_MS ?? 60000);
+    invariant(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 900000, 'E2200', 'A8N_MODEL_TIMEOUT_MS must be an integer from 1 to 900000');
     return { provider, model, async complete(system, user, { signal } = {}) {
             signal?.throwIfAborted();
             let path, headers = { 'Content-Type': 'application/json' }, body, extract;
@@ -32,13 +35,34 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
                 body = { model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
                 extract = r => r.choices?.[0]?.message?.content;
             }
-            const requestSignal = signal && AbortSignal.any([signal, AbortSignal.timeout(60_000)]);
+            const deadline = AbortSignal.timeout(timeoutMs);
+            const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
             const response = await requestJson(base + path, { method: 'POST', headers, body: JSON.stringify(body), signal: requestSignal }, fetcher);
             signal?.throwIfAborted();
             const text = extract(response);
             invariant(typeof text === 'string' && text.trim(), 'E2201', 'Provider returned no text');
             return text;
         } };
+}
+// RFC 9562 UUIDv5 with the URL namespace. Stable across retries, caches and replay.
+function generatedWebhookId(workflow, node) {
+    const namespace = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');
+    const name = JSON.stringify(['a8nexus.generated-webhook', workflow.name, node.id, node.parameters.path]);
+    const bytes = createHash('sha1').update(namespace).update(name).digest().subarray(0, 16);
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    return bytes.toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+export function acceptGeneratedWorkflow(workflow, existing) {
+    analyse(workflow);
+    // Accepted graphs have exactly one webhook. Its identity survives model edits
+    // even when the model changes the trigger's node ID, name or route.
+    const isWebhook = node => node.type === 'n8n-nodes-base.webhook';
+    const node = workflow.nodes.find(isWebhook);
+    if (typeof node.webhookId === 'string' && node.webhookId.trim()) return workflow;
+    const previous = existing?.nodes?.find(isWebhook)?.webhookId;
+    const webhookId = typeof previous === 'string' && previous.trim() ? previous : generatedWebhookId(workflow, node);
+    return { ...workflow, nodes: workflow.nodes.map(item => item === node ? { ...item, webhookId } : item) };
 }
 export async function synthesize(provider, { prompt, example, existing, context, attempts = 3, signal, onAttempt = () => { } }) {
     invariant(Number.isInteger(attempts) && attempts >= 1 && attempts <= 5, 'E2200', 'Attempts must be 1–5');
@@ -52,8 +76,7 @@ export async function synthesize(provider, { prompt, example, existing, context,
         signal?.throwIfAborted();
         try {
             const w = JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
-            analyse(w);
-            return w;
+            return acceptGeneratedWorkflow(w, existing);
         }
         catch (e) {
             diagnostic = `${e.code ?? 'INVALID_JSON'}: ${e.message}`.slice(0, 500);
