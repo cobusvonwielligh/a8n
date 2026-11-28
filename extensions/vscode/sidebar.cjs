@@ -24,21 +24,21 @@ button:hover,summary:hover { background:var(--vscode-list-hoverBackground); }
 :focus-visible { outline:2px solid var(--vscode-focusBorder);outline-offset:2px; }
 button:disabled,select:disabled { cursor:default;opacity:.55; }
 svg { width:17px;height:17px;flex:none; }
-.brand { display:flex;align-items:center;gap:10px;margin-bottom:20px; }
-.brand-tile { display:grid;place-items:center;width:38px;height:38px;flex:none;border:1px solid var(--a8n-border);border-radius:11px;background:var(--a8n-surface);color:var(--a8n-accent); }
-.brand-mark { width:28px;height:28px; }
-h1 { font-size:21px;font-weight:700;letter-spacing:-.045em;line-height:1.1;margin:0; }
+.brand { display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 18px;padding-bottom:12px;border-bottom:1px solid var(--a8n-border); }
+.brand-tile { display:grid;place-items:center;width:28px;height:28px;flex:none;border:1px solid var(--a8n-border);border-radius:8px;background:var(--a8n-surface);color:var(--a8n-accent); }
+.brand-mark { width:21px;height:21px; }
+h1 { font-size:17px;font-weight:650;letter-spacing:-.025em;line-height:1.2;margin:0; }
 .tagline { color:var(--a8n-muted);font-size:11px;margin-top:3px; }
 h2,label { font-size:12px;font-weight:600;margin:0; }
 section { margin:0 0 16px; }
-.card { border:1px solid var(--a8n-border);border-radius:11px;padding:12px;background:var(--a8n-surface); }
+.card { border:1px solid var(--a8n-border);border-radius:10px;padding:11px;background:var(--a8n-surface); }
 .eyebrow { text-transform:uppercase;letter-spacing:.09em;font-size:10px;font-weight:650;color:var(--a8n-muted);margin:0 0 8px; }
 .onboarding { border-left:3px solid var(--a8n-accent); }
 .onboarding h2 { font-size:14px; }
 .onboarding p { color:var(--a8n-muted);font-size:12px;margin:6px 0 12px; }
 .context,.canvas,.toolbar,summary { display:flex;align-items:center;gap:8px; }
 .context { min-width:0;margin:0 0 12px; }
-.context span { overflow-wrap:anywhere;font-weight:600; }
+.context span { min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600; }
 .context svg { color:var(--a8n-accent);width:16px; }
 .canvas { width:100%;text-align:left;justify-content:space-between;background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);padding:9px 10px; }
 .canvas span { display:flex;align-items:center;gap:8px; }
@@ -70,7 +70,7 @@ details[open] summary svg { transform:rotate(90deg); }
 .onboarding .commands { padding:8px 0 0; }
 .progress { font-size:12px;color:var(--a8n-muted); }
 @media (max-width:220px) { body {padding:10px 7px;} .card{padding:8px;} .brand{gap:7px;} .toolbar{gap:5px;} }
-</style></head><body><main><header class="brand"><div class="brand-tile">${mark}</div><div><h1>A8N</h1><div class="tagline">Intelligence, compiled.</div></div></header>
+</style></head><body><main><header class="brand"><div><h1>A8N</h1><div class="tagline">Workflow studio</div></div><div class="brand-tile" title="A8N: Intelligence, compiled.">${mark}</div></header>
 <section id="getting-started" class="card onboarding" aria-label="Getting started"><div class="eyebrow">Quick start</div><h2>Get started</h2><p>Try A8N locally. No API key or n8n server required.</p><button class="canvas primary" data-action="start">Create starter workflow ${icon('right')}</button><div class="commands"><button data-action="select">Use existing workflow</button><button data-action="installNode">Get Node.js 22+</button></div></section><section class="card" aria-label="Current workflow"><div class="eyebrow">Current workflow</div><div class="context">${icon('file')}<span id="workflow">Select a workflow</span></div><button class="canvas" data-action="canvas"><span>${icon('graph')}Open workflow canvas</span>${icon('right')}</button></section>
 <section><form id="compose"><label for="prompt">Workflow prompt</label><div class="composer"><textarea id="prompt" maxlength="100000" placeholder="Describe a workflow or a change…" aria-describedby="shortcut"></textarea><div class="toolbar"><select id="roles" aria-label="AI team size"><option value="generate">Single role</option><option value="team">5-role team</option><option value="team10">10-role team</option></select><button class="send" id="send" type="submit" disabled>${icon('arrow')}Send</button></div></div><p id="shortcut" class="hint">Ctrl / Cmd + Enter to send</p></form><div class="progress notice" id="progress" role="status"></div><div class="notice" id="result" role="status"></div><div class="notice error" id="error" role="alert"></div></section>
 <section class="tools"><h2 class="eyebrow">Workspace tools</h2>${tools}</section></main><script nonce="${nonce}">
@@ -82,7 +82,7 @@ prompt.addEventListener('input',()=>{save();sync();});roles.addEventListener('ch
 form.addEventListener('submit',e=>{e.preventDefault();if(busy||!prompt.value.trim())return;api.postMessage({action:roles.value,prompt:prompt.value});});
 prompt.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();form.requestSubmit();}});
 document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('click',()=>api.postMessage({action:b.dataset.action})));
-window.addEventListener('message',e=>{const m=e.data;if(m.type==='state'){busy=Boolean(m.busy);byId('workflow').textContent=m.workflow;byId('getting-started').hidden=m.selected===true;byId('progress').textContent=m.progress||'';byId('error').textContent=m.error||'';byId('result').textContent=m.result||'';sync();}if(m.type==='sent'&&prompt.value===m.prompt){prompt.value='';save();sync();}});
+window.addEventListener('message',e=>{const m=e.data;if(m.type==='state'){busy=Boolean(m.busy);byId('workflow').textContent=m.workflow;byId('workflow').title=m.workflow;byId('getting-started').hidden=m.selected===true;byId('progress').textContent=m.progress||'';byId('error').textContent=m.error||'';byId('result').textContent=m.result||'';sync();}if(m.type==='sent'&&prompt.value===m.prompt){prompt.value='';save();sync();}});
 sync();api.postMessage({action:'ready'});
 </script></body></html>`;
 }
