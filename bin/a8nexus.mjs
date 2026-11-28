@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import pkg from '../package.json' with { type: 'json' };
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +11,7 @@ import { readJson, writeJson, invariant, hash } from '../src/util.mjs';
 const examplePath = fileURLToPath(new URL('../examples/discount/workflow.json', import.meta.url));
 const print = x => console.log(typeof x === 'string' ? x : JSON.stringify(x, null, 2));
 const optionalJson = f => readJson(f).catch(e => { if (e.code === 'ENOENT') return undefined; throw e; });
-const help = `A8Nexus / A8N 0.0.3 — Intelligence, compiled.
+const help = `A8Nexus / A8N ${pkg.version} — Intelligence, compiled.
 
   a8n init [workflow.json]             create editable demo
   a8n generate <workflow.json> --prompt TEXT --provider NAME --model ID [--team --rounds N --fixtures FILE]
@@ -51,7 +52,7 @@ Keys are never accepted as arguments or stored by the CLI.
 `;
 function parse(args) {
   const pos = [], opts = {};
-  const flags = new Set(['json', 'yes', 'help', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
+  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
   const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -85,6 +86,7 @@ function reportGeneration(message) {
 }
 async function run(args, promptOverride, sessionContext) {
   const { pos, opts } = parse(args); const [cmd, ...rest] = pos;
+  if (opts.version) { print(pkg.version); return; }
   if (!cmd || cmd === 'help' || opts.help) { print(help); return; }
   if (cmd === 'shell') {
     const rl = createInterface({ input: process.stdin, output: process.stdout });

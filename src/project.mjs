@@ -1,3 +1,4 @@
+import pkg from '../package.json' with { type: 'json' };
 import { readFile, readdir, lstat, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
@@ -83,7 +84,7 @@ export async function buildFile(file, out, { functionName = 'runWorkflow', contr
             old = await readFile(path, 'utf8');
             if (old === data) continue;
             if (name === 'manifest.json') {
-                invariant(['0.0.1','0.0.2'].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
+                invariant(['0.0.1', '0.0.2', pkg.version].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
                     'E2300', 'Refusing to replace unrelated or changed manifest');
             } else {
                 invariant(previous?.artifacts?.[name] === hash(old), 'E2300', `Refusing to overwrite modified or non-generated ${name}`);
