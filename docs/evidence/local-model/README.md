@@ -41,7 +41,7 @@ The unconstrained 0.5B model failed to produce a valid workflow on its initial a
 
 Using constrained decoding and the short requirements, the model selected the correct path but emitted `value + 3` under the field `value`. All three fixtures failed. The files `initial-workflow.json` and `rejected-native.json` capture that result. A fresh generation using `refined.txt` passed all three status/body fixtures but chose the wrong route, `a8nexus-triple`. The native fixture verification does not exercise the public URL.
 
-A follow-up through `a8n prompt` on the rejected draft with `correction.txt` preserved its incorrect calculation. A fresh `generate` with `accepted-prompt.txt` named the exact route, fields and arithmetic expression. It produced `accepted-workflow.json` on its first attempt. The workflow passed all three frozen status/body comparisons and all three real HTTP requests to the independently specified `POST /triple` on the compiled server. The same HTTP check returned 404 against the earlier draft with the wrong route. This is a single, grammar-assisted numeric mapping under explicit requirements.
+A follow-up through `a8n prompt` on the rejected draft with `correction.txt` preserved its incorrect calculation. A fresh `generate` with `accepted-prompt.txt` named the exact route, fields and arithmetic expression. It produced `workflow.json` on its first attempt. The workflow passed all three frozen status/body comparisons and all three real HTTP requests to the independently specified `POST /triple` on the compiled server. The same HTTP check returned 404 against the earlier draft with the wrong route. This is a single, grammar-assisted numeric mapping under explicit requirements.
 
 With the same server running, generate a fresh candidate and exercise its HTTP target:
 
@@ -57,7 +57,7 @@ Replay the accepted result directly from the repository root:
 ```bash
 evidence=docs/evidence/local-model
 out=$(mktemp -d)
-node bin/a8nexus.mjs verify "$evidence/accepted-workflow.json" --fixtures "$evidence/fixtures.json"
-node bin/a8nexus.mjs build "$evidence/accepted-workflow.json" --preset http --out "$out/native"
+node bin/a8nexus.mjs verify "$evidence/workflow.json" --fixtures "$evidence/fixtures.json"
+node bin/a8nexus.mjs build "$evidence/workflow.json" --preset http --out "$out/native"
 node "$evidence/check-http.mjs" "$out/native/server.mjs"
 ```
