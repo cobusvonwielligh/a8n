@@ -1,0 +1,40 @@
+{
+  "name": "a8nexus",
+  "version": "0.0.2",
+  "description": "A8N \u2014 Agent to n8n to native code. Editable workflow bridge and deterministic compiler.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "a8n": "bin/a8nexus.mjs",
+    "a8nexus": "bin/a8nexus.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE",
+    "docs",
+    "examples"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "demo": "node bin/a8nexus.mjs build examples/discount/workflow.json --out examples/discount/generated",
+    "check": "node bin/a8nexus.mjs check examples/discount/workflow.json",
+    "typecheck:demo": "tsc --strict --noEmit --target ES2022 examples/discount/generated/workflow.ts",
+    "check:extension": "node --check extensions/vscode/extension.cjs",
+    "proof": "node scripts/proof.mjs"
+  },
+  "license": "MIT",
+  "keywords": [
+    "n8n",
+    "compiler",
+    "agent",
+    "workflow",
+    "code-generation"
+  ]
+}

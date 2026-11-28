@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.a8nexus/
+**/generated/
+*.vsix
+*.tgz
+.a8n/
+*.a8nexus-sync.json
+dist/
+*.team-report.json
+
+*.a8n-edit.lock

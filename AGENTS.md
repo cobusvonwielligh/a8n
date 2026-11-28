@@ -1,20 +1,22 @@
 # A8Nexus — engineering instructions
 
-A8N is the everyday brand and CLI (`a8n`); A8Nexus is the main title and npm package (`a8nexus`). Build AI → editable n8n workflow → tested, context-aware, deterministic native code. Do not add ChatGPT co-author trailers. Use the configured Git identity; do not invent authorship.
+A8N is the everyday brand and CLI (`a8n`); A8Nexus is the title and npm package (`a8nexus`). Build AI → editable n8n workflow → tested, contextual, deterministic native code. Do not add ChatGPT co-author trailers. Use authenticated GitHub identity/configuration, not invented authorship. Public repo: cobusvonwielligh/a8n.
 
-Use eight isolated coding agents/worktrees if available. Otherwise use eight tasks or sequential tracks and report that limitation. Select the strongest available coding model with Medium reasoning if supported.
+## Execution
 
-| Branch | Scope |
-|---|---|
-| agent/compiler | Typed IR, capability registry, HTTP Request semantics, deterministic native output |
-| agent/bridge | Real n8n public API, safe synchronization and editor round trips |
-| agent/intelligence | BYOK, provider contracts, bounded repair, cancellation and frozen tests |
-| agent/cli | Smart CLI, prompt and session UX, shared workspace |
-| agent/vscode | Editable workflow canvas, node inspector, prompts, diffs and editor integration |
-| agent/context | Repository contracts, service bindings and safe patches |
-| agent/verification | Live n8n differential tests, property tests, real HTTP and benchmarks |
-| agent/release | CI, npm, VSIX, security review, integration and documentation |
+Use eight isolated coding agents/worktrees if the environment supports delegation. Otherwise work through the same tracks and explicitly report that delegation was unavailable. Select the strongest available coding model at Medium reasoning effort when supported. Preserve existing implementations and tests; coordinate shared contracts before parallel edits. Do not force-push, publish packages, expose secrets, or use production n8n instances. Submit reviewable changes and evidence; no automatic main merges without successful checks.
 
-The source archive from the preceding development session must be imported before implementation. Do not replace the existing code with a new scaffold. Run the baseline, then extend it. As of handoff, local baseline has 66 passing tests; live n8n, paid model calls and real VS Code Extension Host tests remain outstanding.
+| Branch | Responsibility |
+| --- | --- |
+| agent/compiler | Compiler, typed IR, registry, HTTP Request semantics, deterministic generation |
+| agent/bridge | n8n public API, saved/published revisions, safe sync/merge, edit round trips |
+| agent/intelligence | BYOK, bounded agent repair, provider selection, frozen fixtures, budgets/cancel |
+| agent/cli | Smart terminal UX, prompts, sessions, shared workspace, diagnostics |
+| agent/vscode | Editable canvas, inspector, prompt UI, graph, diffs, n8n editor launch |
+| agent/context | Project contracts, service bindings, reviewable code patches |
+| agent/verification | Live n8n conformance, property/fuzz tests, real HTTP, benchmarks |
+| agent/release | CI, VSIX, npm, docs, integration and security review |
 
-Require npm test, demo compilation, strict TypeScript checking, extension syntax and host testing, live reference workflow tests and reproducibility checks. Distinguish mock evidence from live evidence. Preserve user workflow edits and backups, enforce revision checks, avoid arbitrary eval, keep secrets out of Git and do not silently change acceptance fixtures. No publishing, production side effects, force-push or unreviewed destructive changes. Submit reviewable PRs and exact test evidence.
+## Gates
+
+Run `npm ci`, `npm test`, `npm run demo`, `npm run check:extension`, `node --check extensions/vscode/canvas.cjs`, `npm run proof` (TypeScript 5.8.3 required). Add tests for each change. Use independent expected values, not self-comparison; test invalid inputs, errors, concurrency, graph mutations, security, output determinism and real editor/runtime integration. Do not inflate test counts or claim live proof from mocks. Establish pinned real n8n reference tests and a real VS Code Extension Host smoke test before calling the complete pipeline verified. Use official documented n8n APIs, no arbitrary eval, no unsupported-node fallback. Never alter acceptance fixtures during repair without explicit user approval. Context bindings must be explicit, not inferred silently. Keep the graph editable, preserve backups and user source; use revision checks and safe patches. Do not log or commit keys, credentials, or sensitive traces. Document all unverified features in docs/STATUS.md.

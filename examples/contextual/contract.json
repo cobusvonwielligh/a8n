@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "module": "../contracts.js",
+  "inputType": "OrderInput",
+  "outputType": "OrderQuote",
+  "exportName": "calculateOrderQuote",
+  "inputFields": [{"name":"amount","source":"amountCents","type":"number"}],
+  "outputFields": [
+    {"name":"amountCents","source":"amount","type":"number"},
+    {"name":"discountCents","source":"discount","type":"number"},
+    {"name":"payableCents","source":"total","type":"number"}
+  ],
+  "successStatus": 200
+}

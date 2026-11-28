@@ -1,0 +1,7 @@
+# A8Nexus — Workflow Bridge
+
+A8N's VS Code extension is an experimental local desktop sidebar for the shared CLI. Open a trusted single-folder workspace. Node.js 22+ must be available on PATH. Connect a dedicated n8n instance using an API key; the key is stored in SecretStorage. Select a local workflow or adopt a remote workflow. Generate a draft with a BYOK model, push it explicitly, open the real n8n editor in your browser, edit and save, then pull the changed workflow and compile. The sidebar includes read-only graph preview, native side-by-side JSON diff, structural diff, explicit conflict resolution, and native acceptance verification.
+
+Use F5 from the repository root with the provided debug launch configuration. To package from the root, run `node scripts/stage-extension.mjs`, then package the staged `dist/vscode` folder with the official `@vscode/vsce` CLI (requires the packaging tool to be installed). The staged folder includes its own local compiler and examples. No n8n server or AI keys are bundled. This version has not been tested inside the VS Code Extension Host or published to the marketplace.
+
+Important: workflow values and prompts may be sensitive. Confirm before sending them to a model provider. Avoid production instances, active workflow updates, and untrusted workflow execution. Native compilation supports only the documented node subset. The full editor opens in your authenticated browser rather than inside a webview.

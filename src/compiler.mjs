@@ -1,0 +1,171 @@
+import { invariant, isObject, keys, safeKey, hash, canonical } from './util.mjs';
+import { parseValue, emitExpr } from './expressions.mjs';
+const prefix = 'n8n-nodes-base.';
+export const capabilities = Object.freeze({ webhook: [2], set: [3.4], if: [2.2], respondToWebhook: [1.4] });
+function checkNode(n) {
+    invariant(isObject(n) && typeof n.name === 'string' && n.name && typeof n.id === 'string', 'E1000', 'Node requires id and name');
+    const type = n.type?.startsWith(prefix) ? n.type.slice(prefix.length) : '';
+    invariant(capabilities[type]?.includes(n.typeVersion), 'E1100', `Unsupported node/version: ${n.type}@${n.typeVersion}`, { node: n.name });
+    for (const k of ['disabled', 'executeOnce', 'alwaysOutputData', 'retryOnFail', 'continueOnFail', 'credentials', 'onError', 'webhookId']) {
+        if (k === 'webhookId')
+            continue;
+        invariant(!n[k] || (k === 'onError' && n[k] === 'stopWorkflow') || (k === 'credentials' && isObject(n[k]) && Object.keys(n[k]).length === 0), 'E1101', `Unsupported node setting ${k}`, { node: n.name });
+    }
+    return type;
+}
+const empty = (x, label) => keys(x ?? {}, [], label);
+function lower(n, type) {
+    const p = n.parameters ?? {};
+    if (type === 'webhook') {
+        keys(p, ['httpMethod', 'path', 'responseMode', 'options', 'authentication'], 'Webhook');
+        empty(p.options, 'Webhook options');
+        invariant((p.httpMethod ?? 'GET') === 'POST' && p.responseMode === 'responseNode' && (!p.authentication || p.authentication === 'none'), 'E1101', 'Only POST webhook with Respond to Webhook and no authentication is supported');
+        invariant(typeof p.path === 'string' && /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(p.path), 'E1101', 'Webhook path must be static');
+        return { kind: 'entry', path: p.path };
+    }
+    if (type === 'set') {
+        keys(p, ['mode', 'assignments', 'includeOtherFields', 'options'], 'Edit Fields');
+        empty(p.options, 'Edit Fields options');
+        invariant((p.mode ?? 'manual') === 'manual' && !p.includeOtherFields, 'E1101', 'Only manual mapping without other fields is supported');
+        keys(p.assignments, ['assignments'], 'assignments');
+        invariant(Array.isArray(p.assignments.assignments), 'E1101', 'Assignments array required');
+        const seen = new Set();
+        const fields = p.assignments.assignments.map(a => { keys(a, ['id', 'name', 'type', 'value'], 'assignment'); const name = safeKey(a.name); invariant(!seen.has(name), 'E1101', `Duplicate field ${name}`); seen.add(name); invariant(['number', 'string', 'boolean'].includes(a.type), 'E1101', 'Only scalar assignment types supported'); return { name, type: a.type, expr: parseValue(a.value) }; });
+        return { kind: 'assign', fields };
+    }
+    if (type === 'if') {
+        keys(p, ['conditions', 'options'], 'If');
+        empty(p.options, 'If options');
+        const c = p.conditions;
+        keys(c, ['options', 'conditions', 'combinator'], 'conditions');
+        keys(c.options ?? {}, ['caseSensitive', 'leftValue', 'typeValidation', 'version'], 'condition options');
+        invariant(c.options?.caseSensitive === true && c.options?.typeValidation === 'strict' && [2].includes(c.options?.version), 'E1101', 'If requires case-sensitive strict version 2 conditions');
+        invariant(c.combinator === 'and' && Array.isArray(c.conditions) && c.conditions.length === 1, 'E1101', 'Only one AND condition supported');
+        const q = c.conditions[0];
+        keys(q, ['id', 'leftValue', 'rightValue', 'operator'], 'condition');
+        keys(q.operator, ['type', 'operation'], 'operator');
+        const { type: t, operation: o } = q.operator;
+        const ops = { number: { equals: '===', notEquals: '!==', gt: '>', gte: '>=', lt: '<', lte: '<=' }, string: { equals: '===', notEquals: '!==' } };
+        invariant(Object.hasOwn(ops, t) && Object.hasOwn(ops[t], o), 'E1101', `Unsupported condition ${t}.${o}`);
+        return { kind: 'branch', type: t, op: ops[t][o], left: parseValue(q.leftValue), right: parseValue(q.rightValue) };
+    }
+    if (type === 'respondToWebhook') {
+        keys(p, ['respondWith', 'responseBody', 'options'], 'Respond');
+        keys(p.options ?? {}, ['responseCode'], 'Respond options');
+        const status = p.options?.responseCode ?? 200;
+        invariant(p.respondWith === 'json' && Number.isInteger(status) && status >= 200 && status <= 599 && ![204, 205, 304].includes(status), 'E1101', 'Only JSON responses with a literal body-compatible status are supported');
+        const body = parseValue(p.responseBody);
+        invariant(body.kind === 'path' && body.path.length === 0, 'E1101', 'Response must be ={{ $json }}');
+        return { kind: 'return', status };
+    }
+}
+export function analyse(workflow) {
+    invariant(isObject(workflow) && typeof workflow.name === 'string' && Array.isArray(workflow.nodes) && isObject(workflow.connections), 'E1000', 'Invalid workflow export');
+    invariant(!workflow.pinData || Object.keys(workflow.pinData).length === 0, 'E1101', 'Pinned data is not supported; unpin before compiling');
+    invariant(!Object.keys(workflow.staticData ?? {}).length, 'E1101', 'Runtime staticData is not supported');
+    invariant(workflow.nodes.length <= 500, 'E1400', 'Workflow exceeds 500 nodes');
+    const notes = workflow.nodes.filter(n => n?.type === 'n8n-nodes-base.stickyNote');
+    const noteNames = new Set(notes.map(n => n.name));
+    for (const [name, c] of Object.entries(workflow.connections))
+        invariant(!noteNames.has(name) && !Object.values(c).flat(2).some(e => noteNames.has(e?.node)), 'E1400', 'Sticky notes must be unconnected');
+    const settings = workflow.settings ?? {};
+    for (const k of ['errorWorkflow', 'callerPolicy', 'timezone']) {
+        if (k === 'timezone' || k === 'callerPolicy')
+            continue;
+        invariant(!settings[k], 'E1101', `Unsupported workflow setting ${k}`);
+    }
+    const nodes = new Map(), ids = new Set();
+    for (const n of workflow.nodes) {
+        if (n?.type === 'n8n-nodes-base.stickyNote')
+            continue;
+        const t = checkNode(n);
+        invariant(!nodes.has(n.name) && !ids.has(n.id), 'E1000', 'Duplicate node name or id');
+        ids.add(n.id);
+        try {
+            nodes.set(n.name, { name: n.name, id: n.id, ...lower(n, t) });
+        }
+        catch (e) {
+            e.details = { ...e.details, node: n.name };
+            throw e;
+        }
+    }
+    const entries = [...nodes.values()].filter(n => n.kind === 'entry');
+    invariant(entries.length === 1, 'E1400', 'Exactly one webhook entry required');
+    const incoming = new Map(), edges = new Map();
+    for (const [name, c] of Object.entries(workflow.connections)) {
+        invariant(nodes.has(name), 'E1400', `Unknown source ${name}`);
+        keys(c, ['main'], 'connections');
+        invariant(Array.isArray(c.main), 'E1400', 'main connections must be an array');
+        edges.set(name, c.main.map(out => { invariant(Array.isArray(out) && out.length <= 1, 'E1400', 'Fan-out is unsupported'); return out.map(e => { keys(e, ['node', 'type', 'index'], 'edge'); invariant(nodes.has(e.node) && e.type === 'main' && e.index === 0, 'E1400', 'Invalid edge'); incoming.set(e.node, (incoming.get(e.node) ?? 0) + 1); return e.node; })[0]; }));
+    }
+    const visited = new Set();
+    function walk(name) { invariant(!visited.has(name), 'E1400', 'Cycles and joins are unsupported'); visited.add(name); const n = nodes.get(name), out = edges.get(name) ?? []; invariant((incoming.get(name) ?? 0) === (n.kind === 'entry' ? 0 : 1), 'E1400', 'Exactly one incoming edge required for non-entry nodes'); const count = n.kind === 'return' ? 0 : n.kind === 'branch' ? 2 : 1; invariant(out.filter(Boolean).length === count && out.length <= count, 'E1400', `Wrong number of outputs for ${name}`); if (n.kind === 'return')
+        return n; if (n.kind === 'branch')
+        return { ...n, yes: walk(out[0]), no: walk(out[1]) }; return { ...n, next: walk(out[0]) }; }
+    const graph = walk(entries[0].name);
+    invariant(visited.size === nodes.size, 'E1400', 'Unreachable nodes are unsupported');
+    // Infer only what is actually known: webhook body is untyped, while Edit Fields
+    // constructs a closed scalar record. Never guess the external request schema.
+    function validateInput(n, fields = null) {
+        function check(e) {
+            if (e.kind === 'literal') return e.value === null ? 'null' : typeof e.value;
+            if (e.kind === 'path') {
+                if (fields === null) {
+                    invariant(e.path[0] === 'body', 'E1202', 'Webhook expressions may only access body fields in this release');
+                    return 'unknown';
+                }
+                invariant(e.path.length === 1 && fields.has(e.path[0]), 'E1202', `Unknown or non-scalar mapped field: ${e.path.join('.')}`);
+                return fields.get(e.path[0]);
+            }
+            const args = e.kind === 'binary' ? [e.left, e.right] : [e.value];
+            for (const arg of args) invariant(['number','unknown'].includes(check(arg)), 'E1301', 'Numeric expression requires numeric operands');
+            return 'number';
+        }
+        const expect = (e, type) => invariant([type,'unknown'].includes(check(e)), 'E1301', `Expression does not match ${type} contract`, { node: n.name });
+        if (n.kind === 'assign') for (const f of n.fields) expect(f.expr, f.type);
+        if (n.kind === 'branch') { expect(n.left,n.type); expect(n.right,n.type); }
+        if (n.kind === 'return') invariant(fields !== null, 'E1202', 'Respond requires a preceding Edit Fields node');
+        if (n.next) validateInput(n.next, n.kind === 'assign' ? new Map(n.fields.map(f => [f.name,f.type])) : fields);
+        if (n.yes) { validateInput(n.yes,fields); validateInput(n.no,fields); }
+    }
+    validateInput(graph);
+    return { version: 1, name: workflow.name, graph };
+}
+const helperJS = `function read(value, path) {\n  let current = value;\n  for (const key of path) {\n    if (current === null || typeof current !== 'object' || Array.isArray(current) || !Object.hasOwn(current, key)) throw new Error('Missing property: ' + key);\n    current = current[key];\n  }\n  return current;\n}\nfunction finite(value) { if (!Number.isFinite(value)) throw new Error('Expected finite number'); return value; }\nfunction num(value) { if (typeof value !== 'number') throw new Error('Expected number'); return finite(value); }\nfunction str(value) { if (typeof value !== 'string') throw new Error('Expected string'); return value; }\nfunction bool(value) { if (typeof value !== 'boolean') throw new Error('Expected boolean'); return value; }`;
+const helperTS = helperJS.replace('read(value, path)', 'read(value: Json, path: string[]): Json').replace('finite(value)', 'finite(value: number): number').replace('num(value)', 'num(value: Json): number').replace('str(value)', 'str(value: Json): string').replace('bool(value)', 'bool(value: Json): boolean');
+export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
+    safeKey(functionName);
+    invariant(!['run', 'read', 'finite', 'num', 'str', 'bool', 'default', 'class', 'function', 'return', 'const', 'let', 'var', 'import', 'export', 'await', 'yield', 'new', 'if', 'else', 'switch', 'this', 'super', 'delete', 'typeof', 'void', 'in', 'instanceof', 'throw', 'try', 'catch', 'finally', 'while', 'for', 'do', 'break', 'continue', 'with', 'debugger', 'enum', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'static', 'null', 'true', 'false', 'arguments', 'eval', 'Object', 'Array', 'Number', 'Math', 'Error', 'Json', 'WorkflowResponse'].includes(functionName), 'E1300', 'Reserved function name');
+    const ir = analyse(workflow);
+    let counter = 0;
+    const mappings = [];
+    const lines = [];
+    const line = (depth, s) => lines.push('  '.repeat(depth) + s);
+    const guard = t => ({ number: 'num', string: 'str', boolean: 'bool' })[t];
+    function emit(n, input, depth) { mappings.push({ nodeId: n.id, nodeName: n.name, bodyLine: lines.length + 1 }); if (n.kind === 'entry') {
+        emit(n.next, input, depth);
+        return;
+    } if (n.kind === 'assign') {
+        const v = `item${++counter}`;
+        line(depth, `const ${v} = {`);
+        for (const f of n.fields)
+            line(depth + 1, `${f.name}: ${guard(f.type)}(${emitExpr(f.expr, input)}),`);
+        line(depth, '};');
+        emit(n.next, v, depth);
+        return;
+    } if (n.kind === 'branch') {
+        const g = guard(n.type);
+        line(depth, `if (${g}(${emitExpr(n.left, input)}) ${n.op} ${g}(${emitExpr(n.right, input)})) {`);
+        emit(n.yes, input, depth + 1);
+        line(depth, '} else {');
+        emit(n.no, input, depth + 1);
+        line(depth, '}');
+        return;
+    } line(depth, `return { status: ${n.status}, body: ${input} };`); }
+    emit(ir.graph, 'input', 1);
+    const header = '// Generated by A8N 0.0.2. Edit the n8n workflow, then rebuild.\n';
+    const body = lines.join('\n');
+    const js = header + helperJS + `\n\nexport function ${functionName}(input) {\n${body}\n}\n`;
+    const ts = header + `export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };\nexport type WorkflowResponse = { status: number; body: Json };\n\n` + helperTS + `\n\nexport function ${functionName}(input: Json): WorkflowResponse {\n${body}\n}\n`;
+    return { ir, js, ts, manifest: { version: 1, compiler: '0.0.2', workflowHash: hash(canonical(workflow)), functionName, route: ir.graph.path, artifacts: { 'workflow.mjs': hash(js), 'workflow.ts': hash(ts) }, sourceMap: mappings.map(m => ({ ...m, jsLine: js.split('\n').findIndex(l => l.startsWith('export function ')) + 1 + m.bodyLine, tsLine: ts.split('\n').findIndex(l => l.startsWith('export function ')) + 1 + m.bodyLine })) } };
+}

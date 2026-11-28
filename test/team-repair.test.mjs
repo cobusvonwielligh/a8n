@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { synthesizeTeam } from '../src/index.mjs';
+const w=JSON.parse(await readFile(new URL('../examples/discount/workflow.json',import.meta.url),'utf8'));
+const fixtures=JSON.parse(await readFile(new URL('../examples/discount/fixtures.json',import.meta.url),'utf8'));
+function model({alwaysWrong=false}={}){const calls=[];let authors=0;return {calls,complete:async(system,user)=>{calls.push({system,user});if(system.startsWith('A8N architect'))return JSON.stringify({plan:'discount'});if(system.startsWith('A8N test-designer'))return JSON.stringify(fixtures);if(system.startsWith('A8N workflow-reviewer')||system.startsWith('A8N integration-reviewer'))return JSON.stringify({approved:true,findings:[]});const x=structuredClone(w);if(++authors===1||alwaysWrong)x.nodes[1].parameters.conditions.conditions[0].rightValue=2000;return JSON.stringify(x);}};}
+test('bounded repair fixes candidate with unchanged independent fixture set',async()=>{const p=model();const r=await synthesizeTeam(p,{prompt:'discount',example:w,rounds:2});assert.ok(r.passed);assert.equal(r.history.length,2);assert.equal(r.history[0].passed,false);assert.equal(r.history[1].passed,true);assert.equal(p.calls.filter(x=>x.system.startsWith('A8N test-designer')).length,1);assert.deepEqual(r.fixtures,fixtures);assert.ok(p.calls.filter(x=>x.system.startsWith('You are'))[1].user.includes('failedFixtures'));});
+test('repair stops on budget, never rewrites fixture expectations',async()=>{const p=model({alwaysWrong:true});const r=await synthesizeTeam(p,{prompt:'discount',example:w,rounds:2,acceptanceFixtures:fixtures});assert.equal(r.passed,false);assert.equal(r.history.length,2);assert.deepEqual(r.fixtures,fixtures);assert.equal(r.fixtureOrigin,'user-supplied');assert.equal(p.calls.filter(x=>x.system.startsWith('A8N test-designer')).length,0);});
+test('invalid repair budget rejected before model invocation',async()=>{const p=model();await assert.rejects(synthesizeTeam(p,{prompt:'discount',example:w,rounds:6}),{code:'E2500'});assert.equal(p.calls.length,0);});

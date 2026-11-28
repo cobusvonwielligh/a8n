@@ -1,0 +1,22 @@
+name: A8N CI
+on: [push, pull_request]
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm test
+      - run: npm run demo
+      - run: npx --yes --package typescript@5.8.3 tsc --strict --noEmit --target ES2022 examples/discount/generated/workflow.ts
+      - run: node bin/a8nexus.mjs build examples/discount/workflow.json --out examples/contextual/generated --contract examples/contextual/contract.json
+      - run: npx --yes --package typescript@5.8.3 tsc --strict --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 examples/contextual/generated/context.ts
+      - run: npm run check:extension
+      - run: node scripts/stage-extension.mjs
+      - run: npm pack --dry-run
