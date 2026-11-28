@@ -8,7 +8,7 @@ The HTTP tests launch the emitted service as a separate Node process. They exerc
 
 ## Reproduce the live checks
 
-Run `node scripts/live-discount.mjs` with Docker available. It starts a disposable pinned n8n instance, submits the five discount fixtures and prints both sets of results. See the [reference report](../sandbox/discount-reference.json).
+Run `node scripts/live-discount.mjs` with Docker available. It runs both discount thresholds in fresh pinned n8n instances and compares each set of five fixtures with the generated function and HTTP server. The CI artifact contains all observed responses. See the [reference report](../sandbox/discount-reference.json).
 
 Set `VSCODE_BINARY` to the VS Code executable and run `python scripts/smoke-vscode.py` with Python Playwright and a display. On headless Linux use `xvfb-run -a python scripts/smoke-vscode.py`. The script stages the extension and exercises its canvas through a real Extension Host. On Linux set `VSCODE_VSIX` to exercise a packaged extension installed in the temporary profile. GitHub Actions retains the npm package, VSIX and per-command proof logs as workflow artifacts.
 
@@ -28,3 +28,10 @@ Relevant upstream documentation: https://github.com/n8n-io/n8n-docs/blob/main/do
 - Launch the VS Code Extension Host (F5 from repo), test the real sidebar, browser editor and saved-workflow sync; package using VSCE. Syntax and staging checks do not establish Extension Host compatibility.
 - Validate supported node versions and coercion/error semantics against real n8n. Add differential tests before broadening supported operations, particularly side-effecting integrations.
 - Review public API concurrency, security, sandbox isolation, licensing and naming before production release. A8N does not publish workflows automatically.
+
+
+## Model-to-webhook verification
+
+Run `node scripts/live-model-replay.mjs` with Docker to replay the raw [local Qwen result](evidence/local-model/README.md) through A8N’s generation acceptance step, then through n8n and the generated HTTP server. The raw model reply omitted the webhook identifier. Its native function passed the fixtures, but n8n returned HTTP 404 at the requested route. A8N now supplies a stable identifier for newly generated triggers. The raw model response remains available for inspection.
+
+GitHub Actions uploads the packaged canvas screenshot, edited workflow, generated module and its two observed results under `installed-canvas-evidence`.

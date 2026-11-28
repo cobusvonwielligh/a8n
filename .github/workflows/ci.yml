@@ -79,6 +79,11 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/live-discount.mjs > discount-reference.json
+      - run: node scripts/live-model-replay.mjs > model-replay.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-n8n-replay
+          path: model-replay.json
       - uses: actions/upload-artifact@v4
         with:
           name: discount-reference
