@@ -52,7 +52,9 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
             const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
             const response = await requestJson(base + path, { method: 'POST', headers, body: JSON.stringify(body), signal: requestSignal }, fetcher);
             signal?.throwIfAborted();
-            const text = extract(response);
+            let text;
+            try { text = extract(response); }
+            catch { throw new NexusError('E2201', 'Provider returned an invalid response structure. Check the selected provider and model.'); }
             invariant(typeof text === 'string' && text.trim(), 'E2201', 'Provider returned no text');
             if (entry && (!key || !text.includes(key)) && accepts(validate, text)) await entry.write(text);
             signal?.throwIfAborted();
