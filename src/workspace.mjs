@@ -2,6 +2,7 @@ import { realpath, stat, lstat, mkdir, open, rm } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep, join } from 'node:path';
 import { invariant, readJson, writeJson, isObject, hash } from './util.mjs';
 import { providerNames } from './providers.mjs';
+import { defaultTarget, validateTarget, detectTechnologies, effectiveTarget, technologyCatalog } from './repo-target.mjs';
 
 export async function workspaceFile(root, file) {
   const base = await realpath(root), candidate = await realpath(resolve(base, file));
@@ -107,6 +108,12 @@ export class Workspace {
       await writeJson(path, next);
       return {recorded:true,count:next.length};
     });
+  }
+  async target(settings){
+    if(settings!==undefined)await this.update(s=>{s.target=validateTarget(settings);return s.target;});
+    const config=validateTarget((await this.read()).target??defaultTarget());
+    const detected=await detectTechnologies(this.root);
+    return {config,detected,effective:effectiveTarget(config,detected),catalog:technologyCatalog.map(({id,label,category})=>({id,label,category}))};
   }
   async status(){
     const s = await this.read();

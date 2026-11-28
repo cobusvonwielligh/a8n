@@ -15,3 +15,5 @@ export { mergeDrafts } from './merge.mjs';
 export { verifyLinked } from './live-proof.mjs';
 export { Workspace, workspaceFile } from './workspace.mjs';
 export { editorSnapshot, nodeSnapshot, editDraft, applyEdits, undoEdit } from './editor.mjs';
+
+export { detectTechnologies, effectiveTarget, technologyCatalog, validateTarget } from './repo-target.mjs';

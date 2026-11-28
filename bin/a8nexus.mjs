@@ -36,6 +36,8 @@ Workspace and editor
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
   a8n workspace cache-clear                 Clear local provider responses
   a8n workspace history                     Read local prompt history
+  a8n workspace target                      Detect and display project technology settings
+  a8n workspace target --stdin --yes        Save context settings as JSON
   a8n editor snapshot FILE                  Read the canvas and revision
   a8n editor node FILE --id ID              Inspect node parameters
   a8n editor apply FILE --stdin --yes       Apply local edits with a backup
@@ -148,6 +150,7 @@ async function run(args, promptOverride, sessionContext) {
     const ws=new Workspace();const [action,file]=rest;
     if(action==='select'){invariant(file,'E2400','Workflow file required');print(await ws.select(file));return;}
     if(action==='status'){print(await ws.status());return;}
+    if(action==='target'){invariant(!opts.stdin||opts.yes,'E2403','Use --stdin --yes to save context settings');print(await ws.target(opts.stdin?JSON.parse(await stdinText(64000)):undefined));return;}
     if (action === 'cache-clear') {
       await modelCache({ ...process.env, A8N_MODEL_CACHE: 'clear' }, process.cwd())(null);
       print({ cleared: true });
@@ -179,8 +182,9 @@ async function run(args, promptOverride, sessionContext) {
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
     const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
+    const target=await ws.target();
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
-    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,memory);
+    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{...memory,target});
     await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});return;
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
@@ -228,7 +232,7 @@ async function run(args, promptOverride, sessionContext) {
       onCacheHit: () => reportGeneration('Reused a validated local provider response'),
     };
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined };
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
