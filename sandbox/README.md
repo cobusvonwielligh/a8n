@@ -13,3 +13,9 @@ The recorded [discount reference run](discount-reference.json) used the Linux am
 On a dedicated loopback n8n instance, complete owner setup and create an API key with workflow create, read, update and delete scopes. With `N8N_URL` and `N8N_API_KEY` set in the environment, run `node scripts/live-bridge.mjs`. It creates a uniquely named inactive workflow through the CLI, pushes a local rename, changes a node position through the public API, pulls that change and checks the local backup and sync status. It deletes its test workflow on exit.
 
 This check passed against n8n 1.119.2 on Linux amd64 using the unpacked image identified in the discount reference report. The sandbox owner created the key through the same authenticated requests used by n8n's settings UI. The remote position edit exercises the public API independently of a browser-editor save.
+
+## Browser editor round trip
+
+A separate Chromium/Playwright run opened the linked inactive workflow in the n8n 1.119.2 editor with a signed-in disposable owner. Dragging **Eligible for discount** and clicking **Save** produced an editor PATCH response with HTTP 200. The CLI then reported `remote-changed`. After `n8n pull`, the node position had changed from `[240, 0]` to `[320, 80]`, the local backup matched the pre-edit document, and `n8n status` reported `synced`.
+
+To repeat, push a disposable copy of the discount workflow, open its linked editor URL, drag the node, save it and run the CLI status and pull commands against that copy. Check the coordinates by node ID because the canvas snaps positions to its grid.
