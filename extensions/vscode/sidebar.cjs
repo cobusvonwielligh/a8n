@@ -1,4 +1,5 @@
 const { randomBytes } = require('node:crypto');
+const { themeCss, mark, icon } = require('./studio-ui.cjs');
 
 const groups = [
   ['Workflow files', [['select','Select local workflow'],['adopt','Adopt n8n workflow'],['local','Edit local JSON'],['preview','Preview graph']]],
@@ -7,26 +8,11 @@ const groups = [
   ['Changes and conflicts', [['status','Check sync status'],['diff','Inspect changed nodes'],['compare','Compare remote and local JSON'],['merge','Preview or apply merge'],['resolve','Resolve conflict']]],
   ['Native code', [['build','Compile TypeScript'],['verify','Run acceptance fixtures']]]
 ];
-const paths = {
-  graph:'<rect x="2" y="8" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="16" y="15" width="5" height="5" rx="1"/><path d="M7 10.5h3a2 2 0 0 0 2-2V7a1.5 1.5 0 0 1 1.5-1.5H16M7 10.5h3a2 2 0 0 1 2 2V16a1.5 1.5 0 0 0 1.5 1.5H16"/>',
-  file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6M9 16h4"/>',
-  arrow:'<path d="M12 19V5m-6 6 6-6 6 6"/>',
-  right:'<path d="m9 6 6 6-6 6"/>'
-};
-function icon(name) {
-  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
-}
 function renderSidebar() {
   const nonce = randomBytes(16).toString('hex');
   const tools = groups.map(([label, items]) => '<details><summary>'+icon('right')+label+'</summary><div class="commands">'+items.map(([action, title]) => '<button type="button" data-action="'+action+'">'+title+'</button>').join('')+'</div></details>').join('');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';"><style nonce="${nonce}">
-:root {
-  --a8n-accent:#fb8969;
-  --a8n-border:var(--vscode-widget-border,var(--vscode-panel-border,#454a53));
-  --a8n-surface:var(--vscode-editor-background);
-  --a8n-muted:var(--vscode-descriptionForeground);
-}
-body.vscode-light { --a8n-accent:#a6442b; }
+${themeCss}
 * { box-sizing:border-box; }
 [hidden] { display:none!important; }
 body { margin:0;padding:16px 12px 24px;color:var(--vscode-sideBar-foreground,var(--vscode-foreground));background:var(--vscode-sideBar-background);font:var(--vscode-font-size)/1.5 var(--vscode-font-family); }
@@ -84,7 +70,7 @@ details[open] summary svg { transform:rotate(90deg); }
 .onboarding .commands { padding:8px 0 0; }
 .progress { font-size:12px;color:var(--a8n-muted); }
 @media (max-width:220px) { body {padding:10px 7px;} .card{padding:8px;} .brand{gap:7px;} .toolbar{gap:5px;} }
-</style></head><body><main><header class="brand"><div class="brand-tile"><svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M24 24C3 0 0 39 24 24S45 1 45 19 38 45 24 24Z"/><circle cx="24" cy="24" r="3" fill="currentColor"/></svg></div><div><h1>A8N</h1><div class="tagline">Intelligence, compiled.</div></div></header>
+</style></head><body><main><header class="brand"><div class="brand-tile">${mark}</div><div><h1>A8N</h1><div class="tagline">Intelligence, compiled.</div></div></header>
 <section id="getting-started" class="card onboarding" aria-label="Getting started"><div class="eyebrow">Quick start</div><h2>Get started</h2><p>Try A8N locally. No API key or n8n server required.</p><button class="canvas primary" data-action="start">Create starter workflow ${icon('right')}</button><div class="commands"><button data-action="select">Use existing workflow</button><button data-action="installNode">Get Node.js 22+</button></div></section><section class="card" aria-label="Current workflow"><div class="eyebrow">Current workflow</div><div class="context">${icon('file')}<span id="workflow">Select a workflow</span></div><button class="canvas" data-action="canvas"><span>${icon('graph')}Open workflow canvas</span>${icon('right')}</button></section>
 <section><form id="compose"><label for="prompt">Workflow prompt</label><div class="composer"><textarea id="prompt" maxlength="100000" placeholder="Describe a workflow or a change…" aria-describedby="shortcut"></textarea><div class="toolbar"><select id="roles" aria-label="AI team size"><option value="generate">Single role</option><option value="team">5-role team</option><option value="team10">10-role team</option></select><button class="send" id="send" type="submit" disabled>${icon('arrow')}Send</button></div></div><p id="shortcut" class="hint">Ctrl / Cmd + Enter to send</p></form><div class="progress notice" id="progress" role="status"></div><div class="notice" id="result" role="status"></div><div class="notice error" id="error" role="alert"></div></section>
 <section class="tools"><h2 class="eyebrow">Workspace tools</h2>${tools}</section></main><script nonce="${nonce}">
