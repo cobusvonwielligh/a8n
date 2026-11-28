@@ -2,7 +2,7 @@
 
 A8N is the everyday brand and CLI (`a8n`); A8Nexus is the main title and npm package (`a8nexus`). Build AI → editable n8n workflow → tested, context-aware, deterministic native code. Do not add ChatGPT co-author trailers. Use the configured Git identity; do not invent authorship.
 
-Use eight isolated coding agents/worktrees if available. Otherwise use eight tasks or sequential tracks and report that limitation. Select the strongest available coding model with Medium reasoning if supported.
+Use ten engineering agents, each in an isolated worktree. When concurrency is limited, run the assignments in waves and report the actual concurrency. Select the strongest available coding model with Medium reasoning if supported.
 
 | Branch | Scope |
 |---|---|
@@ -13,7 +13,9 @@ Use eight isolated coding agents/worktrees if available. Otherwise use eight tas
 | agent/vscode | Editable workflow canvas, node inspector, prompts, diffs and editor integration |
 | agent/context | Repository contracts, service bindings and safe patches |
 | agent/verification | Live n8n differential tests, property tests, real HTTP and benchmarks |
-| agent/release | CI, npm, VSIX, security review, integration and documentation |
+| agent/release | CI, reproducible npm and VSIX builds, release documentation |
+| agent/security | Review BYOK secret handling, generated code execution and workspace file writes |
+| agent/integration | Coordinate shared contracts and exercise the full prompt → edited workflow → validated native code path |
 
 The source archive from the preceding development session must be imported before implementation. Do not replace the existing code with a new scaffold. Run the baseline, then extend it. As of handoff, local baseline has 66 passing tests; live n8n, paid model calls and real VS Code Extension Host tests remain outstanding.
 
