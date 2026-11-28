@@ -34,7 +34,7 @@ function activate(context) {
   function saved(file) {
     if (vscode.workspace.textDocuments.find(d => d.uri.fsPath === file)?.isDirty) throw new Error('Save or discard unsaved workflow changes first.');
   }
-  async function cli(args, extra = {}, input) {
+  async function cli(args, extra = {}, input, controls) {
     guard();
     const dev = path.resolve(context.extensionPath,'../../bin/a8nexus.mjs');
     const packaged = path.join(context.extensionPath,'engine/bin/a8nexus.mjs');
@@ -46,10 +46,20 @@ function activate(context) {
     if(n8nUrl) env.N8N_URL=n8nUrl;
     if(n8nKey) env.N8N_API_KEY=n8nKey;
     return new Promise((resolve,reject)=>{
-      const p=spawn('node',[executable,...args],{cwd:root(),env,shell:false,windowsHide:true});
+      const p=spawn('node',[executable,...args],{cwd:root(),env,shell:false,windowsHide:true,
+        stdio:controls ? ['pipe','pipe','pipe','ipc'] : 'pipe'});
+      let subscription;
+      if (controls) {
+        const cancel = () => { if (p.connected) p.send({type:'cancel'}, () => {}); };
+        subscription = controls.token.onCancellationRequested(cancel);
+        if (controls.token.isCancellationRequested) cancel();
+        p.on('message', event => {
+          if (event?.type === 'progress') controls.progress.report({message:event.message});
+        });
+      }
       let out='',err='';
       p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);
-      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',reject);p.on('close',code=>{log.appendLine(out);if(err)log.appendLine(err);code===0?resolve(out.trim()):reject(new Error('Command failed. See A8N output.'));});
+      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',reject);p.on('close',code=>{subscription?.dispose();if(controls && code===130){resolve();return;}log.appendLine(out);if(err)log.appendLine(err);code===0?resolve(out.trim()):reject(new Error('Command failed. See A8N output.'));});
     });
   }
   async function configure() {
@@ -90,7 +100,9 @@ function activate(context) {
     const extra={};
     if(provider!=='ollama') { let key=await context.secrets.get(`provider.${provider}`);if(!key){key=await vscode.window.showInputBox({prompt:`${provider} API key`,password:true,ignoreFocusOut:true});if(!key)return;await context.secrets.store(`provider.${provider}`,key);}extra[keyNames[provider]]=key; }
     if(await vscode.window.showWarningMessage(`Send prompt, current workflow, repository metadata and recent prompt history to ${provider}? ${teamSize} AI role(s). Review for secrets. The local workflow may be replaced.`,{modal:true},'Continue')!=='Continue')return;
-    saved(f);await cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt);
+    saved(f);
+    await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Generating workflow',cancellable:true},
+      (progress,token)=>cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt,{progress,token}));
   }
   async function canvas(f){
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});

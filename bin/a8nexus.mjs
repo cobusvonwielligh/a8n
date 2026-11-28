@@ -63,7 +63,26 @@ function parse(args) {
   }
   return { pos, opts };
 }
-async function stdinText(limit=1024*1024){let total=0;const chunks=[];for await(const chunk of process.stdin){total+=chunk.length;invariant(total<=limit,'E2400','Input exceeds limit');chunks.push(chunk);}return Buffer.concat(chunks.map(c=>Buffer.from(c))).toString('utf8');}
+async function stdinText(limit=1024*1024, signal){
+  signal?.throwIfAborted();
+  const abort = () => process.stdin.destroy(signal.reason);
+  signal?.addEventListener('abort',abort,{once:true});
+  try {
+    let total=0;
+    const chunks=[];
+    for await(const chunk of process.stdin){
+      total+=chunk.length;
+      invariant(total<=limit,'E2400','Input exceeds limit');
+      chunks.push(Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  } finally { signal?.removeEventListener('abort',abort); }
+}
+const generation = new AbortController();
+function reportGeneration(message) {
+  console.error(message);
+  if (process.connected) process.send({type:'progress', message}, () => {});
+}
 async function run(args, promptOverride, sessionContext) {
   const { pos, opts } = parse(args); const [cmd, ...rest] = pos;
   if (!cmd || cmd === 'help' || opts.help) { print(help); return; }
@@ -119,7 +138,7 @@ async function run(args, promptOverride, sessionContext) {
     const ws=new Workspace();const selected=await ws.selected(rest[0]);const profile=(await ws.read()).profile??{};
     const supplied=[opts.prompt!==undefined,opts['prompt-file']!==undefined,!!opts.stdin,promptOverride!==undefined].filter(Boolean).length;
     invariant(supplied===1,'E2400','Supply one prompt source');
-    const prompt=promptOverride??(opts.stdin?await stdinText(400000):opts['prompt-file']?await readFile(opts['prompt-file'],'utf8'):opts.prompt);
+    const prompt=promptOverride??(opts.stdin?await stdinText(400000, generation.signal):opts['prompt-file']?await readFile(opts['prompt-file'],'utf8'):opts.prompt);
     const provider=opts.provider??profile.provider??process.env.A8N_PROVIDER, model=opts.model??profile.model??process.env.A8N_MODEL;
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
@@ -151,13 +170,13 @@ async function run(args, promptOverride, sessionContext) {
   const f = resolve(rest[0] ?? 'workflow.json');
   if (cmd === 'generate') {
     invariant([opts.prompt!==undefined,opts['prompt-file']!==undefined,!!opts.stdin,promptOverride!==undefined].filter(Boolean).length===1,'E2400','Choose one prompt source');
-    const prompt = promptOverride??(opts.stdin?await stdinText(400000):opts['prompt-file'] ? await readFile(opts['prompt-file'], 'utf8') : opts.prompt);
+    const prompt = promptOverride??(opts.stdin?await stdinText(400000, generation.signal):opts['prompt-file'] ? await readFile(opts['prompt-file'], 'utf8') : opts.prompt);
     invariant(prompt.trim().length > 0 && prompt.length <= 100000, 'E2400', 'Prompt must be 1–100000 characters');
     const existing = await optionalJson(f);
     invariant(!existing || opts.yes, 'E2403', 'File exists; use --yes to approve replacement and provider submission');
     if (existing) analyse(existing);
     const provider = createProvider({ provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
-    const input = { prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined };
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
@@ -170,23 +189,26 @@ async function run(args, promptOverride, sessionContext) {
           providers[role] = createProvider(profile);
         }
       }
-      const report = await synthesizeTeam(provider, { ...input, providers, teamSize: Number(opts['team-size']??5), rounds: opts.rounds === undefined ? 1 : Number(opts.rounds), acceptanceFixtures: opts.fixtures ? await readJson(opts.fixtures) : undefined, onStage: s => console.error(`${s.role}: ${s.state}`) });
+      const report = await synthesizeTeam(provider, { ...input, providers, teamSize: Number(opts['team-size']??5), rounds: opts.rounds === undefined ? 1 : Number(opts.rounds), acceptanceFixtures: opts.fixtures ? await readJson(opts.fixtures) : undefined, onStage: s => reportGeneration(`${s.role}: ${s.state}`) });
+      generation.signal.throwIfAborted();
       await writeJson(reportFile, report);
       invariant(report.passed, 'E2501', `Team review or acceptance failed. Candidate not installed. Review ${reportFile}`);
       workflow = report.workflow;
-    } else workflow = await synthesize(provider, { ...input, onAttempt: i => console.error(`Synthesis attempt ${i}/3`) });
+    } else workflow = await synthesize(provider, { ...input, onAttempt: i => reportGeneration(`Synthesis attempt ${i}/3`) });
     // Do not overwrite changes made while the model was responding.
     await mkdir(dirname(f),{recursive:true});
     await withWorkflowLock(f,async()=>{
-    const current = await optionalJson(f);
-    invariant(hash(current ?? null) === hash(existing ?? null), 'E2103', 'Local workflow changed during generation. Retry.');
-    if (existing) {
-      const folder = join(dirname(f), '.a8n', 'backups');
-      await mkdir(folder, { recursive: true, mode: 0o700 });
-      await copyFile(f, join(folder, `${randomUUID()}.pre-generation.workflow.json`), 1);
-    }
-    invariant(hash(await optionalJson(f)??null)===hash(existing??null),'E2103','Workflow changed while backing up generation');
-    await writeJson(f, workflow);
+      generation.signal.throwIfAborted();
+      const current = await optionalJson(f);
+      invariant(hash(current ?? null) === hash(existing ?? null), 'E2103', 'Local workflow changed during generation. Retry.');
+      if (existing) {
+        const folder = join(dirname(f), '.a8n', 'backups');
+        await mkdir(folder, { recursive: true, mode: 0o700 });
+        await copyFile(f, join(folder, `${randomUUID()}.pre-generation.workflow.json`), 1);
+      }
+      invariant(hash(await optionalJson(f)??null)===hash(existing??null),'E2103','Workflow changed while backing up generation');
+      generation.signal.throwIfAborted();
+      await writeJson(f, workflow);
     });
     print({ workflow: f, nodes: workflow.nodes.length, verified: false, ...(opts.team ? { teamReport: `${f}.team-report.json`, nativeAcceptance: true } : {}) }); return;
   }
@@ -196,4 +218,28 @@ async function run(args, promptOverride, sessionContext) {
   if (cmd === 'verify') { invariant(opts.fixtures, 'E2400', '--fixtures required'); invariant(!opts['reference-url'] || opts.yes, 'E2403', 'Live reference execution requires --yes and a dedicated sandbox endpoint'); const report = await verifyFile(f, opts.fixtures, { referenceUrl: opts['reference-url'] }); print(report); if (!report.passed) process.exitCode = 1; return; }
   throw new Error(`Unknown command: ${cmd}`);
 }
-run(process.argv.slice(2)).catch(e => { console.error(JSON.stringify({ error: e.code ?? 'ERROR', message: e.message, details: e.details ?? {} }, null, 2)); process.exitCode = 1; });
+const cancellable = ['prompt','generate'].includes(process.argv[2]);
+const cancel = () => generation.abort(new Error('Generation cancelled'));
+const receive = message => { if (message?.type === 'cancel') cancel(); };
+if (cancellable) {
+  process.on('SIGINT', cancel);
+  process.on('SIGTERM', cancel);
+  if (process.send) {
+    process.on('message', receive);
+    process.on('disconnect', cancel);
+  }
+}
+try {
+  await run(process.argv.slice(2));
+} catch (e) {
+  console.error(JSON.stringify({error:e.code ?? 'ERROR', message:e.message, details:e.details ?? {}}, null, 2));
+  process.exitCode = generation.signal.aborted ? 130 : 1;
+} finally {
+  if (cancellable) {
+    process.off('SIGINT', cancel);
+    process.off('SIGTERM', cancel);
+    process.off('message', receive);
+    process.off('disconnect', cancel);
+    if (process.connected) process.disconnect();
+  }
+}
