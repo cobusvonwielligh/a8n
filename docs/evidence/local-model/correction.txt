@@ -1,0 +1,1 @@
+Update the existing three-node API. Keep the current webhook path exactly "triple" (lowercase six letters). Change only the Calculate assignment: the output property name must be "tripled", the input property is "value", the expression is "={{ $json.body.value * 3 }}". Multiply with the * operator. The endpoint remains POST /triple. Keep the existing workflow name and node names.

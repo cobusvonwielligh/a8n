@@ -1,0 +1,1 @@
+Correct the tripling API. Use POST /triple. In the Edit Fields assignment set the output property name to "tripled" and its numeric expression to "={{ $json.body.value * 3 }}". The output field name is tripled. The input field name is value. The arithmetic operator is the asterisk (*) for multiplication. The numeric operand is 3. Return the mapped item as JSON with HTTP 200.
