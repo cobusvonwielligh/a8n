@@ -1,4 +1,4 @@
-# A8Nexus: Workflow Bridge
+# A8N - Workflow-to-TypeScript Studio
 
 **Edit workflows visually. Compile to native TypeScript.**
 

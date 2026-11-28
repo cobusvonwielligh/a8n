@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- Changed the Marketplace display name to "A8N - Workflow-to-TypeScript Studio" to address a separate display-name collision.
+- Preserved the package identifier, branding, functionality and compiler upgrade compatibility.
+
 ## 0.1.4
 
 - Changed the Marketplace package identity to `a8nexus-dev.a8nexus-workflow-studio` to avoid the previously reported naming conflict.
