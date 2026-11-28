@@ -12,7 +12,7 @@ function renderSidebar() {
   const nonce = randomBytes(16).toString('hex');
   const groupIcons = ["file","spark","link","layers","code"];
   const tools = groups.map(([label, items],i) => '<details><summary>'+icon(groupIcons[i])+'<span>'+label+'</span>'+icon("right")+'</summary><div class="commands">'+items.map(([action, title]) => '<button type="button" data-action="'+action+'">'+title+'</button>').join('')+'</div></details>').join('');
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';"><style nonce="${nonce}">
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';"><style nonce="${nonce}">
 ${themeCss}
 * { box-sizing:border-box; }
 [hidden] { display:none!important; }

@@ -69,10 +69,11 @@ test('onboarding disappears only after a workflow has been selected', () => {
 test('sidebar uses the A8N mark and theme-aware controls without remote assets', () => {
   const html=sidebar.renderSidebar();
   assert.match(html,/class="brand-mark"/);
-  assert.match(html,/class="ribbon-back"/);
+  assert.match(html,/<img class="brand-mark" alt="" aria-hidden="true" src="data:image\/png;base64,/);
   assert.match(html,/var\(--vscode-focusBorder\)/);
   assert.match(html,/body\.vscode-light/);
-  assert.doesNotMatch(html,/<img|<link|https?:\/\//);
+  assert.equal((html.match(/<img\b/g)||[]).length,1);
+  assert.doesNotMatch(html,/<link|https?:\/\//);
 });
 
 
@@ -91,6 +92,13 @@ test('composer discloses provider data sharing and keeps single role first',()=>
 
 test('Munsell green is the shared brand accent and primary with dark button text',()=>{const html=sidebar.renderSidebar();assert.match(html,/--a8n-accent:#00A877/);assert.match(html,/--a8n-primary:#00A877/);assert.match(html,/--a8n-primary-text:#071f18/);assert.doesNotMatch(html,/#fb8969/i);});
 
-test('ribbon identity has a gradient and no terminal dots or central junction',()=>{const html=sidebar.renderSidebar();assert.match(html,/--a8n-secondary:#006047/);assert.match(html,/id="a8n-ribbon"/);assert.doesNotMatch(html,/class="brand-junction"/);});
 
-test('approved ribbon vector retains layered crossover and woven light strand',()=>{const html=sidebar.renderSidebar();assert.match(html,/class="ribbon-shadow"/);assert.match(html,/class="ribbon-weave"/);assert.match(html,/id="a8n-front"/);assert.match(html,/viewBox="0 0 96 54"/);});
+
+test('full-colour webview logo matches canonical PNG',async()=>{
+ const html=sidebar.renderSidebar(),png=await readFile(new URL('../extensions/vscode/marketplace-icon.png',import.meta.url));
+ const match=html.match(/<img class="brand-mark"[^>]*src="data:image\/png;base64,([A-Za-z0-9+/=]+)"/);
+ assert.ok(match);assert.deepEqual(Buffer.from(match[1],'base64'),png);
+ assert.match(html,/img-src data:;/);
+ const badge=await readFile(new URL('../extensions/vscode/icon.svg',import.meta.url),'utf8');
+ assert.match(badge,/fill="currentColor" fill-rule="evenodd"/);
+});
