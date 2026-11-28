@@ -84,3 +84,5 @@ test('model label and workflow path are presented as text, not executable markup
   view.receive({type:'state',selected:true,workflow:'other.json'});
   assert.equal(view.el('model-label').textContent,'Model setup');
 });
+
+test('activity is visible while working and cancel sends an explicit host message',()=>{const view=webview();view.receive({type:'state',busy:true,running:true,canCancel:true,events:['Waiting for model response'],elapsed:61,progress:'Waiting'});assert.equal(view.el('activity').hidden,false);assert.equal(view.el('activity').dataset.running,'true');assert.equal(view.el('elapsed').textContent,'1m 1s');view.el('cancel-run').dispatchEvent(new Event('click'));assert.deepEqual(view.messages.at(-1),{action:'cancelRun'});view.receive({type:'state',error:'Timed out',events:['Waiting for model response'],running:false});assert.equal(view.el('activity-title').textContent,'Run failed');assert.equal(view.el('cancel-run').hidden,true);});

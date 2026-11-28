@@ -12,7 +12,7 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
     const base = endpoint(baseUrl ?? url);
     const key = apiKey ?? (keyName ? (env[keyName] ?? (provider === 'compatible' ? env.A8N_API_KEY : undefined)) : undefined);
     invariant(key || provider === 'ollama', 'E2200', `Set ${keyName}`);
-    const timeoutMs = Number(env.A8N_MODEL_TIMEOUT_MS ?? 60000);
+    const timeoutMs = Number(env.A8N_MODEL_TIMEOUT_MS ?? 180000);
     invariant(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 900000, 'E2200', 'A8N_MODEL_TIMEOUT_MS must be an integer from 1 to 900000');
     const cache = modelCache(env, workspace);
     return { provider, model, async complete(system, user, { signal, validate } = {}) {

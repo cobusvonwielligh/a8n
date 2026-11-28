@@ -27,6 +27,7 @@ Inspect and deliver
   a8n inspect FILE                          Inspect graph and compatibility
   a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono] [--diff]
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
+  a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
   a8n capabilities                          Show supported node versions
 
@@ -146,6 +147,13 @@ async function run(args, promptOverride, sessionContext) {
     }
     finally { rl.close(); } return;
   }
+  if(cmd==='provider-test'){
+    invariant(opts.yes,'E2403','Use --yes to approve a minimal provider request');
+    const provider=createProvider({provider:opts.provider??process.env.A8N_PROVIDER,model:opts.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],env:{...process.env,A8N_MODEL_CACHE:'off'}});
+    reportGeneration('Waiting for model response');
+    await provider.complete('Respond with OK.','Connectivity test only. No project data.',{signal:generation.signal});
+    print({connected:true,provider:provider.provider,model:provider.model});return;
+  }
   if(cmd==='workspace'){
     const ws=new Workspace();const [action,file]=rest;
     if(action==='select'){invariant(file,'E2400','Workflow file required');print(await ws.select(file));return;}
@@ -251,6 +259,7 @@ async function run(args, promptOverride, sessionContext) {
       invariant(report.passed, 'E2501', `Team review or acceptance failed. Candidate not installed. Review ${reportFile}`);
       workflow = report.workflow;
     } else workflow = await synthesize(provider, { ...input, onAttempt: i => reportGeneration(`Synthesis attempt ${i}/3`) });
+    reportGeneration('Validating candidate and checking workflow revision');
     // Do not overwrite changes made while the model was responding.
     await mkdir(dirname(f),{recursive:true});
     await withWorkflowLock(f,async()=>{
@@ -289,7 +298,7 @@ async function run(args, promptOverride, sessionContext) {
     if (!report.passed) process.exitCode = 1; return; }
   throw new Error(`Unknown command: ${cmd}`);
 }
-const cancellable = ['prompt','generate'].includes(process.argv[2]);
+const cancellable = ['prompt','generate','provider-test'].includes(process.argv[2]);
 const cancel = () => generation.abort(new Error('Generation cancelled'));
 const receive = message => { if (message?.type === 'cancel') cancel(); };
 if (cancellable) {
