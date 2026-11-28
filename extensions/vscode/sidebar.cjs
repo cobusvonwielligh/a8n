@@ -87,8 +87,61 @@ details[open] summary svg:last-child { transform:rotate(90deg); }
 .onboarding .commands { padding:8px 0 0; }
 .progress { font-size:12px;color:var(--a8n-muted); }
 @media (max-width:220px) { body {padding:10px 7px;} .card{padding:8px;} .brand{gap:7px;} .toolbar{gap:4px;} .canvas span{min-width:0;gap:4px;} .canvas span svg{display:none;} .quick-actions svg{display:none;} .model-button{max-width:100%;} }
+
+/* Precision grid: 4px increments, consistent 16px icon cells and 32px controls. */
+body { padding:12px 12px 24px;font:var(--a8n-type)/var(--a8n-line) var(--a8n-font); }
+main { display:grid;gap:16px;min-width:0; }
+section,form,h1,h2,p { margin:0;min-width:0; }
+button { border-radius:4px;min-height:32px;padding:0 8px; }
+svg.ui-icon { width:16px;height:16px;flex:0 0 16px;display:block; }
+.brand { display:grid;grid-template-columns:minmax(0,1fr) 32px;gap:8px;align-items:center;margin:0;padding-bottom:12px; }
+.brand-tile { width:32px;height:32px;border-radius:4px; }
+.brand-mark { width:24px;height:24px; }
+h1 { font-size:18px;line-height:24px;font-weight:650; }
+h2,label { font-size:12px;line-height:20px; }
+.tagline,.hint { font-size:11px;line-height:16px;margin:0; }
+.eyebrow { font-size:10px;line-height:16px;margin:0; }
+.card { display:grid;gap:8px;border-radius:4px;padding:12px; }
+.onboarding { border-left:1px solid var(--a8n-border);border-top:2px solid var(--a8n-accent); }
+.onboarding h2 { font-size:16px;line-height:24px; }
+.onboarding p { margin:0;font-size:12px;line-height:20px; }
+.starter-art { display:block;width:100%;height:64px;color:var(--a8n-accent); }
+.context { display:grid;grid-template-columns:16px minmax(0,1fr);gap:8px;align-items:center;margin:0;min-height:24px; }
+.canvas { display:grid;grid-template-columns:minmax(0,1fr) 16px;gap:8px;align-items:center;padding:4px 8px;min-height:32px;border-radius:4px; }
+.canvas span { min-width:0;display:flex;align-items:center;gap:8px; }
+.primary,.send { background:var(--a8n-primary);color:var(--a8n-primary-text); }
+.primary:hover:not(:disabled),.send:hover:not(:disabled) { background:var(--a8n-primary-hover); }
+.section-heading { display:grid;grid-template-columns:minmax(0,1fr) 32px;gap:8px;align-items:center; }
+.section-heading label { gap:8px; }
+.icon-button { width:32px;height:32px;min-height:32px;padding:0; }
+.composer { margin-top:4px;border-radius:4px; }
+textarea { min-height:112px;padding:12px;line-height:20px; }
+.toolbar { display:grid;grid-template-columns:minmax(0,1fr) 32px;gap:4px;padding:8px; }
+.model-button { grid-column:1/-1;width:100%;min-height:32px;padding:0 4px;gap:8px;font-size:12px; }
+.toolbar select { width:100%;height:32px;padding:0 4px;border-radius:4px; }
+.send { width:32px;height:32px;min-height:32px;border-radius:4px;margin:0;padding:0; }
+#shortcut { margin-top:8px; }
+.notice { border-radius:4px;margin-top:8px;padding:8px; }
+.error { border-left:2px solid var(--vscode-errorForeground); }
+.quick-actions { gap:8px;margin-top:0; }
+.quick-actions button { gap:4px;padding:0 4px; }
+.tool-filter { padding:0 8px;gap:8px;border-radius:4px;margin:8px 0; }
+.tool-filter input { height:32px;padding:0; }
+.tools details { border:0;border-bottom:1px solid var(--a8n-border);border-radius:0;margin:0; }
+summary { display:grid;grid-template-columns:16px minmax(0,1fr) 16px;gap:8px;min-height:36px;padding:4px 8px;align-items:center; }
+summary span { min-width:0;overflow-wrap:anywhere; }
+.commands { gap:4px;padding:0 8px 8px 32px; }
+.commands button { padding:4px 8px; }
+.onboarding .commands { padding:0; }
+@media(max-width:220px) {
+  body { padding:8px; }
+  main { gap:12px; }
+  .card { padding:8px; }
+  .canvas span svg,.quick-actions svg { display:none; }
+  .canvas { gap:4px; }
+}
 </style></head><body><main><header class="brand"><div><h1>A8N</h1><div class="tagline">Workflow studio</div></div><div class="brand-tile" title="A8N: Intelligence, compiled.">${mark}</div></header>
-<section id="getting-started" class="card onboarding" aria-label="Getting started"><div class="eyebrow">Quick start</div><h2>Get started</h2><p>Try A8N locally. No API key or n8n server required.</p><button class="canvas primary" data-action="start">Create starter workflow ${icon('right')}</button><div class="commands"><button data-action="select">Use existing workflow</button><button data-action="installNode">Get Node.js 22+</button></div></section><section class="card" aria-label="Current workflow"><div class="eyebrow">Current workflow</div><div class="context">${icon('file')}<span id="workflow">Select a workflow</span></div><button class="canvas primary" data-action="canvas"><span>${icon('graph')}Open workflow canvas</span>${icon('right')}</button><div class="quick-actions"><button type="button" data-action="build">${icon("code")}<span>Compile</span></button><button type="button" data-action="verify">${icon("check")}<span>Verify</span></button></div></section>
+<section id="getting-started" class="card onboarding" aria-label="Getting started"><div class="eyebrow">Quick start</div><svg class="starter-art" viewBox="0 0 192 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path opacity=".28" d="M0 16H192M0 32H192M0 48H192M32 0V64M64 0V64M96 0V64M128 0V64M160 0V64"/><path d="M44 32H76V16H108M76 32V48H108"/><rect x="12" y="20" width="32" height="24" rx="2"/><rect x="108" y="4" width="32" height="24" rx="2"/><rect x="108" y="36" width="32" height="24" rx="2"/><path d="M140 16H160V48H140M160 32H180M20 32H36M24 28L20 32L24 36M28 28L32 32L28 36M116 16L122 22L132 10M116 48L122 54L132 42"/></svg><h2>Get started</h2><p>Try A8N locally. No API key or n8n server required.</p><button class="canvas primary" data-action="start">Create starter workflow ${icon('right')}</button><div class="commands"><button data-action="select">Use existing workflow</button><button data-action="installNode">Get Node.js 22+</button></div></section><section class="card" aria-label="Current workflow"><div class="eyebrow">Current workflow</div><div class="context">${icon('file')}<span id="workflow">Select a workflow</span></div><button class="canvas primary" data-action="canvas"><span>${icon('graph')}Open workflow canvas</span>${icon('right')}</button><div class="quick-actions"><button type="button" data-action="build">${icon("code")}<span>Compile</span></button><button type="button" data-action="verify">${icon("check")}<span>Verify</span></button></div></section>
 <section><form id="compose"><div class="section-heading"><label for="prompt">${icon("spark")} Workflow prompt</label><button type="button" class="icon-button" data-action="history" title="Prompt history" aria-label="Prompt history">${icon("history")}</button></div><div class="composer"><textarea id="prompt" maxlength="100000" placeholder="Describe a workflow or a change…" aria-describedby="shortcut"></textarea><div class="toolbar"><button type="button" class="model-button" data-action="profile" title="Configure AI model">${icon("gear")}<span id="model-label">Model setup</span></button><select id="roles" aria-label="AI team size"><option value="generate">Single role</option><option value="team">5-role team</option><option value="team10">10-role team</option></select><button class="send" id="send" type="submit" title="Send workflow prompt" aria-label="Send workflow prompt" disabled>${icon('arrow')}</button></div></div><p id="shortcut" class="hint">Ctrl / Cmd + Enter to send</p></form><div class="progress notice" id="progress" role="status"></div><div class="notice" id="result" role="status"></div><div class="notice error" id="error" role="alert"></div></section>
 <section class="tools"><h2 class="eyebrow">Workspace tools</h2><div class="tool-filter">${icon("search")}<input id="tool-search" type="search" aria-label="Filter workspace tools" placeholder="Find a tool"></div>${tools}<p id="no-tools" class="hint" hidden>No matching tools.</p></section></main><script nonce="${nonce}">
 const api=acquireVsCodeApi(),byId=id=>document.getElementById(id),prompt=byId('prompt'),roles=byId('roles'),form=byId('compose');
