@@ -4,7 +4,7 @@ import { analyse, capabilities } from './compiler.mjs';
 import { modelCache } from './model-cache.mjs';
 const defaults = { openai: ['https://api.openai.com/v1', 'OPENAI_API_KEY'], anthropic: ['https://api.anthropic.com/v1', 'ANTHROPIC_API_KEY'], gemini: ['https://generativelanguage.googleapis.com/v1beta', 'GEMINI_API_KEY'], openrouter: ['https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY'], ollama: ['http://localhost:11434/v1', null], compatible: [null, 'A8NEXUS_API_KEY'] };
 export const providerNames = Object.keys(defaults);
-export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fetch, env = process.env, workspace = process.cwd() }) {
+export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fetch, env = process.env, workspace = process.cwd(), onCacheHit = () => {} }) {
     invariant(Object.hasOwn(defaults, provider), 'E2200', `Choose a provider: ${providerNames.join(', ')}`);
     invariant(typeof model === 'string' && model.trim(), 'E2200', 'Explicit model ID required');
     const [url, keyName] = defaults[provider];
@@ -38,11 +38,14 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
                 extract = r => r.choices?.[0]?.message?.content;
             }
             // Only persist responses that satisfy the caller's current semantic contract.
-            const entry = cache && validate ? await cache({ provider, model, endpoint: base + path, body }) : null;
+            const entry = cache && validate ? await cache({ provider, model, endpoint: base + path, account: key ?? null, body }) : null;
             if (entry) {
                 const cached = await entry.read();
                 signal?.throwIfAborted();
-                if (cached !== null && accepts(validate, cached)) return cached;
+                if (cached !== null && accepts(validate, cached)) {
+                    onCacheHit();
+                    return cached;
+                }
             }
             signal?.throwIfAborted();
             const deadline = AbortSignal.timeout(timeoutMs);

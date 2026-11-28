@@ -6,7 +6,15 @@ Agent → n8n → Nexus: the bridge between executable AI-designed logic and nat
 
 A8N is an experimental local-first developer tool. Design a workflow with an AI model or by hand, open it in the real n8n editor, change any node you wish, pull the saved draft, and compile the supported subset into standalone TypeScript. Compilation itself is deterministic and uses no AI, network calls, or n8n runtime.
 
-**v0.0.3 development candidate.** The npm package, VS Code extension and generated manifests identify this build as 0.0.3. Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. A constrained local Qwen model produced a three-node workflow. The inference record includes the rejected drafts and the accepted prompt. See the [verification scope](docs/STATUS.md).
+**v0.0.4 development candidate.** Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. A constrained local Qwen model produced a three-node workflow. The inference record includes the rejected drafts and the accepted prompt. See the [verification scope](docs/STATUS.md).
+
+## Prompt costs and local storage
+
+Use `--cache on` with `a8n prompt` or `a8n generate` to reuse validated provider responses. Setting `A8N_MODEL_CACHE=on` also enables this for VS Code when its process inherits the setting. The default is off. Use `--cache bypass` for a fresh call. Run `a8n workspace cache-clear` to delete this workspace’s entries without contacting a model. Cached replies may contain workflow data. They are stored in the user's cache directory for reuse for up to 24 hours across matching workspace, account, endpoint, model and request. The cache retains up to 64 entries of at most 128 KiB each.
+
+Edit prompts send the current workflow once. Recent distinct requirements have an 8 KiB serialized UTF-8 budget, configurable with `A8N_HISTORY_BYTES` (zero disables history in requests). The current prompt is always sent in full. Local history retains up to 20 entries per workflow and migrates older workspaces on the next write.
+
+The [measured request sizes and file writes](docs/evidence/v0.0.4-efficiency.json) compare the shared CLI with v0.0.3. The [live model cache run](docs/evidence/v0.0.4-real-cache.json) records cold and warm request counts and fixture results.
 
 ## Quick start (offline)
 

@@ -111,3 +111,32 @@ test('the workspace cache bounds record size and retained slots', async t => {
     if (value !== null) assert.equal(value, 'value-' + i);
   }
 });
+
+test('shared prompt reuses identical requests and leaves unchanged workflows and backups alone', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'a8n-prompt-hit-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const env = { ...process.env, XDG_CACHE_HOME: join(root, '.cache') };
+  const run = (...args) => exec(process.execPath, [cli, ...args], { cwd: root, env });
+  await writeFile(join(root, 'order.json'), workflow);
+  await run('workspace', 'select', 'order.json');
+  let calls = 0;
+  const server = createServer(async (req, res) => {
+    for await (const part of req) void part;
+    calls++;
+    res.end(JSON.stringify({ choices: [{ message: { content: workflow } }] }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const prompt = () => run('prompt', '--prompt', 'Keep the existing rule', '--yes', '--cache', 'on',
+    '--team-size', '1', '--model', 'local', '--provider', 'ollama', '--base-url', 'http://127.0.0.1:' + server.address().port);
+  await prompt();
+  const warm = await prompt();
+  assert.equal(calls, 1);
+  assert.match(warm.stderr, /Reused a validated/);
+  assert.equal(await readFile(join(root, 'order.json'), 'utf8'), workflow);
+  await assert.rejects(readdir(join(root, '.a8n', 'backups')), { code: 'ENOENT' });
+  await run('workspace', 'cache-clear');
+  assert.equal(calls, 1);
+  await prompt();
+  assert.equal(calls, 2);
+});

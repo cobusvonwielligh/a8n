@@ -1,0 +1,16 @@
+[
+  {
+    "run": "cold",
+    "requests": 1,
+    "wallSeconds": 41.091,
+    "workflowHash": "7ca47ad60e19238dcb65a5c7b1e70c8e37c5166f9203d0d2d73c9d7d2f1fedca",
+    "passedFixtures": 3
+  },
+  {
+    "run": "warm",
+    "requests": 0,
+    "wallSeconds": 0.303,
+    "workflowHash": "7ca47ad60e19238dcb65a5c7b1e70c8e37c5166f9203d0d2d73c9d7d2f1fedca",
+    "passedFixtures": 3
+  }
+]
