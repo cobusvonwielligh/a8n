@@ -123,7 +123,7 @@ To stage a self-contained extension folder:
 node scripts/stage-extension.mjs
 ```
 
-See [extension README](extensions/vscode/README.md) for packaging. VSIX installation and live Extension Host testing are outstanding.
+See [extension README](extensions/vscode/README.md) for packaging. CI builds a downloadable VSIX and exercises the staged canvas in a real VS Code Extension Host.
 
 ## Verification
 

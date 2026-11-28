@@ -29,3 +29,25 @@ jobs:
             dist/a8n.vsix
             dist/proof
           if-no-files-found: error
+  canvas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.55.0
+      - name: Download VS Code 1.96.4
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://update.code.visualstudio.com/1.96.4/linux-x64/stable -o vscode.tar.gz
+          echo '36afc71e07ad0d94ba4f2e4ae173209d39727f33c0adc30f6b55b5599220373f  vscode.tar.gz' | sha256sum --check
+          tar -xzf vscode.tar.gz
+      - run: xvfb-run -a python scripts/smoke-vscode.py
+        env:
+          VSCODE_BINARY: ${{ runner.temp }}/VSCode-linux-x64/code
+          VSCODE_NO_SANDBOX: '1'

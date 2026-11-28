@@ -64,6 +64,10 @@ def exercise(page, workspace):
     expect(shape).to_have_attribute("transform", "translate(32,16)")
     expect(save).to_be_enabled()
     assert json.loads(file.read_text())["nodes"][0]["position"] == [32, 16]
+    canvas.locator("#undo").click()
+    expect(shape).to_have_attribute("transform", "translate(0,0)")
+    expect(canvas.locator("#undo")).to_be_disabled()
+    assert json.loads(file.read_text())["nodes"][0]["position"] == original["nodes"][0]["position"]
     backups = list((workspace / ".a8n/backups").glob("*.pre-editor.workflow.json"))
     assert any(json.loads(p.read_text()) == original for p in backups)
 
@@ -110,7 +114,7 @@ exports.run = async () => {
                 page = browser.contexts[0].pages[0]
                 expect(page.locator(".monaco-workbench")).to_be_visible(timeout=30000)
                 exercise(page, workspace)
-                print("Canvas selection, parameters, disable, connections, drag and backup passed.")
+                print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
             finally:
                 host.terminate()
                 try:

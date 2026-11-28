@@ -96,11 +96,22 @@ function activate(context) {
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
     let pending=Promise.resolve(),disposed=false;
     const post=m=>panel.webview.postMessage(m);
-    const reload=async()=>post({type:'graph',graph:JSON.parse(await cli(['editor','snapshot',f]))});
+    let lastEdit;
+    const showGraph = graph => post({ type: 'graph', graph, canUndo: !!lastEdit && lastEdit.undo.revision === graph.revision });
+    const reload = async () => showGraph(JSON.parse(await cli(['editor', 'snapshot', f])));
     async function handle(m){if(disposed||!m||typeof m!=='object')return;try{guard();saved(f);
       if(m.action==='refresh')await reload();
       else if(m.action==='node'&&typeof m.id==='string')await post({type:'node',node:JSON.parse(await cli(['editor','node',f,'--id',m.id]))});
-      else if(m.action==='apply'){const payload=JSON.stringify({revision:m.revision,operations:m.operations});if(payload.length>1100000)throw new Error('Edit too large');const result=JSON.parse(await cli(['editor','apply',f,'--stdin','--yes'],{},payload));await post({type:'graph',graph:result});await post({type:'status',text:'Saved locally; backup: '+(result.backup??'none (no changes)')});}
+      else if(m.action==='apply'){const payload=JSON.stringify({revision:m.revision,operations:m.operations});if(payload.length>1100000)throw new Error('Edit too large');const result=JSON.parse(await cli(['editor','apply',f,'--stdin','--yes'],{},payload));if(result.undo)lastEdit={undo:result.undo,backup:result.backup};await showGraph(result);await post({type:'status',text:'Saved locally; backup: '+(result.backup??'none (no changes)')});}
+      else if (m.action === 'compareEdit' && lastEdit) {
+        await vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(lastEdit.backup), vscode.Uri.file(f), 'A8N: Last canvas edit');
+      }
+      else if (m.action === 'undo' && lastEdit) {
+        const graph = JSON.parse(await cli(['editor', 'undo', f, '--stdin', '--yes'], {}, JSON.stringify(lastEdit.undo)));
+        lastEdit = undefined;
+        await showGraph(graph);
+        await post({ type: 'status', text: 'Last canvas edit undone.' });
+      }
       else if(m.action==='open'){const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');if(target.origin!==configured.origin)throw new Error('Editor origin does not match configured sandbox.');await vscode.env.openExternal(await vscode.env.asExternalUri(vscode.Uri.parse(url)));}
       else if(m.action==='build'){await cli(['build',f]);await vscode.window.showTextDocument(vscode.Uri.file(path.join(path.dirname(f),'generated','workflow.ts')));}
     }catch(e){if(!disposed)await post({type:'error',message:e.message});}}
