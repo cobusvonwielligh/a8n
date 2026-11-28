@@ -1,0 +1,17 @@
+llama.cpp build b12839, commit ec3dac264
+Selected server timing lines, final accepted constrained request:
+0.02.907.747 I srv  server_run_i: model loaded
+0.02.907.922 I srv  server_on_li: listening on http://127.0.0.1:18084
+2.17.168.362 I slot launch_slot_: id  0 | task 698 | processing task, is_child = 0
+3.02.394.633 I slot print_timing: id  0 | task 698 | prompt eval time =    3009.34 ms /   126 tokens (   23.88 ms per token,    41.87 tokens per second)
+3.02.394.650 I slot print_timing: id  0 | task 698 |        eval time =   42216.88 ms /   232 tokens (  182.76 ms per token,     5.47 tokens per second)
+3.02.394.651 I slot print_timing: id  0 | task 698 |       total time =   45226.22 ms /   358 tokens
+3.02.394.871 I slot      release: id  0 | task 698 | stop processing: n_tokens = 1663, truncated = 0
+
+A8N generation result:
+Synthesis attempt 1/3
+{
+  "workflow": "exact.json",
+  "nodes": 3,
+  "verified": false
+}

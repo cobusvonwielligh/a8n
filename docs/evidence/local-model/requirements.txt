@@ -1,0 +1,1 @@
+Build a POST /triple API. The request body has a numeric field named value. Return HTTP 200 with one numeric field named tripled equal to value multiplied by 3. Do not include other input fields in the response.
