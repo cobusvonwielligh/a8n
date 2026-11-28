@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { analyse, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits } from '../src/index.mjs';
+import { analyse, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
 import { readJson, writeJson, invariant, hash } from '../src/util.mjs';
 const examplePath = fileURLToPath(new URL('../examples/discount/workflow.json', import.meta.url));
@@ -41,6 +41,7 @@ const help = `A8Nexus / A8N 0.0.3 — Intelligence, compiled.
   a8n editor snapshot FILE              revision-checked canvas data
   a8n editor node FILE --id ID          selected node parameters
   a8n editor apply FILE --stdin --yes   apply JSON edits locally with backup
+  a8n editor undo FILE --stdin --yes    restore edit using its undo receipt
   a8n shell                            interactive command loop; > TEXT opens prompt flow
 
 Environment: N8N_URL, N8N_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY,
@@ -106,6 +107,11 @@ async function run(args, promptOverride, sessionContext) {
     if(action==='snapshot'){print(editorSnapshot(await readJson(target.absolute)));return;}
     if(action==='node'){print(nodeSnapshot(await readJson(target.absolute),opts.id));return;}
     if(action==='apply'){invariant(opts.yes&&opts.stdin,'E2403','Use --stdin --yes for a local edit');print(await applyEdits(target.absolute,JSON.parse(await stdinText())));return;}
+    if (action === 'undo') {
+      invariant(opts.yes && opts.stdin, 'E2403', 'Use --stdin --yes with an undo receipt');
+      print(await undoEdit(target.absolute, JSON.parse(await stdinText())));
+      return;
+    }
     throw new Error('Unknown editor command');
   }
   if(cmd==='prompt'){

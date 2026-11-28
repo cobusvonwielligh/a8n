@@ -14,4 +14,4 @@ export { mergeDrafts } from './merge.mjs';
 
 export { verifyLinked } from './live-proof.mjs';
 export { Workspace, workspaceFile } from './workspace.mjs';
-export { editorSnapshot, nodeSnapshot, editDraft, applyEdits } from './editor.mjs';
+export { editorSnapshot, nodeSnapshot, editDraft, applyEdits, undoEdit } from './editor.mjs';

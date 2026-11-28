@@ -1,6 +1,5 @@
 import { copyFile, mkdir } from 'node:fs/promises';
-import { resolve, dirname, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { resolve, dirname, basename, join } from 'node:path';
 import { readJson, writeJson, hash, invariant, isObject } from './util.mjs';
 import { withWorkflowLock } from './lock.mjs';
 import { inspectDraft } from './inspect.mjs';
@@ -61,8 +60,35 @@ export async function applyEdits(file,{revision,operations}){
   file=resolve(file);return withWorkflowLock(file,async()=>{
     const old=await readJson(file),next=editDraft(old,revision,operations);
     if(hash(old)===hash(next))return {...editorSnapshot(old),backup:null};
-    const folder=join(dirname(file),'.a8n','backups');await mkdir(folder,{recursive:true,mode:0o700});const backup=join(folder,`${randomUUID()}.pre-editor.workflow.json`);
-    await copyFile(file,backup,1);invariant(hash(await readJson(file))===revision,'E2811','Workflow changed while preparing edit');await writeJson(file,next);
-    return {...editorSnapshot(next),backup};
+    const nextRevision = hash(next);
+    const backup = editorBackup(file, nextRevision, revision);
+    await mkdir(dirname(backup), { recursive: true, mode: 0o700 });
+    // Repeating the same edit after undo can reuse its immutable backup.
+    await copyFile(file, backup, 1).catch(error => {
+      if (error.code !== 'EEXIST') throw error;
+    });
+    invariant(hash(await readJson(backup)) === revision && hash(await readJson(file)) === revision,
+      'E2811', 'Workflow changed while preparing edit');
+    await writeJson(file, next);
+    return { ...editorSnapshot(next), backup, undo: { revision: nextRevision, previous: revision } };
+  });
+}
+
+function editorBackup(file, revision, previous) {
+  const key = hash([basename(file), revision, previous]);
+  return join(dirname(file), '.a8n', 'backups', key + '.pre-editor.workflow.json');
+}
+
+export async function undoEdit(file, { revision, previous }) {
+  invariant([revision, previous].every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)),
+    'E2810', 'Supply the undo receipt returned by the edit');
+  file = resolve(file);
+  return withWorkflowLock(file, async () => {
+    const restored = await readJson(editorBackup(file, revision, previous));
+    invariant(hash(restored) === previous, 'E2811', 'Editor backup changed');
+    const snapshot = editorSnapshot(restored);
+    invariant(hash(await readJson(file)) === revision, 'E2811', 'Workflow changed since this edit');
+    await writeJson(file, restored);
+    return snapshot;
   });
 }
