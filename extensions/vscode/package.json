@@ -1,8 +1,8 @@
 {
   "name": "a8nexus-vscode",
-  "displayName": "A8Nexus \u2014 Workflow Bridge",
+  "displayName": "A8Nexus: Workflow Bridge",
   "description": "A8N: edit n8n workflows visually, synchronise changes and compile native code.",
-  "version": "0.0.3",
+  "version": "0.1.3",
   "publisher": "a8nexus-dev",
   "engines": {
     "vscode": "^1.95.0"
@@ -42,6 +42,14 @@
       ]
     },
     "commands": [
+      {
+        "command": "a8nexus.start",
+        "title": "A8N: Create Starter Workflow"
+      },
+      {
+        "command": "a8nexus.installNode",
+        "title": "A8N: Get Node.js"
+      },
       {
         "command": "a8nexus.configure",
         "title": "A8N: Configure n8n connection"
@@ -138,5 +146,26 @@
   },
   "scripts": {
     "check": "node --check extension.cjs"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cobusvonwielligh/a8n.git"
+  },
+  "homepage": "https://github.com/cobusvonwielligh/a8n",
+  "bugs": {
+    "url": "https://github.com/cobusvonwielligh/a8n/issues"
+  },
+  "license": "MIT",
+  "keywords": [
+    "n8n",
+    "workflow",
+    "typescript",
+    "automation",
+    "ai"
+  ],
+  "galleryBanner": {
+    "color": "#18212f",
+    "theme": "dark"
+  },
+  "icon": "marketplace-icon.png"
 }

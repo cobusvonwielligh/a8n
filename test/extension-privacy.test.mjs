@@ -13,5 +13,20 @@ test('n8n keys follow both workspace and instance, with paired environment fallb
   assert.equal((await select('editor', '/one', a)).N8N_API_KEY, undefined);
 });
 test('command diagnostics contain a code without workflow or request values', () => {
-  assert.equal(privacy.commandFailure('editor', '{"error":"E2810","message":"private node value"}'), 'A8N editor failed (E2810).');
+  assert.equal(privacy.commandFailure('editor', '{"error":"E2810","message":"private node value"}'), 'A8N editor failed (E2810). Check node parameters, coordinates and connection settings.');
+});
+
+test('structured HTTP errors provide safe recovery hints even after progress output', () => {
+  for (const [status, hint] of [[401,/credentials/],[403,/permissions/],[429,/quota/],[503,/unavailable/]]) {
+    const stderr = 'Working privately\n' + JSON.stringify({error:'E2000',message:'private-token',details:{status}},null,2);
+    const d = privacy.commandDiagnostic('prompt',stderr);
+    assert.equal(d.code,'E2000');
+    assert.match(d.message,hint);
+    assert.doesNotMatch(d.message,/private/);
+  }
+});
+test('unknown stderr and subprocess signals never expose raw diagnostics', () => {
+  assert.doesNotMatch(privacy.commandFailure('prompt','private-token'),/private/);
+  assert.match(privacy.commandDiagnostic('prompt','private-token','SIGTERM').message,/stopped unexpectedly/);
+  assert.match(privacy.commandDiagnostic('editor','{"error":"E2811"}').message,/Refresh the canvas/);
 });

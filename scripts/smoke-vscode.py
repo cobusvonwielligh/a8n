@@ -16,26 +16,115 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/discount/workflow.json"
 
 
+def webview(page, selector):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        for frame in page.frames:
+            if frame.locator(selector).count() and frame.locator(selector).first.is_visible():
+                return frame
+        page.wait_for_timeout(100)
+    raise AssertionError(f"Webview control did not appear: {selector}")
+
+
 def exercise(page, workspace):
-    canvas = page.frame_locator("iframe.webview").frame_locator("iframe#active-frame")
+    sidebar = webview(page, "#prompt")
+    starter = sidebar.locator('button[data-action="start"]')
+    expect(starter).to_be_visible()
+    expect(sidebar.locator(".brand h1")).to_have_text("A8N")
+    expect(sidebar.locator(".brand-mark")).to_be_visible()
+    assert sidebar.locator('.brand-tile').bounding_box()['x'] > sidebar.locator('.brand h1').bounding_box()['x']
+    expect(sidebar.locator('#model-label')).to_have_text('Model setup')
+    search=sidebar.locator('#tool-search')
+    search.fill('execution')
+    expect(sidebar.locator('.tools button[data-action="executions"]')).to_be_visible()
+    expect(sidebar.locator('.tools button[data-action="adopt"]')).not_to_be_visible()
+    search.fill('not-a-real-tool')
+    expect(sidebar.locator('#no-tools')).to_be_visible()
+    search.fill('')
+    expect(sidebar.locator('#no-tools')).not_to_be_visible()
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
+        directory.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=directory / "onboarding.png")
+    starter.click()
+    expect(sidebar.locator("#workflow")).to_have_text("workflow.json", timeout=30000)
+    expect(sidebar.locator("#result")).to_contain_text("Starter workflow ready")
+    expect(starter).not_to_be_visible()
+    assert json.loads((workspace / "workflow.json").read_text()) == json.loads(EXAMPLE.read_text())
+    sidebar.locator("#prompt").fill("Raise the discount threshold to 1500.")
+    expect(sidebar.locator("#send")).to_be_enabled()
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
+        directory.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=directory / "sidebar.png")
+    sidebar.locator('button[data-action="canvas"]').click()
+    canvas = webview(page, "#nodes")
     select = canvas.locator("#nodes")
     save = canvas.locator("#save")
     params = canvas.locator("#params")
     original = json.loads(EXAMPLE.read_text())
     start, branch, third = original["nodes"][:3]
     expect(save).to_be_enabled(timeout=30000)
+    expect(canvas.locator('.canvas-heading .brand-mark')).to_be_visible()
+    expect(canvas.locator('.node-branch')).to_have_count(1)
+    expect(canvas.locator('.node-transform')).to_have_count(2)
+    graph=canvas.locator('#graph')
+    original_width=int(graph.get_attribute('width'))
+    canvas.locator('#zoom-in').click()
+    expect(canvas.locator('#zoom-level')).to_have_text('125%')
+    assert abs(int(graph.get_attribute('width')) - original_width * 1.25) <= 0.5
+    canvas.locator('#zoom-out').click()
+    expect(canvas.locator('#zoom-level')).to_have_text('100%')
+    canvas.locator('#zoom-out').click()
+    expect(canvas.locator('#zoom-level')).to_have_text('75%')
+    canvas.locator('#zoom-reset').click()
+    expect(canvas.locator('#zoom-level')).to_have_text('100%')
+    assert int(graph.get_attribute('width')) == original_width
+    expect(canvas.locator('#inspector-state')).to_contain_text('Ready')
     # Switch twice in the same event turn, while the first host lookup is pending.
-    stale_save = select.evaluate("""(select, ids) => {
+    stale_controls = select.evaluate("""(select, ids) => {
       for (const id of ids) {
         select.value = id;
         select.dispatchEvent(new Event('change'));
       }
-      return !document.getElementById('save').disabled;
+      return ['save', 'params', 'disabled', 'posX', 'posY', 'move', 'target', 'output', 'input', 'connect', 'disconnect']
+        .filter(id => !document.getElementById(id).disabled);
     }""", [branch["id"], third["id"]])
-    assert not stale_save, "Selection changed while Save still targeted stale data"
+    assert not stale_controls, f"Inspector controls enabled during selection: {stale_controls}"
     expect(save).to_be_enabled()
     assert json.loads(params.input_value()) == third["parameters"]
     select.select_option(start["id"])
+    expect(save).to_be_enabled()
+    file = workspace / "workflow.json"
+    unchanged = file.read_bytes()
+    params.fill("{invalid")
+    save.click()
+    expect(canvas.locator("#status")).to_contain_text("valid JSON")
+    expect(params).to_have_value("{invalid")
+    assert file.read_bytes() == unchanged
+    params.fill("[]")
+    save.click()
+    expect(canvas.locator("#status")).to_contain_text("E2810")
+    expect(save).to_be_enabled()
+    expect(params).to_have_value("[]")
+    assert file.read_bytes() == unchanged
+    external = json.loads(unchanged)
+    external["name"] += " (external edit)"
+    file.write_text(json.dumps(external))
+    external_bytes = file.read_bytes()
+    params.fill(json.dumps(start["parameters"]))
+    save.click()
+    expect(canvas.locator("#status")).to_contain_text("E2811")
+    expect(save).to_be_disabled()
+    expect(params).to_be_disabled()
+    expect(canvas.locator('#inspector-state')).to_have_text('Refresh required')
+    assert file.read_bytes() == external_bytes
+    canvas.locator("#refresh").click()
+    expect(canvas.locator("#title")).to_have_text(external["name"])
+    expect(save).to_be_enabled()
+    file.write_bytes(unchanged)
+    canvas.locator("#refresh").click()
+    expect(canvas.locator("#title")).to_have_text(original["name"])
     expect(save).to_be_enabled()
     updated = {**start["parameters"], "path": "edited-from-canvas"}
     params.fill(json.dumps(updated))
@@ -69,12 +158,27 @@ def exercise(page, workspace):
     expect(shape).to_have_attribute("transform", "translate(0,0)")
     expect(canvas.locator("#undo")).to_be_disabled()
     assert json.loads(file.read_text())["nodes"][0]["position"] == original["nodes"][0]["position"]
-    canvas.locator("#posX").fill("18")
-    canvas.locator("#posY").fill("-9")
-    canvas.locator("#move").focus()
+    # Undo updates the graph before the asynchronous inspector lookup completes.
+    # Wait for the authoritative node response before editing either coordinate.
+    pos_x = canvas.locator("#posX")
+    pos_y = canvas.locator("#posY")
+    move = canvas.locator("#move")
+    expect(pos_x).to_be_enabled()
+    expect(pos_y).to_be_enabled()
+    expect(move).to_be_enabled()
+    expect(pos_x).to_have_value(str(original["nodes"][0]["position"][0]))
+    expect(pos_y).to_have_value(str(original["nodes"][0]["position"][1]))
+    pos_x.fill("18")
+    pos_y.fill("-9")
+    expect(pos_x).to_have_value("18")
+    expect(pos_y).to_have_value("-9")
+    move.focus()
     page.keyboard.press("Enter")
     expect(shape).to_have_attribute("transform", "translate(18,-9)")
     assert json.loads(file.read_text())["nodes"][0]["position"] == [18, -9]
+    expect(pos_x).to_be_enabled()
+    expect(pos_x).to_have_value("18")
+    expect(pos_y).to_have_value("-9")
     backups = list((workspace / ".a8n/backups").glob("*.pre-editor.workflow.json"))
     assert any(json.loads(p.read_text()) == original for p in backups)
 
@@ -99,6 +203,8 @@ def exercise(page, workspace):
     if evidence:
         directory = Path(evidence)
         directory.mkdir(parents=True, exist_ok=True)
+        canvas.locator("#fit").click()
+        expect(canvas.locator("#fit")).to_have_attribute("aria-pressed", "true")
         page.screenshot(path=directory / "canvas.png")
     canvas.locator("#build").click()
     expect(page.locator(".tab.active").filter(has_text="workflow.ts")).to_be_visible(timeout=20000)
@@ -134,9 +240,6 @@ def main():
         temp = Path(directory)
         workspace = temp / "workspace"
         workspace.mkdir()
-        shutil.copy(EXAMPLE, workspace / "workflow.json")
-        subprocess.run(["node", ROOT / "bin/a8nexus.mjs", "workspace", "select", "workflow.json"],
-                       cwd=workspace, check=True)
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -144,7 +247,7 @@ def main():
         test_entry = temp / "open-canvas.cjs"
         test_entry.write_text("""const vscode = require('vscode');
 exports.run = async () => {
-  await vscode.commands.executeCommand('a8nexus.canvas');
+  await vscode.commands.executeCommand('a8nexus.dashboard.focus');
   await new Promise(() => {}); // The Python runner drives the open webview.
 };
 """)

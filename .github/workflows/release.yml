@@ -1,0 +1,87 @@
+name: Release A8N
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful A8N CI run ID for the current main commit
+        required: true
+        type: string
+      publish_marketplace:
+        description: Also publish the tested VSIX to the registered Marketplace publisher
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: a8n-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CI_RUN_ID: ${{ inputs.ci_run_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify successful CI provenance
+        run: |
+          set -euo pipefail
+          [[ "$CI_RUN_ID" =~ ^[0-9]+$ ]]
+          gh run view "$CI_RUN_ID" --json headSha,headBranch,conclusion,workflowName | jq -e --arg sha "$GITHUB_SHA" '.headSha == $sha and .headBranch == "main" and .conclusion == "success" and .workflowName == "A8N CI"'
+          gh run download "$CI_RUN_ID" -n a8n-build-node-22 -D build
+          gh run download "$CI_RUN_ID" -n installed-canvas-evidence -D evidence
+      - name: Validate release artifacts
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          python - "$version" <<'PY'
+          import json, sys, tarfile, zipfile
+          version = sys.argv[1]
+          with zipfile.ZipFile("build/a8n.vsix") as z:
+              p = json.loads(z.read("extension/package.json"))
+              assert p["version"] == version
+              assert p["publisher"] == "a8nexus-dev"
+              assert p["name"] == "a8nexus-vscode"
+              assert "extension/marketplace-icon.png" in z.namelist()
+          with tarfile.open(f"build/proof/a8nexus-{version}.tgz") as t:
+              assert json.load(t.extractfile("package/package.json"))["version"] == version
+          with open("build/proof/proof.json") as f:
+              proof = json.load(f)
+              assert proof["passed"] and proof["version"] == version
+          PY
+          mkdir release
+          cp build/a8n.vsix "build/proof/a8nexus-$version.tgz" release/
+          cp evidence/onboarding.png evidence/sidebar.png evidence/canvas.png release/
+          (cd release && sha256sum a8n.vsix *.tgz *.png > SHA256SUMS)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish tested release assets
+        run: gh release create "v$VERSION" release/* --target "$GITHUB_SHA" --title "A8N v$VERSION" --notes "Built and verified by A8N CI run $CI_RUN_ID. See CHANGELOG.md for details."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketplace-vsix
+          path: release/a8n.vsix
+  marketplace:
+    needs: release
+    if: inputs.publish_marketplace
+    runs-on: ubuntu-latest
+    environment: marketplace
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: marketplace-vsix
+          path: release
+      - name: Publish verified VSIX
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          test -n "$VSCE_PAT" || { echo "Configure the Marketplace publisher credential first."; exit 1; }
+          npx --yes --package @vscode/vsce@3.6.2 vsce publish --packagePath release/a8n.vsix

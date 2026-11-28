@@ -21,8 +21,49 @@ async function cliEnvironment(command, workspace, configuredUrl, secrets, inheri
   return env;
 }
 
-function commandFailure(command, stderr) {
-  const code = stderr.match(/"error"\s*:\s*"(E\d{4})"/)?.[1];
-  return 'A8N ' + command + ' failed' + (code ? ' (' + code + ')' : '') + '.';
+// Only allowlisted codes and numeric status cross the process boundary.
+function commandDiagnostic(command, stderr, exitSignal) {
+  const hints = {
+    E2001: 'Check the configured endpoint URL.',
+    E2002: 'Check connectivity, endpoint and TLS configuration.',
+    E2003: 'The service did not return valid JSON. Check the endpoint.',
+    E2004: 'The request timed out. Check connectivity or increase the model timeout.',
+    E2100: 'Configure the n8n API key.',
+    E2103: 'Remote workflow changed. Review sync status before pushing again.',
+    E2401: 'The file already exists. Select it instead of overwriting it.',
+    E2200: 'Check provider, model and API key configuration.',
+    E2201: 'The provider returned no usable text. Check the selected model.',
+    E2202: 'The model could not produce a compatible workflow. Refine the prompt.',
+    E2810: 'Check node parameters, coordinates and connection settings.',
+    E2811: 'Workflow changed on disk. Refresh the canvas before editing again.'
+  };
+  let diagnostic;
+  // Progress messages can precede the final JSON error; never display raw stderr.
+  const lines = typeof stderr === 'string' ? stderr.trimEnd().split('\n') : [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].trimStart().startsWith('{')) continue;
+    try {
+      const value = JSON.parse(lines.slice(i).join('\n'));
+      if (typeof value?.error === 'string' && /^E\d{4}$/.test(value.error)) diagnostic = value;
+      break;
+    } catch {}
+  }
+  const code = diagnostic?.error;
+  let hint = code && Object.hasOwn(hints, code) ? hints[code] : '';
+  if (code === 'E2000') {
+    const status = diagnostic.details?.status;
+    hint = status === 401 || status === 403 ? 'Check API credentials and permissions.'
+      : status === 429 ? 'Rate limit or quota reached. Try again later.'
+      : status === 404 ? 'Check the endpoint, model or resource.'
+      : Number.isInteger(status) && status >= 500 && status <= 599 ? 'Remote service unavailable. Check service status.'
+      : 'Check remote service and request configuration.';
+  }
+  const safeCommand = typeof command === 'string' && /^[a-z-]{1,32}$/.test(command) ? command : 'command';
+  const message = 'A8N ' + safeCommand + ' failed' + (code ? ' (' + code + ')' : '') + '. ' +
+    (exitSignal ? 'The CLI process stopped unexpectedly. Check the local runtime.' : hint || 'Check the A8N configuration and try again.');
+  return { code, message };
 }
-module.exports = { secretName, cliEnvironment, commandFailure };
+function commandFailure(command, stderr) {
+  return commandDiagnostic(command, stderr).message;
+}
+module.exports = { secretName, cliEnvironment, commandFailure, commandDiagnostic };

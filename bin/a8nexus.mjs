@@ -6,54 +6,82 @@ import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { analyse, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { modelCache } from '../src/model-cache.mjs';
+import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
 import { readJson, writeJson, invariant, hash } from '../src/util.mjs';
 const examplePath = fileURLToPath(new URL('../examples/discount/workflow.json', import.meta.url));
 const print = x => console.log(typeof x === 'string' ? x : JSON.stringify(x, null, 2));
 const optionalJson = f => readJson(f).catch(e => { if (e.code === 'ENOENT') return undefined; throw e; });
-const help = `A8Nexus / A8N ${pkg.version} — Intelligence, compiled.
+const help = `A8Nexus / A8N ${pkg.version}
 
-  a8n init [workflow.json]             create editable demo
-  a8n generate <workflow.json> --prompt TEXT --provider NAME --model ID [--team --rounds N --fixtures FILE]
-  a8n check <workflow.json>            compiler compatibility
-  a8n build <workflow.json> --out DIR   deterministic TypeScript + JS [--contract FILE] [--preset http] [--diff]
-  a8n verify <workflow.json> --fixtures FILE [--reference-url URL --yes]
-  a8n inspect <workflow.json>          graph and compatibility preview
-  a8n context [repository]             metadata-only project scan
-  a8n capabilities                     supported node versions
-  a8n n8n list [--cursor CURSOR]        discover remote workflows
-  a8n n8n adopt <workflow.json> --id ID pull existing draft into new local file
-  a8n n8n push <workflow.json> --yes    create/update unpublished workflow
-    --draft                            permit non-compilable workflows (explicit)
-  a8n n8n pull <workflow.json>          import saved editor changes with backup
-  a8n n8n status <workflow.json>        detect local/remote changes and compatibility
-  a8n n8n snapshot <workflow.json> --out FILE  read remote draft into a new file
-  a8n n8n diff <workflow.json>          show changed nodes/fields (no values)
-  a8n n8n resolve <workflow.json> --take local|remote --yes
-  a8n n8n executions <workflow.json>  read recent execution metadata
-  a8n n8n verify <workflow.json> --fixtures FILE --yes  linked sandbox proof
-  a8n n8n merge <workflow.json>       preview 3-way merge [--apply --yes]
-  a8n n8n open <workflow.json>          print visual editor URL
-  a8n workspace select FILE             shared CLI/VS Code workflow selection
-  a8n workspace status                  non-secret profile and current selection
+Create and revise
+  a8n start                                Create and select an offline starter workflow
+  a8n init [workflow.json]                  Create an editable starter workflow
+  a8n shell                                 Open the interactive command prompt
+  a8n prompt --prompt TEXT --yes             Revise the selected workflow using its profile
+  a8n generate FILE --prompt TEXT --provider NAME --model ID [--team --rounds N --fixtures FILE]
+
+Inspect and deliver
+  a8n check FILE                            Check compiler compatibility
+  a8n inspect FILE                          Inspect graph and compatibility
+  a8n build FILE --out DIR [--contract FILE] [--preset http] [--diff]
+  a8n verify FILE --fixtures FILE [--reference-url URL --yes]
+  a8n context [repository]                  Scan project metadata
+  a8n capabilities                          Show supported node versions
+
+Workspace and editor
+  a8n workspace select FILE                 Select a workflow for CLI and VS Code
+  a8n workspace status                      Show profile and current workflow
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
-  a8n workspace history                 local prompt history (explicit display)
-  a8n prompt --prompt TEXT --yes        revise selected workflow; uses saved profile
-  a8n editor snapshot FILE              revision-checked canvas data
-  a8n editor node FILE --id ID          selected node parameters
-  a8n editor apply FILE --stdin --yes   apply JSON edits locally with backup
-  a8n editor undo FILE --stdin --yes    restore edit using its undo receipt
-  a8n shell                            interactive command loop; > TEXT opens prompt flow
+  a8n workspace cache-clear                 Clear local provider responses
+  a8n workspace history                     Read local prompt history
+  a8n editor snapshot FILE                  Read the canvas and revision
+  a8n editor node FILE --id ID              Inspect node parameters
+  a8n editor apply FILE --stdin --yes       Apply local edits with a backup
+  a8n editor undo FILE --stdin --yes        Restore an edit using its receipt
 
-Environment: N8N_URL, N8N_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY,
-GEMINI_API_KEY, OPENROUTER_API_KEY, A8N_API_KEY (or A8NEXUS_API_KEY).
-Provider IDs: openai, anthropic, gemini, openrouter, ollama, compatible.
-Keys are never accepted as arguments or stored by the CLI.
+n8n sandbox
+  a8n n8n list [--cursor CURSOR]             Discover workflows
+  a8n n8n adopt FILE --id ID                 Save a remote draft to a new file
+  a8n n8n open FILE                         Print the visual editor URL
+  a8n n8n push FILE --yes [--draft]          Write a workflow; --draft permits unsupported nodes
+  a8n n8n pull FILE                         Import saved editor changes
+  a8n n8n status FILE                       Check local and remote revisions
+  a8n n8n snapshot FILE --out FILE           Save a copy of the remote draft
+  a8n n8n diff FILE                         List changed nodes and fields
+  a8n n8n merge FILE [--apply --yes]         Preview or apply a three-way merge
+  a8n n8n resolve FILE --take local|remote --yes
+  a8n n8n executions FILE                   Read recent execution metadata
+  a8n n8n verify FILE --fixtures FILE --yes  Verify against the linked sandbox
+
+Use --json for machine-readable command results. Piped results retain their native format.
+Providers: openai, anthropic, gemini, openrouter, ollama, compatible.
+Environment: N8N_URL, N8N_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY,
+OPENROUTER_API_KEY, A8N_API_KEY (or A8NEXUS_API_KEY). Keys stay out of command arguments.
 `;
+function terminalText(value) {
+  return String(value).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+}
+function accent(text, code, stream) {
+  return stream.isTTY && !Object.hasOwn(process.env,'NO_COLOR') && process.env.TERM !== 'dumb'
+    ? `\x1b[${code}m${text}\x1b[0m` : text;
+}
+function summary(label, detail, ok = true) {
+  console.log(accent(label, ok ? '1;32' : '1;31', process.stdout) + '  ' + terminalText(detail));
+}
+function printError(e, json) {
+  if (e?.name === 'TimeoutError') e = {code:'E2004',message:'Request timed out. Check connectivity or increase the model timeout.'};
+  if (!json && process.stderr.isTTY) {
+    console.error(accent('Error ' + terminalText(e.code ?? 'ERROR'), '1;31', process.stderr) + '  ' + terminalText(e.message));
+  } else {
+    console.error(JSON.stringify({error:e.code ?? 'ERROR', message:e.message, details:e.details ?? {}}, null, 2));
+  }
+}
 function parse(args) {
   const pos = [], opts = {};
   const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff']);
-  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size']);
+  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith('--')) { pos.push(a); continue; }
@@ -81,16 +109,17 @@ async function stdinText(limit=1024*1024, signal){
 }
 const generation = new AbortController();
 function reportGeneration(message) {
-  console.error(message);
+  console.error(process.stderr.isTTY && !process.argv.includes('--json') ? accent('Working', '36', process.stderr) + '  ' + terminalText(message) : message);
   if (process.connected) process.send({type:'progress', message}, () => {});
 }
 async function run(args, promptOverride, sessionContext) {
   const { pos, opts } = parse(args); const [cmd, ...rest] = pos;
+  const human = process.stdout.isTTY && !opts.json;
   if (opts.version) { print(pkg.version); return; }
   if (!cmd || cmd === 'help' || opts.help) { print(help); return; }
   if (cmd === 'shell') {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    print('A8N shell. Type help, exit, or a command. Double and single quotes supported.');
+    print('A8N shell   Enter a command, or start a workflow prompt with >. Type help or exit.');
     const lines = rl[Symbol.asyncIterator]();
     const readLine = async message => {
       process.stdout.write(message);
@@ -99,7 +128,7 @@ async function run(args, promptOverride, sessionContext) {
     };
     try {
       while (true) {
-        const command = await readLine('a8n> ');
+        const command = await readLine(human ? accent('a8n', '1;36', process.stdout) + ' › ' : 'a8n> ');
         if (command === undefined || command === 'exit') break;
         try {
           if (command.startsWith('>')) {
@@ -109,8 +138,8 @@ async function run(args, promptOverride, sessionContext) {
             continue;
           }
           const words = command.match(/"[^"]*"|'[^']*'|[^\s]+/g)?.map(x => x.replace(/^(["'])(.*)\1$/, '$2')) ?? [];
-          if (words[0] !== 'shell') await run(words);
-        } catch (e) { console.error(e.code ?? 'ERROR', e.message); }
+          if (words.length && words[0] !== 'shell') await run(opts.json ? [...words,'--json'] : words);
+        } catch (e) { printError(e, opts.json); }
       }
     }
     finally { rl.close(); } return;
@@ -119,6 +148,11 @@ async function run(args, promptOverride, sessionContext) {
     const ws=new Workspace();const [action,file]=rest;
     if(action==='select'){invariant(file,'E2400','Workflow file required');print(await ws.select(file));return;}
     if(action==='status'){print(await ws.status());return;}
+    if (action === 'cache-clear') {
+      await modelCache({ ...process.env, A8N_MODEL_CACHE: 'clear' }, process.cwd())(null);
+      print({ cleared: true });
+      return;
+    }
     if(action==='history'){print(await ws.history(file));return;}
     if(action==='profile'){print(await ws.profile({provider:opts.provider,model:opts.model,teamSize:Number(opts['team-size']??5),rounds:Number(opts.rounds??1)}));return;}
     throw new Error('Unknown workspace command');
@@ -144,12 +178,24 @@ async function run(args, promptOverride, sessionContext) {
     const provider=opts.provider??profile.provider??process.env.A8N_PROVIDER, model=opts.model??profile.model??process.env.A8N_MODEL;
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
-    const history=(await ws.history(selected.relative)).slice(-5).map(x=>({requirements:x.prompt.slice(0,20000),workflowHash:x.workflowHash}));
-    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{history});
+    const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
+    if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
+    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,memory);
     await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});return;
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }
+  if (cmd === 'start') {
+    invariant(rest.length===0,'E2400','Run a8n start inside your project folder');
+    const ws = new Workspace();
+    const file = resolve('workflow.json');
+    await withWorkflowLock(file, async () => {
+      try { await writeJson(file, await readJson(examplePath), { exclusive: true }); }
+      catch (e) { if (e.code==='EEXIST') invariant(false,'E2401','workflow.json already exists; select it with a8n workspace select workflow.json'); throw e; }
+    });
+    print(await ws.select(file));
+    return;
+  }
   if (cmd === 'init') { const f = resolve(rest[0] ?? 'workflow.json'); invariant(!await stat(f).catch(e => { if (e.code === 'ENOENT') return null; throw e; }), 'E2401', 'File already exists'); await mkdir(dirname(f),{recursive:true}); await withWorkflowLock(f,async()=>{invariant(!await optionalJson(f),'E2401','File already exists');await writeJson(f,await readJson(examplePath));}); print({ workflow: f }); return; }
   if (cmd === 'n8n') {
     const [action, file] = rest;
@@ -177,7 +223,11 @@ async function run(args, promptOverride, sessionContext) {
     const existing = await optionalJson(f);
     invariant(!existing || opts.yes, 'E2403', 'File exists; use --yes to approve replacement and provider submission');
     if (existing) analyse(existing);
-    const provider = createProvider({ provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
+    const cacheOptions = {
+      env: opts.cache ? { ...process.env, A8N_MODEL_CACHE: opts.cache } : process.env,
+      onCacheHit: () => reportGeneration('Reused a validated local provider response'),
+    };
+    const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
     const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:opts.context?await scanContext(opts.context):undefined,previousRequirements:sessionContext.history} : opts.context ? await scanContext(opts.context) : undefined };
     let workflow;
     if (opts.team) {
@@ -188,7 +238,7 @@ async function run(args, promptOverride, sessionContext) {
         invariant(profiles && typeof profiles === 'object' && !Array.isArray(profiles), 'E2500', 'Team config must be an object');
         for (const [role, profile] of Object.entries(profiles)) {
           invariant(teamRoles.includes(role) && profile && typeof profile === 'object' && Object.keys(profile).every(k => ['provider','model','baseUrl'].includes(k)), 'E2500', 'Invalid team profile; keys must remain in the environment');
-          providers[role] = createProvider(profile);
+          providers[role] = createProvider({ ...profile, ...cacheOptions });
         }
       }
       const report = await synthesizeTeam(provider, { ...input, providers, teamSize: Number(opts['team-size']??5), rounds: opts.rounds === undefined ? 1 : Number(opts.rounds), acceptanceFixtures: opts.fixtures ? await readJson(opts.fixtures) : undefined, onStage: s => reportGeneration(`${s.role}: ${s.state}`) });
@@ -203,6 +253,7 @@ async function run(args, promptOverride, sessionContext) {
       generation.signal.throwIfAborted();
       const current = await optionalJson(f);
       invariant(hash(current ?? null) === hash(existing ?? null), 'E2103', 'Local workflow changed during generation. Retry.');
+      if (existing && hash(current) === hash(workflow)) return;
       if (existing) {
         const folder = join(dirname(f), '.a8n', 'backups');
         await mkdir(folder, { recursive: true, mode: 0o700 });
@@ -215,14 +266,22 @@ async function run(args, promptOverride, sessionContext) {
     print({ workflow: f, nodes: workflow.nodes.length, verified: false, ...(opts.team ? { teamReport: `${f}.team-report.json`, nativeAcceptance: true } : {}) }); return;
   }
   if (cmd === 'inspect') { print(inspectDraft(await readJson(f))); return; }
-  if (cmd === 'check') { const ir = analyse(await readJson(f)); print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
+  if (cmd === 'check') { const ir = analyse(await readJson(f)); if (human) summary('Compatible', ir.name + ' · POST /' + ir.graph.path);
+    else print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
   if (cmd === 'build') {
     const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', diff:opts.diff });
     if (opts.diff) process.stdout.write(build.patch);
+    else if (human) summary('Built', Object.keys(build.manifest.artifacts).length + ' artifacts → ' + build.output);
     else print(build);
     return;
   }
-  if (cmd === 'verify') { invariant(opts.fixtures, 'E2400', '--fixtures required'); invariant(!opts['reference-url'] || opts.yes, 'E2403', 'Live reference execution requires --yes and a dedicated sandbox endpoint'); const report = await verifyFile(f, opts.fixtures, { referenceUrl: opts['reference-url'] }); print(report); if (!report.passed) process.exitCode = 1; return; }
+  if (cmd === 'verify') { invariant(opts.fixtures, 'E2400', '--fixtures required'); invariant(!opts['reference-url'] || opts.yes, 'E2403', 'Live reference execution requires --yes and a dedicated sandbox endpoint'); const report = await verifyFile(f, opts.fixtures, { referenceUrl: opts['reference-url'] });
+    if (human) {
+      const failed = report.results.filter(row => !row.passed);
+      summary(report.passed ? 'Verified' : 'Failed', (report.results.length - failed.length) + '/' + report.results.length + ' fixtures passed · ' + report.mode, report.passed);
+      for (const row of failed) console.log('  ' + terminalText(row.name) + (row.error ? ' · ' + terminalText(row.error) : ' · result differs from expectation'));
+    } else print(report);
+    if (!report.passed) process.exitCode = 1; return; }
   throw new Error(`Unknown command: ${cmd}`);
 }
 const cancellable = ['prompt','generate'].includes(process.argv[2]);
@@ -239,7 +298,7 @@ if (cancellable) {
 try {
   await run(process.argv.slice(2));
 } catch (e) {
-  console.error(JSON.stringify({error:e.code ?? 'ERROR', message:e.message, details:e.details ?? {}}, null, 2));
+  printError(e, process.argv.includes('--json') || !process.stdout.isTTY);
   process.exitCode = generation.signal.aborted ? 130 : 1;
 } finally {
   if (cancellable) {

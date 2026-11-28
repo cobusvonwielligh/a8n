@@ -1,18 +1,22 @@
 const vscode = require('vscode');
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { spawn } = require('node:child_process');
-const { randomBytes } = require('node:crypto');
+const { spawn, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const exec = promisify(execFile);
+const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
 
-const { secretName, cliEnvironment, commandFailure } = require('./cli-environment.cjs');
+const { secretName, cliEnvironment, commandDiagnostic } = require('./cli-environment.cjs');
 
-const actions = ['configure','select','adopt','generate','team','team10','local','preview','canvas','profile','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
+const actions = ['start','installNode','configure','select','adopt','generate','team','team10','local','preview','canvas','profile','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
 function activate(context) {
   const log = vscode.window.createOutputChannel('A8N');
   context.subscriptions.push(log);
-  let view, busy = false;
+  let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '';
+  function setModelLabel(profile) { modelLabel = profile?.provider && profile?.model ? profile.provider + ' / ' + profile.model : ''; }
+  function result(text) { resultText = text; refresh(); }
   const snapshots = new Set();
   context.subscriptions.push({dispose(){for(const folder of snapshots)fs.rm(folder,{recursive:true,force:true}).catch(()=>{});}});
   const root = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -36,8 +40,19 @@ function activate(context) {
   function saved(file) {
     if (vscode.workspace.textDocuments.find(d => d.uri.fsPath === file)?.isDirty) throw new Error('Save or discard unsaved workflow changes first.');
   }
+  let runtimeReady = false;
+  async function checkRuntime() {
+    if (runtimeReady) return;
+    let stdout;
+    try { ({stdout} = await exec('node', ['--version'], {timeout:5000, windowsHide:true})); }
+    catch { throw new Error('Install Node.js 22+ using Get Node.js, then restart VS Code.'); }
+    if (!/^v(\d+)\./.test(stdout.trim()) || Number(stdout.trim().match(/^v(\d+)\./)[1]) < 22)
+      throw new Error('A8N requires Node.js 22+. Use Get Node.js, then restart VS Code.');
+    runtimeReady = true;
+  }
   async function cli(args, extra = {}, input, controls) {
     guard();
+    await checkRuntime();
     const dev = path.resolve(context.extensionPath,'../../bin/a8nexus.mjs');
     const packaged = path.join(context.extensionPath,'engine/bin/a8nexus.mjs');
     const executable = await fs.access(packaged).then(()=>packaged,()=>dev);
@@ -51,16 +66,16 @@ function activate(context) {
         subscription = controls.token.onCancellationRequested(cancel);
         if (controls.token.isCancellationRequested) cancel();
         p.on('message', event => {
-          if (event?.type === 'progress') controls.progress.report({message:event.message});
+          if (event?.type === 'progress') { controls.progress.report({message:event.message}); progressText=event.message; refresh(); }
         });
       }
       let out='',err='';
       p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);
-      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',reject);p.on('close',code=>{subscription?.dispose();if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}reject(new Error(commandFailure(args[0],err)));});
+      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{subscription?.dispose();reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{subscription?.dispose();if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code}));});
     });
   }
   async function showResult(text) {
-    if (view?.visible) await view.webview.postMessage({type:'status',text});
+    if (view?.visible) result(text);
     else await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({language:'json',content:text}));
   }
   async function configure() {
@@ -84,26 +99,28 @@ function activate(context) {
     const dest=await contained(f.fsPath,true);
     await cli(['n8n','adopt',dest,'--id',id]);await cli(['workspace','select',dest]);await context.workspaceState.update('workflow',dest);await vscode.window.showTextDocument(vscode.Uri.file(dest));
   }
-  async function sharedSelection(){const state=JSON.parse(await cli(['workspace','status']));if(state.selected){const f=await contained(path.resolve(root(),state.selected));await context.workspaceState.update('workflow',f);return f;}return workflow()??await select();}
+  async function sharedSelection(){const state=JSON.parse(await cli(['workspace','status']));setModelLabel(state.profile);if(state.selected){const f=await contained(path.resolve(root(),state.selected));await context.workspaceState.update('workflow',f);return f;}return workflow()??await select();}
   async function profile(size){
     const state=JSON.parse(await cli(['workspace','status']));const provider=await vscode.window.showQuickPick(['openai','anthropic','gemini','openrouter','ollama'],{placeHolder:'Choose model provider'});if(!provider)return;
     const model=await vscode.window.showInputBox({prompt:'Model identifier',value:state.profile?.provider===provider?state.profile.model:undefined});if(!model)return;
     const teamSize=size??Number(await vscode.window.showQuickPick(['1','5','10'],{placeHolder:'Number of AI roles'}));if(![1,5,10].includes(teamSize))return;
     const rounds=teamSize===1?1:Number(await vscode.window.showQuickPick(['1','2','3','4','5'],{placeHolder:'Maximum repair rounds'}));if(!rounds)return;
-    return JSON.parse(await cli(['workspace','profile','--provider',provider,'--model',model,'--team-size',String(teamSize),'--rounds',String(rounds)]));
+    const configured=JSON.parse(await cli(['workspace','profile','--provider',provider,'--model',model,'--team-size',String(teamSize),'--rounds',String(rounds)]));
+    setModelLabel(configured);refresh();return configured;
   }
-  async function generate(f,size) {
-    const state=JSON.parse(await cli(['workspace','status']));let p=state.profile;
+  async function generate(f,size,draft) {
+    const state=JSON.parse(await cli(['workspace','status']));let p=state.profile;setModelLabel(p);
     if(!p||p.provider==='compatible')p=await profile(size);if(!p)return;
     const provider=p.provider,teamSize=size??p.teamSize;
-    const prompt=await vscode.window.showInputBox({prompt:'Describe the workflow to create or revise'});if(!prompt)return;
+    const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the workflow to create or revise'});if(!prompt)return;
     const keyNames={openai:'OPENAI_API_KEY',anthropic:'ANTHROPIC_API_KEY',gemini:'GEMINI_API_KEY',openrouter:'OPENROUTER_API_KEY'};
     const extra={};
     if(provider!=='ollama') { let key=await context.secrets.get(`provider.${provider}`);if(!key){key=await vscode.window.showInputBox({prompt:`${provider} API key`,password:true,ignoreFocusOut:true});if(!key)return;await context.secrets.store(`provider.${provider}`,key);}extra[keyNames[provider]]=key; }
     if(await vscode.window.showWarningMessage(`Send prompt, current workflow, repository metadata and recent prompt history to ${provider}? ${teamSize} AI role(s). Review for secrets. The local workflow may be replaced.`,{modal:true},'Continue')!=='Continue')return;
     saved(f);
-    await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Generating workflow',cancellable:true},
+    const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Generating workflow',cancellable:true},
       (progress,token)=>cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt,{progress,token}));
+    return response !== undefined;
   }
   async function canvas(f){
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
@@ -114,7 +131,7 @@ function activate(context) {
     const reload = async () => showGraph(JSON.parse(await cli(['editor', 'snapshot', f])));
     async function handle(m){if(disposed||!m||typeof m!=='object')return;try{guard();saved(f);
       if(m.action==='refresh')await reload();
-      else if(m.action==='node'&&typeof m.id==='string')await post({type:'node',node:JSON.parse(await cli(['editor','node',f,'--id',m.id]))});
+      else if(m.action==='node'&&typeof m.id==='string')await post({type:'node',request:m.request,node:JSON.parse(await cli(['editor','node',f,'--id',m.id]))});
       else if(m.action==='apply'){const payload=JSON.stringify({revision:m.revision,operations:m.operations});if(payload.length>1100000)throw new Error('Edit too large');const result=JSON.parse(await cli(['editor','apply',f,'--stdin','--yes'],{},payload));if(result.undo)lastEdit={undo:result.undo,backup:result.backup};await showGraph(result);await post({type:'status',text:'Saved locally; backup: '+(result.backup??'none (no changes)')});}
       else if (m.action === 'compareEdit' && lastEdit) {
         await vscode.commands.executeCommand('vscode.diff', vscode.Uri.file(lastEdit.backup), vscode.Uri.file(f), 'A8N: Last canvas edit');
@@ -127,15 +144,25 @@ function activate(context) {
       }
       else if(m.action==='open'){const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');if(target.origin!==configured.origin)throw new Error('Editor origin does not match configured sandbox.');await vscode.env.openExternal(await vscode.env.asExternalUri(vscode.Uri.parse(url)));}
       else if(m.action==='build'){await cli(['build',f]);await vscode.window.showTextDocument(vscode.Uri.file(path.join(path.dirname(f),'generated','workflow.ts')));}
-    }catch(e){if(!disposed)await post({type:'error',message:e.message});}}
+    }catch(e){if(!disposed)await post({type:'error',action:m.action,request:m.request,code:e.code,message:e.message});}}
     const sub=panel.webview.onDidReceiveMessage(m=>{pending=pending.then(()=>handle(m),()=>handle(m));});
     panel.onDidDispose(()=>{disposed=true;sub.dispose();});
     panel.webview.html=renderCanvas();
   }
-  async function action(name) {
-    if(busy)return;busy=true;refresh();
+  async function action(name,draft) {
+    if(busy)return;busy=true;errorText='';resultText='';progressText='Working…';refresh();
     try {
+      if(name==='installNode'){await vscode.env.openExternal(vscode.Uri.parse('https://nodejs.org/en/download'));return;}
       guard();
+      if(name==='start'){
+        const state=JSON.parse(await cli(['workspace','status']));
+        if(state.selected){result('A workflow is already selected. Open the canvas or select another file.');return;}
+        const created=JSON.parse(await cli(['start']));
+        const file=await contained(path.resolve(root(),created.selected));
+        await context.workspaceState.update('workflow',file);
+        result('Starter workflow ready. Open workflow canvas to edit, or Compile TypeScript to build. No AI key or n8n connection required.');
+        return;
+      }
       if(name==='configure'){await configure();return;}
       if(name==='select'){await select();return;}
       if(name==='adopt'){await adopt();return;}
@@ -143,7 +170,7 @@ function activate(context) {
       const selected=await sharedSelection();if(!selected)return;
       const f=await contained(selected);saved(f);
       if(name==='canvas'){await canvas(f);return;}
-      if(name==='history'){const out=await cli(['workspace','history',f]);if(view)view.webview.postMessage({type:'status',text:out});return;}
+      if(name==='history'){const out=await cli(['workspace','history',f]);result(out);return;}
       if(name==='local'){await vscode.window.showTextDocument(vscode.Uri.file(f));return;}
       if(name==='preview'){
         const graph=JSON.parse(await cli(['inspect',f]));
@@ -172,7 +199,7 @@ function activate(context) {
         const out=await cli(['n8n',name,f]);await showResult(out);return;
       } else if(name==='merge') {
         const preview=JSON.parse(await cli(['n8n','merge',f]));
-        if(view)view.webview.postMessage({type:'status',text:JSON.stringify(preview,null,2)});
+        result(JSON.stringify(preview,null,2));
         if(!preview.clean)return;
         if(await vscode.window.showWarningMessage('Apply the clean merge locally? Both drafts are backed up; no remote push occurs.',{modal:true},'Apply')!=='Apply')return;
         saved(f);await cli(['n8n','merge',f,'--apply','--yes']);
@@ -181,19 +208,46 @@ function activate(context) {
         if(!choice)return;
         if(await vscode.window.showWarningMessage(`Resolve by keeping the ${choice.value} draft?`,{modal:true},'Resolve')!=='Resolve')return;
         await cli(['n8n','resolve',f,'--take',choice.value,'--yes']);
-      } else if(name==='generate'||name==='team'||name==='team10')await generate(f,name==='team10'?10:name==='team'?5:1);
+      } else if(name==='generate'||name==='team'||name==='team10') {
+        const completed=await generate(f,name==='team10'?10:name==='team'?5:1,draft);
+        if(!completed){result('Generation cancelled.');return;}
+        if(draft!==undefined)await view?.webview.postMessage({type:'sent',prompt:draft});
+        result('Workflow updated.');
+      }
       else if(name==='verify') {
         const fixtures=await vscode.window.showOpenDialog({defaultUri:vscode.Uri.file(path.dirname(f)),filters:{'Fixtures JSON':['json']},canSelectMany:false});if(!fixtures)return;
         const fixture=await contained(fixtures[0].fsPath);const out=await cli(['verify',f,'--fixtures',fixture]);await showResult(out);return;
       }
       if(name!=='open')vscode.window.showInformationMessage(`A8N: ${name} completed`);
-    }catch(e){vscode.window.showErrorMessage(e.message);log.appendLine(e.message);}finally{busy=false;refresh();}
+    }catch(e){errorText=e.message;vscode.window.showErrorMessage(e.message);log.appendLine(e.message);}finally{busy=false;progressText='';refresh();}
   }
-  function refresh(){if(view)view.webview.postMessage({type:'state',workflow:workflow()?path.basename(workflow()):'No workflow selected',busy});}
+  function refresh(){
+    const file=workflow();
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,busy,progress:progressText,error:errorText,result:resultText});
+  }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
-    view=v;v.webview.options={enableScripts:true,localResourceRoots:[]};const nonce=randomBytes(16).toString('hex');
-    v.webview.html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';"><style nonce="${nonce}">body{padding:12px;font:var(--vscode-font-size) var(--vscode-font-family);color:var(--vscode-foreground)}h2{font-size:19px;margin:6px 0}h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;margin:18px 0 5px;color:var(--vscode-descriptionForeground)}p{line-height:1.5;color:var(--vscode-descriptionForeground)}button{display:block;width:100%;margin:6px 0;padding:8px;border:0;background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);cursor:pointer}button.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}button:disabled{opacity:.55}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}strong{overflow-wrap:anywhere}</style></head><body><h2>A8Nexus</h2><p>Intelligence, compiled.</p><strong id="workflow">No workflow selected</strong><h3>01 · Connect</h3><button data-action="configure">Connect n8n sandbox</button><button data-action="select">Select local workflow</button><button data-action="adopt">Adopt existing n8n workflow</button><h3>02 · Design</h3><button data-action="profile">Configure AI profile</button><button data-action="history">Prompt history</button><button class="primary" data-action="generate">Generate / revise with AI</button><button data-action="team">Five-role AI team</button><button data-action="team10">Ten-role AI team</button><button class="primary" data-action="canvas">Open editable workflow canvas</button><button data-action="local">Edit local JSON</button><button data-action="preview">Preview workflow graph</button><h3>03 · Visual editor</h3><button data-action="push">Push compilable workflow</button><button data-action="draft">Push arbitrary draft</button><button class="primary" data-action="open">Open real n8n editor ↗</button><button data-action="pull">Pull saved editor changes</button><button data-action="status">Check sync status</button><button data-action="diff">Inspect changed nodes</button><button data-action="executions">Recent n8n executions</button><button data-action="compare">Compare remote and local JSON</button><button data-action="merge">Preview / apply three-way merge</button><button data-action="resolve">Resolve conflict</button><h3>04 · Deliver</h3><button class="primary" data-action="build">Compile native TypeScript</button><button data-action="verify">Run acceptance fixtures</button><pre id="status" role="status"></pre><script nonce="${nonce}">const api=acquireVsCodeApi();document.querySelectorAll('button').forEach(b=>b.onclick=()=>api.postMessage({action:b.dataset.action}));window.addEventListener('message',e=>{const m=e.data;if(m.type==='state'){document.getElementById('workflow').textContent=m.workflow;document.querySelectorAll('button').forEach(b=>b.disabled=m.busy);}if(m.type==='status')document.getElementById('status').textContent=m.text;});api.postMessage({action:'ready'});</script></body></html>`;
-    v.webview.onDidReceiveMessage(m=>{if(m.action==='ready')refresh();else if(actions.includes(m.action))action(m.action);},undefined,context.subscriptions);
+    view=v;
+    v.webview.options={enableScripts:true,localResourceRoots:[]};
+    v.webview.html=renderSidebar();
+    v.onDidDispose(()=>{if(view===v)view=undefined;});
+    v.webview.onDidReceiveMessage(async m=>{
+      if(!m || typeof m!=='object')return;
+      if(m.action==='ready'){
+        refresh();
+        try {
+          const state=JSON.parse(await cli(['workspace','status']));
+          if(!busy&&view===v){setModelLabel(state.profile);refresh();}
+          if(state.selected&&!busy&&view===v){
+            const file=await contained(path.resolve(root(),state.selected));
+            if(!busy&&view===v){await context.workspaceState.update('workflow',file);refresh();}
+          }
+        } catch(e){if(view===v&&!busy){errorText=e.message;refresh();}}
+        return;
+      }
+      if(!actions.includes(m.action))return;
+      if(m.prompt!==undefined&&(!['generate','team','team10'].includes(m.action)||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000))return;
+      await action(m.action,m.prompt);
+    },undefined,context.subscriptions);
   }}));
   for(const name of actions)context.subscriptions.push(vscode.commands.registerCommand(`a8nexus.${name}`,()=>action(name)));
 }

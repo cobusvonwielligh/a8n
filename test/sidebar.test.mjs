@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+import sidebar from '../extensions/vscode/sidebar.cjs';
+
+test('sidebar exposes every contributed command and uses a fresh restrictive CSP', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../extensions/vscode/package.json', import.meta.url)));
+  const html = sidebar.renderSidebar();
+  for (const { command } of manifest.contributes.commands) {
+    const name = command.replace('a8nexus.', '');
+    assert.ok(html.includes('data-action="' + name + '"') || html.includes('value="' + name + '"'), command);
+  }
+  const nonce = html.match(/<script nonce="([^"]+)">/)[1];
+  assert.ok(html.includes("default-src 'none'"));
+  assert.ok(html.includes("script-src 'nonce-" + nonce + "'"));
+  assert.ok(!sidebar.renderSidebar().includes(nonce));
+  assert.doesNotMatch(html, /innerHTML|unsafe-inline/);
+});
+
+function webview(stored = {}) {
+  const messages = [], elements = new Map();
+  const window = new EventTarget();
+  const el = id => {
+    if (!elements.has(id)) elements.set(id, Object.assign(new EventTarget(), { value: '', textContent: '', disabled: false }));
+    return elements.get(id);
+  };
+  el('compose').requestSubmit = () => el('compose').dispatchEvent(new Event('submit', { cancelable: true }));
+  const context = { window, document: { getElementById: el, querySelectorAll: () => [] }, acquireVsCodeApi: () => ({
+    postMessage: m => messages.push(structuredClone(m)), getState: () => stored, setState: v => { stored = structuredClone(v); }
+  }) };
+  const script = sidebar.renderSidebar().match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+  runInNewContext(script, context);
+  const receive = data => window.dispatchEvent(Object.assign(new Event('message'), {data}));
+  return { el, messages, receive, state: () => stored };
+}
+
+test('composer restores multiline drafts, submits by keyboard and keeps drafts through failures or cancellation', () => {
+  const draft = 'Preserve <b>markup</b>\nand spacing';
+  const view = webview({ prompt: draft, roles: 'team' });
+  const { el, receive } = view;
+  assert.equal(el('prompt').value, draft);
+  el('prompt').dispatchEvent(Object.assign(new Event('keydown', {cancelable:true}), {key:'Enter', ctrlKey:true}));
+  assert.deepEqual(view.messages.at(-1), {action:'team', prompt:draft});
+  receive({ type:'state', busy:true, workflow:'<img onerror=alert(1)>', progress:'Reviewing' });
+  assert.equal(el('send').disabled, true);
+  assert.equal(el('workflow').textContent, '<img onerror=alert(1)>');
+  receive({type:'state', error:'Request failed'});
+  assert.equal(el('error').textContent, 'Request failed');
+  receive({type:'state', result:'Generation cancelled.'});
+  assert.equal(view.state().prompt, draft);
+  el('prompt').value = 'subsequent edits';
+  el('prompt').dispatchEvent(new Event('input'));
+  receive({type:'sent', prompt:draft});
+  assert.equal(view.state().prompt, 'subsequent edits');
+  receive({type:'sent', prompt:'subsequent edits'});
+  assert.equal(view.state().prompt, '');
+  assert.equal(el('send').disabled, true);
+});
+
+test('onboarding disappears only after a workflow has been selected', () => {
+  const view=webview();
+  view.receive({type:'state',selected:false,workflow:'No workflow selected'});
+  assert.equal(view.el('getting-started').hidden,false);
+  view.receive({type:'state',selected:true,workflow:'workflow.json'});
+  assert.equal(view.el('getting-started').hidden,true);
+});
+
+test('sidebar uses the A8N mark and theme-aware controls without remote assets', () => {
+  const html=sidebar.renderSidebar();
+  assert.match(html,/class="brand-mark"/);
+  assert.match(html,/M24 24C3 0 0 39 24 24/);
+  assert.match(html,/var\(--vscode-focusBorder\)/);
+  assert.match(html,/body\.vscode-light/);
+  assert.doesNotMatch(html,/<img|<link|https?:\/\//);
+});
+
+
+test('model label and workflow path are presented as text, not executable markup', () => {
+  const view=webview();
+  view.receive({type:'state',selected:true,workflow:'very-long-workflow.json',modelLabel:'<img src=x onerror=alert(1)>'});
+  assert.equal(view.el('model-label').textContent,'<img src=x onerror=alert(1)>');
+  assert.equal(view.el('workflow').title,'very-long-workflow.json');
+  view.receive({type:'state',selected:true,workflow:'other.json'});
+  assert.equal(view.el('model-label').textContent,'Model setup');
+});

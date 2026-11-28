@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { endpoint, requestJson } from '../src/util.mjs';
+import { createProvider } from '../src/providers.mjs';
+
+const url = 'https://example.invalid/v1?secret=private-query';
+for (const [status, hint] of [[400,/request configuration/],[401,/credentials/],[403,/permissions/],[404,/resource or model/],[429,/Rate limit/],[500,/service unavailable/],[503,/service unavailable/]]) {
+  test('HTTP '+status+' has safe actionable diagnostics without retries', async () => {
+    let calls = 0;
+    await assert.rejects(requestJson(url, {}, async () => {
+      calls++;
+      return new Response('private-response-body', { status });
+    }), error => {
+      assert.equal(error.code, 'E2000');
+      assert.deepEqual(error.details, { status });
+      assert.match(error.message, hint);
+      assert.doesNotMatch(error.message, /private-query|private-response-body/);
+      return true;
+    });
+    assert.equal(calls, 1);
+  });
+}
+test('network failure does not reveal transport exception data', async () => {
+  await assert.rejects(requestJson(url, {}, async () => { throw new Error('private-transport-token'); }), error => {
+    assert.equal(error.code,'E2002');
+    assert.match(error.message,/connection/);
+    assert.doesNotMatch(error.message,/private-/);
+    return true;
+  });
+});
+test('non-JSON and aborted response bodies have distinct outcomes', async () => {
+  await assert.rejects(requestJson(url, {}, async () => new Response('private-invalid-json')), {code:'E2003'});
+  const controller = new AbortController();
+  await assert.rejects(requestJson(url, {signal:controller.signal}, async () => ({
+    ok:true, async json(){ controller.abort(); return {}; }
+  })), {name:'AbortError'});
+});
+test('invalid endpoint does not echo URL or credentials', () => {
+  assert.throws(() => endpoint('private-invalid-url'), error => error.code==='E2001' && !error.message.includes('private'));
+});
+for (const [provider, payload] of [['anthropic',{content:{}}],['gemini',{candidates:[{content:{parts:{}}}]}],['ollama',null],['ollama',{choices:[]}]]) {
+  test(provider+' malformed response '+JSON.stringify(payload)+' returns a stable error', async () => {
+    const p=createProvider({provider,model:'test',apiKey:'private-key',env:{},fetcher:async()=>Response.json(payload)});
+    await assert.rejects(p.complete('system','user'), {code:'E2201'});
+  });
+}

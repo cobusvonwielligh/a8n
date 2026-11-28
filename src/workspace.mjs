@@ -1,4 +1,4 @@
-import { realpath, stat, mkdir, open, rm } from 'node:fs/promises';
+import { realpath, stat, lstat, mkdir, open, rm } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep, join } from 'node:path';
 import { invariant, readJson, writeJson, isObject, hash } from './util.mjs';
 import { providerNames } from './providers.mjs';
@@ -16,7 +16,7 @@ export class Workspace {
     const state=await readJson(this.file).catch(e=>{if(e.code==='ENOENT')return {version:1,selected:null,profile:null,features:{}};throw e;});
     invariant(state.version===1 && isObject(state.features),'E2801','Invalid A8N workspace state');return state;
   }
-  async update(fn){
+  async withLock(fn){
     await mkdir(this.dir,{recursive:true,mode:0o700});
     // Lock only the short state mutation, never a model call. A crash may leave a lock;
     // the user must explicitly remove it after confirming no process is active.
@@ -24,21 +24,97 @@ export class Workspace {
     const lock=join(this.dir,'workspace.lock');let handle;
     try { handle=await open(lock,'wx',0o600); }
     catch(e){if(e.code==='EEXIST')invariant(false,'E2802','Workspace state locked; retry after the other operation ends');throw e;}
-    try { const state=await this.read();const next=await fn(state);await writeJson(this.file,state);return next??state; }
+    try { return await fn(); }
     finally { await handle.close();await rm(lock,{force:true}); }
   }
-  async select(file){ const target=await workspaceFile(this.root,file);const key=hash(target.relative);return this.update(s=>{s.selected=target.relative;s.features[key]??={file:target.relative,prompts:[]};return {selected:s.selected};}); }
-  async selected(file){const s=await this.read();invariant(file??s.selected,'E2800','No workflow selected; run a8n workspace select FILE');return workspaceFile(this.root,file??s.selected);}
+  async update(fn){
+    return this.withLock(async () => {
+      const state = await this.read();
+      const before = JSON.stringify(state);
+      const result = await fn(state);
+      if (JSON.stringify(state) !== before) await writeJson(this.file, state);
+      return result ?? state;
+    });
+  }
+  async select(file){
+    const target = await workspaceFile(this.root, file);
+    return this.update(state => {
+      state.selected = target.relative;
+      return {selected: target.relative};
+    });
+  }
+  async selected(file){
+    const selected = file ?? (await this.read()).selected;
+    invariant(selected, 'E2800', 'No workflow selected; run a8n workspace select FILE');
+    return workspaceFile(this.root, selected);
+  }
   async profile(profile){
     invariant(isObject(profile)&&Object.keys(profile).every(k=>['provider','model','teamSize','rounds'].includes(k)),'E2801','Profile cannot contain API keys or arbitrary settings');
     invariant(providerNames.includes(profile.provider)&&typeof profile.model==='string'&&profile.model.trim()&&profile.model.length<=200,'E2801','Provider and model are required');
     invariant([1,5,10].includes(profile.teamSize)&&Number.isInteger(profile.rounds)&&profile.rounds>=1&&profile.rounds<=5,'E2801','Use 1, 5 or 10 roles and 1–5 rounds');
     return this.update(s=>{s.profile={...profile};return s.profile;});
   }
-  async history(file){const target=await this.selected(file);const s=await this.read();return s.features[hash(target.relative)]?.prompts??[];}
-  async record(file,{prompt,workflowHash,provider,model,teamSize}){
-    const target=await this.selected(file);invariant(typeof prompt==='string'&&prompt.length<=100000,'E2801','Invalid prompt');
-    return this.update(s=>{const entry=s.features[hash(target.relative)]??={file:target.relative,prompts:[]};entry.prompts.push({prompt,workflowHash,provider,model,teamSize,at:new Date().toISOString()});entry.prompts=entry.prompts.slice(-20);return {recorded:true,count:entry.prompts.length};});
+  // A single hashed filename keeps prompt text and workflow paths out of directory listings.
+  historyFile(key){ return join(this.dir, `history-${key}.json`); }
+
+  async readHistory(key){
+    const path = this.historyFile(key);
+    const info = await lstat(path).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!info) return [];
+    invariant(info.isFile(), 'E2801', 'Invalid A8N workflow history file');
+    const entries = await readJson(path);
+    invariant(Array.isArray(entries), 'E2801', 'Invalid A8N workflow history');
+    return entries;
   }
-  async status(){const s=await this.read();return {version:s.version,selected:s.selected,profile:s.profile,historyCount:s.selected?(s.features[hash(s.selected)]?.prompts.length??0):0};}
+
+  async history(file){
+    const state = await this.read();
+    const selected = file ?? state.selected;
+    invariant(selected, 'E2800', 'No workflow selected; run a8n workspace select FILE');
+    const target = await workspaceFile(this.root, selected);
+    const key = hash(target.relative);
+    return state.features[key]?.prompts ?? this.readHistory(key);
+  }
+
+  async record(file,{prompt,workflowHash,provider,model,teamSize}){
+    invariant(typeof prompt==='string'&&prompt.length<=100000,'E2801','Invalid prompt');
+    return this.withLock(async () => {
+      const state = await this.read();
+      const selected = file ?? state.selected;
+      invariant(selected, 'E2800', 'No workflow selected; run a8n workspace select FILE');
+      const target = await workspaceFile(this.root, selected);
+      const key = hash(target.relative);
+      const path = this.historyFile(key);
+      const feature = state.features[key];
+      let entries = await this.readHistory(key);
+      if (feature && Object.hasOwn(feature, 'prompts')) {
+        // Publish the old list first. Until the metadata write succeeds the legacy
+        // list stays authoritative. A retry can resume at either atomic boundary.
+        const legacy = feature.prompts;
+        invariant(Array.isArray(legacy), 'E2801', 'Invalid legacy A8N workflow history');
+        if (JSON.stringify(entries) !== JSON.stringify(legacy)) {
+          invariant(entries.length === 0, 'E2801', 'Conflicting legacy and migrated workflow histories');
+          await writeJson(path, legacy);
+        }
+        entries = legacy;
+        delete feature.prompts;
+        await writeJson(this.file, state);
+      }
+      const next = [...entries, {prompt,workflowHash,provider,model,teamSize,at:new Date().toISOString()}].slice(-20);
+      await writeJson(path, next);
+      return {recorded:true,count:next.length};
+    });
+  }
+  async status(){
+    const s = await this.read();
+    let historyCount = 0;
+    if (s.selected) {
+      const key = hash(s.selected);
+      historyCount = (s.features[key]?.prompts ?? await this.readHistory(key)).length;
+    }
+    return {version:s.version,selected:s.selected,profile:s.profile,historyCount};
+  }
 }

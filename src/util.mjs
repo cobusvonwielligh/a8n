@@ -28,6 +28,35 @@ export const writeJson = (file, data, options) => writeAtomic(file, JSON.stringi
 export function keys(obj, allowed, label) { invariant(isObject(obj), 'E1000', `${label} must be an object`); for (const k of Object.keys(obj))
     invariant(allowed.includes(k), 'E1101', `Unsupported ${label} field: ${k}`); }
 export function safeKey(k) { invariant(typeof k === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && !['__proto__', 'prototype', 'constructor'].includes(k), 'E1201', `Unsupported property: ${k}`); return k; }
-export async function requestJson(url, options = {}, fetcher = fetch) { const res = await fetcher(url, { ...options, redirect: 'error', signal: options.signal ?? AbortSignal.timeout(60000) }); if (!res.ok)
-    throw new NexusError('E2000', `HTTP ${res.status} from ${new URL(url).origin}`); return res.json(); }
-export function endpoint(value) { const u = new URL(value); invariant(!u.username && !u.password && !u.search && !u.hash, 'E2001', 'Endpoint must not contain credentials, query or fragment'); invariant(u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)), 'E2001', 'Use HTTPS or loopback HTTP'); return u.href.replace(/\/$/, ''); }
+export async function requestJson(url, options = {}, fetcher = fetch) {
+    const signal = options.signal ?? AbortSignal.timeout(60000);
+    const origin = new URL(url).origin;
+    let res;
+    try {
+        signal.throwIfAborted();
+        res = await fetcher(url, { ...options, redirect: 'error', signal });
+        signal.throwIfAborted();
+    } catch {
+        signal.throwIfAborted();
+        throw new NexusError('E2002', 'Unable to reach ' + origin + '. Check the endpoint, connection and TLS configuration.');
+    }
+    if (!res.ok) {
+        const status = res.status;
+        const advice = status === 401 || status === 403 ? 'Check API credentials and permissions.'
+            : status === 404 ? 'Check the endpoint and requested resource or model.'
+            : status === 429 ? 'Rate limit or quota reached; check usage and try again later.'
+            : status >= 500 ? 'Remote service unavailable; check service status before retrying.'
+            : status === 400 || status === 422 ? 'Check the request configuration and supported options.'
+            : 'Check the remote service configuration.';
+        throw new NexusError('E2000', `HTTP ${status} from ${origin}. ${advice}`, { status });
+    }
+    try {
+        const data = await res.json();
+        signal.throwIfAborted();
+        return data;
+    } catch {
+        signal.throwIfAborted();
+        throw new NexusError('E2003', 'Invalid or unreadable JSON response from ' + origin + '. Check the endpoint and service response format.');
+    }
+}
+export function endpoint(value) { let u; try { u = new URL(value); } catch { throw new NexusError('E2001', 'Enter a valid absolute endpoint URL.'); } invariant(!u.username && !u.password && !u.search && !u.hash, 'E2001', 'Endpoint must not contain credentials, query or fragment'); invariant(u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)), 'E2001', 'Use HTTPS or loopback HTTP'); return u.href.replace(/\/$/, ''); }

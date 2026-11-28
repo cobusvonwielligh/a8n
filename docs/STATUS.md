@@ -1,4 +1,4 @@
-# A8N — Status and release gates
+# A8N - Status and release gates
 
 ## Current development snapshot
 
@@ -39,3 +39,18 @@
 - Standalone Node HTTP target; actual subprocess and socket tests, plus 2,001 threshold oracle checks. Adapter error statuses are not n8n equivalence claims.
 - Linked reference verification checks stable saved revision and available publication version IDs. Execution history metadata retrieval; not per-node trace payloads.
 - Reproducible offline proof command; for the original v0.0.2 baseline.
+
+### v0.1.1 development candidate
+
+- HTTP, network, malformed JSON and timeout diagnostics; preserve cancellation and never automatically retry mutations.
+- Safe VS Code recovery hints and revision-conflict refresh. CI must verify the new regression cases. Hosted provider failure coverage and exhaustive redaction remain unverified.
+
+### v0.1.2 development candidate
+
+- Offline starter onboarding, Node.js runtime checks, branded theme-aware studio and canvas, 256px Marketplace icon.
+- CI packages the VSIX and captures screenshots from the installed extension. The manual release workflow promotes the exact successful CI build. Marketplace publication requires a registered publisher and an authorized publishing credential; it is not yet confirmed.
+
+### v0.1.3 development candidate
+
+- Studio design-system pass, compact corner mark, model profile label, searchable tools, canvas zoom and improved inspector.
+- UI checks cover installed VS Code interactions. Full cross-platform and visual contrast verification remains outstanding until tested.
