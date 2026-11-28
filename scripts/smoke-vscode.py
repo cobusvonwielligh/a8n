@@ -99,6 +99,8 @@ def exercise(page, workspace):
     if evidence:
         directory = Path(evidence)
         directory.mkdir(parents=True, exist_ok=True)
+        canvas.locator("#fit").click()
+        expect(canvas.locator("#fit")).to_have_attribute("aria-pressed", "true")
         page.screenshot(path=directory / "canvas.png")
     canvas.locator("#build").click()
     expect(page.locator(".tab.active").filter(has_text="workflow.ts")).to_be_visible(timeout=20000)
