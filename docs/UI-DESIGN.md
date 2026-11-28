@@ -22,3 +22,7 @@ Use 4px spacing increments, 16px icon cells, 32px minimum control heights and a 
 ## Munsell green branding (v0.1.8)
 
 The canonical brand color is `#00A877`. Primary buttons use dark foreground text for contrast; light themes use a deeper green for small accent icons. The Marketplace icon and in-webview mark share the green identity. VS Code controls activity bar glyph tint, so its monochrome SVG remains theme-compatible. Semantic graph and JSON syntax colors remain distinct. RGB activity retains multiple hues, anchored by Munsell green.
+
+### Ribbon brand and curved graph
+
+The primary is #00A877 and the secondary is #006047. The A8N ribbon has no crossbar or central dot, using a clean gradient crossover. Graph cards use rounded corners, semantic vector icons and continuous Bézier paths; node position and edge updates are retained during drag.

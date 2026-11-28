@@ -184,10 +184,13 @@ def exercise(page, workspace):
     expect(toggle).to_have_attribute('aria-expanded','true')
     expect(save).to_be_enabled()
     edges=canvas.locator('.edge').evaluate_all("edges => edges.map(e=>e.getAttribute('d'))")
-    assert edges and all(' H ' in e and ' V ' in e and ' C ' not in e for e in edges), edges
+    assert edges and all(' C ' in e and ' H ' not in e for e in edges), edges
+    expect(canvas.locator('.node-glyph')).to_have_count(6)
+    expect(canvas.locator('.node-trigger .node-icon-path')).to_have_count(1)
     rect=canvas.locator('.node > rect:first-of-type').first
     expect(rect).to_have_attribute('width','176')
     expect(rect).to_have_attribute('height','64')
+    expect(rect).to_have_attribute('rx','10')
     fields=canvas.locator('.field-pair').first.evaluate("""pair=>{
       const [a,b]=[...pair.querySelectorAll('input')].map(e=>e.getBoundingClientRect());
       return {sameTop:Math.abs(a.top-b.top)<1,sameWidth:Math.abs(a.width-b.width)<1,height:a.height};
