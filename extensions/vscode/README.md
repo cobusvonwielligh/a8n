@@ -1,7 +1,23 @@
-# A8Nexus — Workflow Bridge
+# A8Nexus: Workflow Bridge
 
-A8N's VS Code extension is an experimental local desktop sidebar for the shared CLI. Open a trusted single-folder workspace. Node.js 22+ must be available on PATH. Connect a dedicated n8n instance using an API key; the key is stored in SecretStorage. Select a local workflow or adopt a remote workflow. Generate a draft with a BYOK model, push it explicitly, open the real n8n editor in your browser, edit and save, then pull the changed workflow and compile. The sidebar includes read-only graph preview, native side-by-side JSON diff, structural diff, explicit conflict resolution, and native acceptance verification. In the workflow canvas, drag a node to move it, use the inspector to edit parameters or connections, and use **View edit diff** or **Undo edit** to review or restore the last change made in that panel. Undo checks the saved revision before restoring the backup.
+**Edit workflows visually. Compile to native TypeScript.**
 
-Use F5 from the repository root with the provided debug launch configuration. To package from the root, run `node scripts/stage-extension.mjs`, then package the staged `dist/vscode` folder with the official `@vscode/vsce` CLI (requires the packaging tool to be installed). The staged folder includes its own local compiler and examples. No n8n server or AI keys are bundled. The canvas smoke test runs in a real VS Code 1.96.4 Extension Host.
+A8N is a local-first workflow studio. The extension bundles its compiler and starter workflow. You do not need a separate CLI install, AI key, Docker or n8n server to try it.
 
-Important: workflow values and prompts may be sensitive. Confirm before sending them to a model provider. Avoid production instances, active workflow updates, and untrusted workflow execution. Native compilation supports only the documented node subset. The full editor opens in your authenticated browser rather than inside a webview.
+## Get started
+
+1. Install [Node.js 22+](https://nodejs.org/en/download) and restart VS Code if required.
+2. Open a trusted local project folder and select the A8N activity-bar icon.
+3. Click **Create starter workflow**, then **Open workflow canvas**.
+4. Edit a node and click **Compile** to generate TypeScript.
+
+## Workspace tools
+
+- Configure an optional AI provider and compose workflow prompts.
+- Edit node parameters, positions and connections with revision checks and backups.
+- Compare changes, undo the last canvas edit and compile supported nodes.
+- Connect a dedicated n8n sandbox when full editor integration is needed.
+
+A8N protects API keys in VS Code SecretStorage. AI requests may include prompt history and workflow data; review before sending. The extension targets trusted single-folder desktop workspaces. Native compilation is limited to the documented node subset.
+
+[Installation guide](https://github.com/cobusvonwielligh/a8n/blob/main/docs/INSTALL.md) · [Source and documentation](https://github.com/cobusvonwielligh/a8n) · [Report an issue](https://github.com/cobusvonwielligh/a8n/issues)

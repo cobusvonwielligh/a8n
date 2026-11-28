@@ -1,4 +1,4 @@
-# A8N — Status and release gates
+# A8N - Status and release gates
 
 ## Current development snapshot
 
@@ -44,3 +44,8 @@
 
 - HTTP, network, malformed JSON and timeout diagnostics; preserve cancellation and never automatically retry mutations.
 - Safe VS Code recovery hints and revision-conflict refresh. CI must verify the new regression cases. Hosted provider failure coverage and exhaustive redaction remain unverified.
+
+### v0.1.2 development candidate
+
+- Offline starter onboarding, Node.js runtime checks, branded theme-aware studio and canvas, 256px Marketplace icon.
+- CI packages the VSIX and captures screenshots from the installed extension. The manual release workflow promotes the exact successful CI build. Marketplace publication requires a registered publisher and an authorized publishing credential; it is not yet confirmed.

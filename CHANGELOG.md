@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.2 (development)
+
+- Added offline starter workflow and Node.js runtime readiness checks.
+- Redesigned the VS Code studio and canvas with A8N branding, accessible controls and theme-aware surfaces.
+- Added a Marketplace PNG icon, concise onboarding docs and a CI-artifact release workflow.
+- Added starter safety and installed-extension visual structure regression tests.
+
+## 0.1.1
+
+- Classified HTTP, transport, malformed-response and timeout errors.
+- Improved safe VS Code diagnostics and stale-revision recovery.
+- Added regression tests for failure handling.
+
+## 0.1.0
+
+- Introduced prompt-first sidebar, interactive canvas and terminal UX.
+- Fixed asynchronous inspector state after undo and selection changes.
