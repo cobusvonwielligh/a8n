@@ -138,8 +138,16 @@ export function extract(ctx,path){
    ts.forEachChild(n,visit);};
   if(body)visit(body);
  }
+ // @Module list entries: identifiers, X.forRoot(...) calls, {provide, useClass}
+ // providers (the implementation wins over the token) and identifiers or
+ // spreads that name an in-repository const array, expanded (bounded depth).
  const moduleEntries=(expr)=>{const out=[];
-  const add=e=>{if(!e||out.length>=40)return;if(ts.isIdentifier(e))out.push(e);else if(ts.isCallExpression(e)){let c=e.expression;while(ts.isPropertyAccessExpression(c))c=c.expression;if(ts.isIdentifier(c))out.push(c);}else if(ts.isObjectLiteralExpression(e)){for(const p of e.properties)if(ts.isPropertyAssignment(p)&&ts.isIdentifier(p.name)&&['useClass','useExisting','provide'].includes(p.name.text)&&ts.isIdentifier(p.initializer)){out.push(p.initializer);break;}}else if(ts.isSpreadElement(e))add(e.expression);};
+  const arrayOf=id=>{let s;try{s=resolveAlias(checker.getSymbolAtLocation(id));}catch{return null;}const d=s?.valueDeclaration;return d&&ts.isVariableDeclaration(d)&&d.initializer&&repoPath(ctx,d.getSourceFile())?(ts.isArrayLiteralExpression(d.initializer)?d.initializer:ts.isAsExpression(d.initializer)&&ts.isArrayLiteralExpression(d.initializer.expression)?d.initializer.expression:null):null;};
+  const add=(e,depth=0)=>{if(!e||out.length>=40||depth>3)return;
+   if(ts.isIdentifier(e)){const arr=arrayOf(e);if(arr)for(const x of arr.elements)add(x,depth+1);else out.push(e);}
+   else if(ts.isCallExpression(e)){let c=e.expression;while(ts.isPropertyAccessExpression(c))c=c.expression;if(ts.isIdentifier(c))out.push(c);}
+   else if(ts.isObjectLiteralExpression(e)){const prop=k=>e.properties.find(p=>ts.isPropertyAssignment(p)&&ts.isIdentifier(p.name)&&p.name.text===k&&ts.isIdentifier(p.initializer));const p=prop('useClass')??prop('useExisting')??prop('provide');if(p)out.push(p.initializer);}
+   else if(ts.isSpreadElement(e))add(e.expression,depth);};
   if(expr&&ts.isArrayLiteralExpression(expr))for(const e of expr.elements)add(e);return out;};
  function nestModule(n,name){
   for(const d of ts.getDecorators(n)??[]){const e=d.expression;if(!ts.isCallExpression(e)||!ts.isIdentifier(e.expression)||e.expression.text!=='Module')continue;const arg=e.arguments[0];if(!arg||!ts.isObjectLiteralExpression(arg))return undefined;

@@ -372,3 +372,23 @@ test('tsconfig extends: in-repo bases supply baseUrl/paths; package and outside-
  assert.deepEqual(cyc.options,{baseUrl:'',paths:{'@lib/*':['packages/shared/*']}});
  assert.equal(cyc.stats.tsconfig.refused,1,'the cycle back to tsconfig.json');
 });
+test('@Module lists expand const arrays and spreads; useClass wins over the token',async t=>{
+ const index=await indexProject(await repo(t,{
+  'src/users/user.repository.ts':'export class UserRepository {}',
+  'src/users/create-user.service.ts':'export class CreateUserService {}',
+  'src/users/users.controller.ts':'export class UsersController {}',
+  'src/users/user.constants.ts':"export const USER_REPOSITORY = Symbol('USER_REPOSITORY');",
+  'src/users/users.module.ts':`import { Module } from '@nestjs/common';
+import { UserRepository } from './user.repository.js';
+import { CreateUserService } from './create-user.service.js';
+import { UsersController } from './users.controller.js';
+import { USER_REPOSITORY } from './user.constants.js';
+const controllers = [UsersController];
+const handlers = [CreateUserService] as const;
+const repositories = [{ provide: USER_REPOSITORY, useClass: UserRepository }];
+@Module({ controllers: [...controllers], providers: [...repositories, ...handlers], exports: [USER_REPOSITORY] })
+export class UsersModule {}`}));
+ const m=sym(index,'src/users/users.module.ts','UsersModule').module;
+ assert.deepEqual([m.controllers,m.providers,m.exports],[['UsersController'],['UserRepository','CreateUserService'],['USER_REPOSITORY']]);
+ assert.deepEqual(m.sources,{UsersController:'src/users/users.controller.ts',UserRepository:'src/users/user.repository.ts',CreateUserService:'src/users/create-user.service.ts',USER_REPOSITORY:'src/users/user.constants.ts'});
+});
