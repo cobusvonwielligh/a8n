@@ -94,4 +94,4 @@ jobs:
           name: marketplace-vsix
           path: release
       - name: Publish verified VSIX through Trusted Publishing
-        run: npx --yes --package @vscode/vsce@4.0.2 vsce publish --oidc --packagePath release/a8n.vsix
+        run: npx --yes --package @vscode/vsce@4.1.1 vsce publish --oidc --packagePath release/a8n.vsix

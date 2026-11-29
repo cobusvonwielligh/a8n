@@ -40,6 +40,6 @@ test('Marketplace identity matches release configuration and versioned package m
   assert.ok(guide.includes(extension.publisher+'.'+extension.name));
 });
 
-test('Marketplace release is explicitly opted in and uses job-scoped OIDC',async()=>{const release=await readFile(new URL('../.github/workflows/release.yml',import.meta.url),'utf8');assert.match(release,/id-token: write/);assert.match(release,/vsce publish --oidc --packagePath release\/a8n\.vsix/);assert.match(release,/vars\.A8N_AUTO_PUBLISH_MARKETPLACE == 'true'/);assert.doesNotMatch(release,/secrets\.VSCE_PAT/);});
+test('Marketplace release is explicitly opted in and uses job-scoped OIDC',async()=>{const release=await readFile(new URL('../.github/workflows/release.yml',import.meta.url),'utf8');assert.match(release,/id-token: write/);assert.match(release,/npx --yes --package @vscode\/vsce@4\.1\.1 vsce publish --oidc --packagePath release\/a8n\.vsix/);assert.match(release,/vars\.A8N_AUTO_PUBLISH_MARKETPLACE == 'true'/);assert.doesNotMatch(release,/secrets\.VSCE_PAT/);});
 
 test('packaged Marketplace artwork is a PNG of at least 128px and matches documented logo',async()=>{const png=await readFile(new URL('../extensions/vscode/marketplace-icon.png',import.meta.url));assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.ok(png.readUInt32BE(16)>=128);assert.equal(png.readUInt32BE(16),png.readUInt32BE(20));const readme=await readFile(new URL('../README.md',import.meta.url),'utf8');assert.match(readme,/extensions\/vscode\/marketplace-icon.png/);});
