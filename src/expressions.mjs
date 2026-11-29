@@ -73,8 +73,8 @@ export function parseValue(value) {
 }
 // The analysis pass proves mapped fields are closed scalar records. Avoid
 // checking those values twice; external request fields still go through guards.
-export function emitExpr(e, variable, fields = null) {
-    const numeric = value => emitTypedExpr(value, variable, 'number', fields);
+export function emitExpr(e, variable, fields = null, bindings = new Map()) {
+    const numeric = value => emitTypedExpr(value, variable, 'number', fields, bindings);
     switch (e.kind) {
         case 'literal': return JSON.stringify(e.value);
         case 'path': return fields && e.path.length === 1
@@ -87,8 +87,11 @@ export function emitExpr(e, variable, fields = null) {
         default: throw new Error('Invalid expression IR');
     }
 }
-export function emitTypedExpr(e, variable, type, fields = null) {
-    const expression = emitExpr(e, variable, fields);
+export const expressionKey = (e, type) => JSON.stringify([type, e]);
+export function emitTypedExpr(e, variable, type, fields = null, bindings = new Map()) {
+    const existing = bindings.get(expressionKey(e, type));
+    if (existing) return existing;
+    const expression = emitExpr(e, variable, fields, bindings);
     const proven = e.kind === 'literal' ? typeof e.value
         : e.kind === 'path' ? fields?.get(e.path[0])
         : 'number';

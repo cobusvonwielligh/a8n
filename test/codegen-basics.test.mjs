@@ -70,9 +70,49 @@ test('known mapped scalar fields compile to direct property access', async () =>
   w.connections[map.name] = {main:[[{node:'Return Apply discount',type:'main',index:0}]]};
   const {js, ts} = compile(w);
   for(const source of [js, ts]){
-    assert.match(source, /finite\(item1\.total \+ 1\)/);
-    assert.doesNotMatch(source, /read\(item1/);
+    assert.match(source, /finite\(mappedApplyDiscount\.total \+ 1\)/);
+    assert.doesNotMatch(source, /read\(mappedApplyDiscount/);
   }
   const module = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
   assert.deepEqual(module.runWorkflow({body:{amount:1200}}).body, {total:1081});
+});
+
+test('discount output reuses validated amount and the computed discount instead of re-reading and recalculating', async () => {
+  const {js,ts}=compile(fixture);
+  for(const source of [js,ts]){
+    assert.equal((source.match(/read\(input, \["body","amount"\]\)/g)??[]).length,1);
+    assert.match(source,/const amount = num\(read\(input,/);
+    assert.match(source,/const discount = finite\(amount \* 0\.1\)/);
+    assert.match(source,/const total = finite\(amount - discount\)/);
+    assert.match(source,/body: \{ amount, discount, total \}/);
+    assert.doesNotMatch(source,/const item\d+/);
+  }
+  const {runWorkflow}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  for(const amount of [-100,-0,0,999,1000,1500,1000.01]){
+    const discount=amount*(amount>=1000?0.1:0);
+    assert.deepEqual(runWorkflow({body:{amount}}).body,{amount,discount,total:amount-discount});
+  }
+});
+
+test('untaken branch data is not evaluated and accessor properties are rejected without invoking getters', async () => {
+  const w=structuredClone(fixture);
+  w.nodes[2].parameters.assignments.assignments[1].value='={{ $json.body.special }}';
+  const {js}=compile(w);
+  const {runWorkflow,WorkflowInputError}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  assert.equal(runWorkflow({body:{amount:999}}).body.total,999);
+  assert.throws(()=>runWorkflow({body:{amount:1500}}),WorkflowInputError);
+  let reads=0;
+  const body={get amount(){reads++;return 1200;}};
+  assert.throws(()=>runWorkflow({body}),WorkflowInputError);
+  assert.equal(reads,0);
+});
+
+test('reserved or colliding field names still emit valid modules', async () => {
+  const w=structuredClone(fixture);
+  const fields=w.nodes[2].parameters.assignments.assignments;
+  fields.push({id:'new',name:'return',type:'number',value:7},{id:'other',name:'input',type:'number',value:8});
+  const {js}=compile(w);
+  const {runWorkflow}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  assert.equal(runWorkflow({body:{amount:1200}}).body.return,7);
+  assert.equal(runWorkflow({body:{amount:1200}}).body.input,8);
 });
