@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { planNative, previewNative, applyNative, indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -29,6 +29,9 @@ Inspect and deliver
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
+  a8n integrate --stdin --yes               AI plan and typecheck native service integration
+  a8n integration preview --stdin           Preview declarative integration plan
+  a8n integration apply --stdin --yes       Apply verified plan and revision from preview
   a8n capabilities                          Show supported node versions
 
 Workspace and editor
@@ -214,6 +217,20 @@ async function run(args, promptOverride, sessionContext) {
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
     await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{...memory,target});
     try{await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});}catch{reportGeneration('Workflow saved, but local prompt history could not be recorded. Check workspace permissions.');}return;
+  }
+  if(cmd==='integrate'){
+    invariant(opts.stdin&&opts.yes,'E2403','Use --stdin --yes to submit integration requirements');
+    const profile=(await new Workspace().read()).profile??{};
+    const prompt=await stdinText(400000,generation.signal);
+    const provider=createProvider({provider:opts.provider??profile.provider??process.env.A8N_PROVIDER,model:opts.model??profile.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],onProgress:reportGeneration});
+    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration}));return;
+  }
+  if(cmd==='integration'){
+    invariant(opts.stdin,'E2400','Supply a JSON plan on stdin');
+    const data=JSON.parse(await stdinText(400000));
+    if(rest[0]==='preview'){print(await previewNative(process.cwd(),data));return;}
+    if(rest[0]==='apply'){invariant(opts.yes,'E2403','Review the verified integration before applying');print(await applyNative(process.cwd(),data.plan,data.revision));return;}
+    invariant(false,'E2400','Choose integration preview or apply');
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }

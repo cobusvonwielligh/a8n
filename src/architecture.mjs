@@ -1,3 +1,4 @@
+import ts from 'typescript';
 import { posix } from 'node:path';
 // Patterns are evidence rules, not claims of compiler capability.
 const groups={
@@ -48,14 +49,12 @@ export function architectureOf(ts,ast,file){
  }
  visit(ast);return {roles,imports,stores};
 }
-export function resolveImports(files){
- const paths=new Set(files.map(f=>f.path)),resolve=(from,spec)=>{
-  // Only relative imports are resolved; alias resolution needs project tsconfig.
-  if(!spec.startsWith('.'))return null;
-  const base=posix.normalize(posix.join(posix.dirname(from),spec));
-  if(base.startsWith('../')||base.startsWith('/'))return null;
-  const stem=base.replace(/\.[cm]?jsx?$/,'');
-  return [base,stem+'.ts',stem+'.tsx',stem+'.js',stem+'.mjs',stem+'.vue',base+'/index.ts',base+'/index.js'].find(p=>paths.has(p))??null;
- };
- return files.map(f=>({...f,dependencies:[...new Set((f.architecture?.imports??[]).map(i=>resolve(f.path,i.module)).filter(Boolean))]}));
+export function resolveImports(files,options={}){
+ const paths=new Set(files.map(f=>f.path)),prefix='/workspace/',dirs=new Set(['/','/workspace']);
+ for(const p of paths){let d=posix.dirname(prefix+p);while(!dirs.has(d)){dirs.add(d);d=posix.dirname(d);}}
+ const host={fileExists:p=>p.startsWith(prefix)&&paths.has(p.slice(prefix.length)),directoryExists:p=>dirs.has(p),readFile:()=>undefined,getCurrentDirectory:()=>'/workspace',getDirectories:()=>[],realpath:p=>p,useCaseSensitiveFileNames:true};
+ return files.map(f=>({...f,dependencies:[...new Set((f.architecture?.imports??[]).map(i=>{
+ const hit=ts.resolveModuleName(i.module,prefix+f.path,{moduleResolution:ts.ModuleResolutionKind.Bundler,module:ts.ModuleKind.ESNext,allowJs:true,...options,baseUrl:prefix+(options.baseUrl??'')},host).resolvedModule?.resolvedFileName;
+ return hit?.startsWith(prefix)&&paths.has(hit.slice(prefix.length))?hit.slice(prefix.length):null;
+ }).filter(Boolean))]}));
 }
