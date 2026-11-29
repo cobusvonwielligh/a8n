@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10
+
+- Use the approved PNG directly throughout the extension and README. Replace the grey activity-bar badge with the raster-derived monochrome silhouette.
+
 ## 0.1.9
 
 - Adopted the approved green ribbon identity with layered crossover shadows and woven light strand throughout the extension and documentation.

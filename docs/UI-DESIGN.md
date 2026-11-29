@@ -29,4 +29,4 @@ The primary is #00A877 and the secondary is #006047. The A8N ribbon has no cross
 
 ## Final ribbon artwork (v0.1.9)
 
-See [Brand identity](BRAND.md). The Marketplace raster uses the approved image-derived artwork; the embedded webviews use an original vector adaptation with the same ribbon silhouette and layered light strand. The activity bar uses a monochrome adaptation for native theme tinting.
+See [Brand identity](BRAND.md). The Marketplace, README and webviews use the same approved raster. The activity bar uses a monochrome contour derived from the approved artwork for native theme tinting.

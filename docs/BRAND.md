@@ -14,7 +14,7 @@ The A8N monogram combines the A, infinity-shaped 8 and N in a continuous ribbon,
 ## Assets
 
 - [Marketplace raster, 128 px](../extensions/vscode/marketplace-icon.png): image-derived approved artwork.
-- [Scalable brand adaptation](assets/marketplace-icon.svg): vector for documentation and UI.
+- [SVG compatibility wrapper](assets/marketplace-icon.svg): embeds the exact approved PNG, not a redraw.
 - [Activity bar](../extensions/vscode/icon.svg): monochrome silhouette, tinted by VS Code.
 
-The full-color raster and small-size vector adaptation are deliberately distinct: preserve the detailed artwork at larger sizes, and keep the native activity-bar glyph legible. Never stretch or recolor the mark arbitrarily.
+The README, Marketplace and all extension webviews use the same approved PNG. Only the native activity-bar glyph uses a monochrome contour derived from the approved artwork because VS Code controls its tint. Never stretch or recolor the mark arbitrarily.

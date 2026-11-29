@@ -1,4 +1,4 @@
-<p align="center"><img src="marketplace-icon.png" width="144" alt="A8N green ribbon logo"></p>
+<p align="center"><img src="marketplace-icon.png" width="128" alt="A8N green ribbon logo"></p>
 
 # A8N | Contextual JS/TS Workflow Studio
 
