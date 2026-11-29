@@ -99,6 +99,40 @@ Includes Claude's baseline retrieval test correction unchanged and stacked UI ch
 
 The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursively under test/, excluding fixture applications and generated directories. Tests still explicitly load and compile fixtures. This prevents Node from treating NestJS application decorators and parameter properties as standalone tests and avoids platform-dependent shell globbing. Pending combined CI.
 
+### Native integration: real-world validation (opt-in)
+
+`A8N_REALWORLD=1 node --test test/native-realworld.test.mjs` fetches Sairyss/domain-driven-hexagon (MIT) at commit `5c2d15a7e2d69e83dfddf28468ee9f30e02c30de` into a temp directory and verifies the SHA. Nothing is vendored. The test is skipped in the default suite and is not in CI.
+
+What the test does:
+- Applies a hand-written plan that orchestrates two existing providers. `UserRepositoryPort` is bound through its DI token (`@Inject(USER_REPOSITORY)`), and `CreateUserService.execute` is a CQRS command handler. A presence guard registers a user only when `findOneByEmail` returns null.
+
+Proven on a Windows host, Node 24.22.1:
+- The repository typechecks with 0 diagnostics both before and after apply, using its own tsconfig (5 `paths` aliases).
+- The new file is formatted by the repository's own Prettier 2.8.8 and `.prettierrc`.
+- The `UserModule` diff is exactly two added lines: an import and a provider after `...mappers`. Nothing is removed or reprinted.
+- The repository's own Jest 28.1.3 and ts-jest 28.0.8 passed 2 of 2 tests, both in a hand-written proof using the real Nest 9.4.3 container:
+  - The workflow resolves from the **modified** `UserModule` and runs the real `CreateUserService` and `UserEntity.create`. Only the repository port and unrelated infrastructure are faked: `USER_REPOSITORY` is overridden, and `useMocker` stubs the rest, such as the database pool and the console.
+  - An existing user is returned without creating a new one.
+- Rollback leaves every tracked file byte-identical and leaves no generated files.
+
+Not reproducible:
+- The repository has no lockfile, and its declared peers conflict (slonik versus @slonik/migrator). `npm ci` is impossible, and plain `npm install` fails with ERESOLVE. The test installs with `npm install --legacy-peer-deps`, so dependency versions are resolved at run time; the test prints them.
+
+General fixes found here, each covered by `test/native-ports.test.mjs` on a small fixture:
+- Token-bound ports, with interface methods including inherited generic interfaces.
+- Spread provider lists.
+- `execute` no longer reserved.
+- Presence-check guards with narrowing.
+- `UNUSED_SERVICE` diagnostic.
+- `tsconfig` `extends` confined to the project root.
+- CRLF module files.
+- `@Inject` in the fake runtime.
+
+Still unverified:
+- Index retrieval of `*.di-tokens.ts` files. These are excluded by the index's sensitive-path policy ('tokens'), so `planNative` cannot ground a token file through retrieval; only frozen plans reach them.
+- Generated specs for conditional plans.
+- Any second real-world repository.
+
 ### Native integration: real-runtime proof (opt-in) and crash recovery
 
 Live-proven on a Windows dev host (Node 24.22.1) with `A8N_REAL_RUNTIME=1 node --test test/native-real-runtime.test.mjs`. The test needs network access for `npm ci` from committed lockfiles. It is skipped in the default `npm test` and is **not in CI**; adding it as a CI job is proposed for Codex.
