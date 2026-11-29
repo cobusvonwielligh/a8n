@@ -7,12 +7,13 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
+const { setupWizard, executionDefaults } = require('./setup.cjs');
 const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
 const { integrationFiles,previewSummary,reviewText,applySummary } = require('./integration-review.cjs');
 
 const { secretName, cliEnvironment, commandDiagnostic } = require('./cli-environment.cjs');
 
-const actions = ['start','installNode','configure','select','adopt','generate','team','team10','local','preview','canvas','profile','testProvider','integrate','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
+const actions = ['setup','run','start','installNode','configure','select','adopt','generate','team','team10','local','preview','canvas','profile','testProvider','integrate','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
 function activate(context) {
   const log = vscode.window.createOutputChannel('A8N');
   context.subscriptions.push(log);
@@ -102,7 +103,7 @@ function activate(context) {
       const page=JSON.parse(await cli(['n8n','list','--url',canonical],{A8N_N8N_TEST_KEY:actual}));
       if(!Array.isArray(page.workflows))throw new Error('Invalid n8n workflow list');
       await context.secrets.store(secretName(root(),canonical),actual);await context.workspaceState.update('n8nUrl',canonical);
-      n8nLabel='Connected';result('n8n connected · '+page.workflows.length+(page.nextCursor?'+':'')+' accessible workflows.');
+      n8nLabel='Connected';result('n8n connected · '+page.workflows.length+(page.nextCursor?'+':'')+' accessible workflows.');return true;
     }catch(error){n8nLabel='Connection failed';throw error;}finally{refresh();}
   }
   async function adopt() {
@@ -148,6 +149,12 @@ function activate(context) {
     const rounds=teamSize===1?1:2;if(!rounds)return;
     const configured=JSON.parse(await cli(['workspace','profile','--provider',provider,'--model',model.trim(),'--team-size',String(teamSize),'--rounds',String(rounds)]));
     setModelLabel(configured);result('AI profile saved. Use Test to check the model connection.');return configured;
+  }
+  async function setup(){
+    const settings=await setupWizard({window:vscode.window,current:context.workspaceState.get('executionDefaults'),configureModel:profile,configureRemote:configure});
+    if(!settings)return;
+    await context.workspaceState.update('executionDefaults',settings);
+    result('Setup saved · '+(settings.mode==='remote'?'linked n8n sandbox':'local native execution')+'. Open Run to use your default input.');
   }
   async function generate(f,size,draft) {
     const state=JSON.parse(await cli(['workspace','status']));let p=state.profile;setModelLabel(p);
@@ -246,12 +253,15 @@ function activate(context) {
     const base=built.manifest.framework?'integration':'workflow';
     await vscode.window.showTextDocument(vscode.Uri.file(path.join(built.output,base+(target.effective.language==='javascript'?'.mjs':'.ts'))));
   }
-  async function canvas(f){
+  async function canvas(f,openRun=false){
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
     let pending=Promise.resolve(),disposed=false;
     const post=m=>panel.webview.postMessage(m);
-    let lastEdit;
-    const showGraph = graph => post({ type: 'graph', graph, canUndo: !!lastEdit && lastEdit.undo.revision === graph.revision });
+    let lastEdit,initial=true;
+    const showGraph = graph => {
+      const run=initial?{...executionDefaults(context.workspaceState.get('executionDefaults')),open:openRun}:undefined;
+      initial=false;return post({type:'graph',graph,canUndo:!!lastEdit&&lastEdit.undo.revision===graph.revision,...(run?{run}:{})});
+    };
     const reload = async () => showGraph(JSON.parse(await cli(['editor', 'snapshot', f])));
     async function handle(m){if(disposed||!m||typeof m!=='object')return;try{guard();saved(f);
       if(m.action==='refresh')await reload();
@@ -317,6 +327,7 @@ function activate(context) {
       }
       if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback','integrationSourceGraph'].includes(name)){await integrationAction(name);return;}
       if(name==='integrate'){await integrate(draft);return;}
+      if(name==='setup'){await setup();return;}
       if(name==='configure'){await configure();return;}
       if(name==='testN8n'){n8nLabel='Testing…';refresh();try{const page=JSON.parse(await cli(['n8n','list']));if(!Array.isArray(page.workflows))throw new Error('Invalid workflow list');n8nLabel='Connected';result('n8n connection verified · '+page.workflows.length+(page.nextCursor?'+':'')+' accessible workflows.');}catch(error){n8nLabel='Connection failed';throw error;}return;}
       if(name==='select'){await select();return;}
@@ -325,7 +336,7 @@ function activate(context) {
       if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await vscode.window.showInformationMessage('Test workflow generation with '+p.provider+' using a bundled example? This may incur API charges. No project data is sent or changed.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Testing A8N provider',cancellable:true},(progress,token)=>cli(['provider-test','--provider',p.provider,'--model',p.model,'--workflow-test','--yes'],{...auth,...timeoutEnvironment()},undefined,{progress,token}));if(response!==undefined){recordProgress('Model produced a compiler-compatible example workflow.');result('Example generation verified. Your project and team review still require their own validation.');}return;}
       let selected=await sharedSelection();if(!selected)return;
       const f=await contained(selected);saved(f);
-      if(name==='canvas'){await canvas(f);return;}
+      if(name==='canvas'||name==='run'){await canvas(f,name==='run');return;}
       if(name==='history'){const out=await cli(['workspace','history',f]);result(out);return;}
       if(name==='local'){await vscode.window.showTextDocument(vscode.Uri.file(f));return;}
       if(name==='preview'){
@@ -379,7 +390,7 @@ function activate(context) {
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,nativePreview:nativePreview?{...previewSummary(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,executionMode:executionDefaults(context.workspaceState.get('executionDefaults')).mode,nativePreview:nativePreview?{...previewSummary(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;

@@ -1,0 +1,27 @@
+{
+  "seed": 20261129,
+  "generatedSamples": 32,
+  "threshold": 100,
+  "boundaries": [
+    { "name": "below-zero", "input": { "body": { "amount": -1, "label": "alpha", "active": true } }, "and": false, "or": true },
+    { "name": "negative-half", "input": { "body": { "amount": -0.5, "label": "beta", "active": false } }, "and": false, "or": false },
+    { "name": "zero", "input": { "body": { "amount": 0, "label": "alpha", "active": false } }, "and": false, "or": false },
+    { "name": "rounding-half", "input": { "body": { "amount": 0.5, "label": "beta", "active": true } }, "and": false, "or": true },
+    { "name": "just-below-threshold", "input": { "body": { "amount": 99.5, "label": "alpha", "active": false } }, "and": false, "or": false },
+    { "name": "threshold", "input": { "body": { "amount": 100, "label": "beta", "active": true } }, "and": true, "or": true },
+    { "name": "just-above-threshold", "input": { "body": { "amount": 100.5, "label": "alpha", "active": false } }, "and": false, "or": true },
+    { "name": "above-threshold", "input": { "body": { "amount": 101, "label": "beta", "active": true } }, "and": true, "or": true }
+  ],
+  "comparisons": [
+    { "name": "number.equals", "type": "number", "operation": "equals", "right": 7, "inputs": [6, 7, 8] },
+    { "name": "number.notEquals", "type": "number", "operation": "notEquals", "right": 7, "inputs": [6, 7, 8] },
+    { "name": "number.gt", "type": "number", "operation": "gt", "right": 7, "inputs": [6, 7, 8] },
+    { "name": "number.gte", "type": "number", "operation": "gte", "right": 7, "inputs": [6, 7, 8] },
+    { "name": "number.lt", "type": "number", "operation": "lt", "right": 7, "inputs": [6, 7, 8] },
+    { "name": "number.lte", "type": "number", "operation": "lte", "right": 7, "inputs": [6, 7, 8] },
+    { "name": "string.equals", "type": "string", "operation": "equals", "right": "alpha", "inputs": ["alpha", "beta"] },
+    { "name": "string.notEquals", "type": "string", "operation": "notEquals", "right": "alpha", "inputs": ["alpha", "beta"] },
+    { "name": "boolean.equals", "type": "boolean", "operation": "equals", "right": true, "inputs": [false, true] },
+    { "name": "boolean.notEquals", "type": "boolean", "operation": "notEquals", "right": true, "inputs": [false, true] }
+  ]
+}
