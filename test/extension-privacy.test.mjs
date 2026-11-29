@@ -34,3 +34,10 @@ test('unknown stderr and subprocess signals never expose raw diagnostics', () =>
 test('unlinked n8n and native errors give actionable safe hints',()=>{for(const [code,hint] of [['E2402',/local only/],['E2901',/file or directory/],['E2902',/permissions/],['E2905',/JSON/]]){const d=privacy.commandDiagnostic('prompt',JSON.stringify({error:code,message:'private-token'}));assert.equal(d.code,code);assert.match(d.message,hint);assert.doesNotMatch(d.message,/private-token/);}assert.equal(privacy.commandDiagnostic('prompt','unknown').code,'E2900');});
 
 test('build diagnostics provide safe conflict recovery without exposing raw paths or messages',()=>{for(const [code,reason] of [['E2300','artifact-conflict'],['E2300','manifest-conflict'],['E2300','previous-http'],['E2600','previous-context'],['E2821','previous-framework']]){const d=privacy.commandDiagnostic('build',JSON.stringify({error:code,message:'private-token',details:{reason,artifact:'private-token'}}));assert.equal(d.recovery,'new-output');assert.match(d.message,/new folder/);assert.doesNotMatch(d.message,/private-token/);}assert.equal(privacy.commandDiagnostic('build',JSON.stringify({error:'E2821',details:{reason:'unrecognised'}})).recovery,undefined);});
+
+test('explicit target diagnostics explain ambiguity and unsupported component formats safely',()=>{
+ for(const [code,reason,pattern] of [['E2820','ambiguous-framework',/one output framework/],['E2820','ambiguous-language',/not both/],['E2820','unsupported-component',/JSX and TSX/],['E2821','unsupported-framework',/no standalone adapter/]]){
+  const d=privacy.commandDiagnostic('prompt',JSON.stringify({error:code,message:'private-token',details:{reason}}));
+  assert.match(d.message,pattern);assert.doesNotMatch(d.message,/private-token/);
+ }
+});

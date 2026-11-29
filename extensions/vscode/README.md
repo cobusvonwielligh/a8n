@@ -30,7 +30,7 @@ A8N protects API keys in VS Code SecretStorage. AI requests may include prompt h
 
 ## Project context and AI setup
 
-Detect known technologies from repository metadata, or choose the stack manually. Select a native adapter (Express, Fastify, Next.js or Hono), or core library output. Other detected technologies influence design guidance only. Save optional system instructions before sending. The compiler's deterministic constraints remain in force. Use AI provider setup and Test before your first request. Local Ollama needs no API key; hosted APIs normally require their own credentials. Review generated handlers and mount them in your application; authentication and request limits remain the host's responsibility.
+Detect known technologies from repository metadata, or choose the stack manually. Select a generated adapter (Express, Fastify, Next.js, Hono, React, Vue or Svelte), or core library output. Explicit output requirements in a successful prompt (for example, `in the context of React using TypeScript`) override defaults for that workflow. React hooks, Vue composables and Svelte controllers accept an existing API transport; they do not bundle the server workflow or invent an endpoint. JSX/TSX component generation is not supported. Other detected technologies influence design guidance only. Save optional system instructions before sending. The compiler's deterministic constraints remain in force. Use AI provider setup and Test before your first request. Local Ollama needs no API key; hosted APIs normally require their own credentials. Review generated handlers and mount them in your application; authentication and request limits remain the host's responsibility.
 
 ## Prompt workflow (v0.1.8)
 

@@ -49,7 +49,7 @@ def technology_button(container, label):
     return container.locator("button").filter(has_text=re.compile(rf"^{re.escape(label)}$"))
 
 
-def exercise_frontends(page, workspace, playwright, webview):
+def exercise_frontends(page, workspace, playwright, webview, engine):
     evidence = Path(os.environ["A8N_CANVAS_EVIDENCE"])
     evidence.mkdir(parents=True, exist_ok=True)
     report = {"source": "installed VSIX", "model": "deterministic loopback fixture",
@@ -211,6 +211,28 @@ def exercise_frontends(page, workspace, playwright, webview):
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+    shutil.copy(FIXTURE / 'standalone-transport.ts', workspace / 'standalone-transport.ts')
+    # Compile the standalone adapters using the actual installed VSIX engine.
+    # Browser fixtures consume both JS and TS versions, not a recreated template.
+    for _, tech, _, _, _ in TARGETS:
+        output = workspace / "standalone" / tech
+        result = subprocess.run(["node", str(engine / "bin/a8nexus.mjs"), "build",
+                                 str(engine / "examples/discount/workflow.json"),
+                                 "--framework", tech, "--out", str(output)],
+                                cwd=workspace, check=True, timeout=60, capture_output=True, text=True)
+        manifest = json.loads(result.stdout)["manifest"]
+        assert manifest["framework"] == tech, manifest
+        # Check against the actual framework dependencies installed above, rather
+        # than the offline signature fixture used in the packaging proof.
+        subprocess.run(["node", str(engine / "node_modules/typescript/bin/tsc"),
+                        "--strict", "--noEmit", "--skipLibCheck", "--target", "ES2022",
+                        "--module", "NodeNext", "--moduleResolution", "NodeNext",
+                        str(output / "integration.ts")], cwd=workspace, check=True, timeout=60)
+        case = next(x for x in report["cases"] if x["framework"].lower() == tech)
+        case["standalone"] = {"typescript": hashlib.sha256((output / "integration.ts").read_bytes()).hexdigest(),
+                              "javascript": hashlib.sha256((output / "integration.mjs").read_bytes()).hexdigest(),
+                              "realFrameworkTypecheck": True, "browser": False}
+    save()
     # Compile a real Svelte component with the installed Svelte compiler.
     subprocess.run(["node", "--input-type=module", "-e",
                     "import {compile} from 'svelte/compiler'; import {readFileSync,writeFileSync} from 'node:fs'; writeFileSync('checkout.svelte.mjs',compile(readFileSync('checkout.svelte','utf8'),{filename:'checkout.svelte',generate:'client'}).js.code);"],
@@ -254,6 +276,7 @@ def exercise_frontends(page, workspace, playwright, webview):
                     section.get_by_role("button", name="Checkout", exact=True).click()
                     expect(result).to_have_text("customer:19")
                     case["browser"] = True
+                    case["standalone"]["browser"] = True
                     case["observed"] = ["customer:19", "error: declined", "customer:19"]
                     generated_evidence = evidence / (tech + "-generated.ts")
                     assert hashlib.sha256(generated_evidence.read_bytes()).hexdigest() == case["sha256"]
@@ -264,7 +287,7 @@ def exercise_frontends(page, workspace, playwright, webview):
                 app.screenshot(path=evidence / "frontend-browser.png")
                 report["passed"] = True
                 save()
-                print("Installed VSIX -> applied generated TypeScript -> real React/Vue/Svelte browser success, rejection and recovery passed.")
+                print("Installed VSIX -> native TypeScript and standalone JS/TS -> real React/Vue/Svelte browser success, rejection and recovery passed.")
             except BaseException:
                 app.screenshot(path=evidence / "frontend-browser-failure.png")
                 report["pageErrors"] = errors

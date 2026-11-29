@@ -19,7 +19,7 @@ import { emitNestSpec, runnerOf } from './native-emit-spec.mjs';
 import { unifiedDiff, registerProvider, safeTarget, writePatch, rollbackPatch, backupDir, pendingPatches, withNativeLock } from './native-patch.mjs';
 import { readRecord, writeRecord, unwindRecord, merge3 } from './native-sync.mjs';
 import { planGraph } from './native-graph.mjs';
-import { defaultTarget, validateTarget, detectTechnologies, nativeTargetPreferences, systemGuidance } from './repo-target.mjs';
+import { defaultTarget, validateTarget, detectTechnologies, nativeTargetPreferences, promptTargetIntent, technologyCatalog, systemGuidance } from './repo-target.mjs';
 import { nativeSpecPlacement, nativeStructureContext } from './context-conventions.mjs';
 const id=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!['constructor','prototype','__proto__','default','services','return','await','class','let','var','const','function','new','import','export','this'].includes(s);
 const fileName=s=>typeof s==='string'&&/^[A-Za-z0-9_@./()-]+\.ts$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
@@ -221,7 +221,23 @@ export function retrievalFeedback(plan,diagnostics=[],errors=[]){
 }
 export async function planNative(provider,root,prompt,{signal,onProgress=()=>{},retrieve=retrieveProject,expand=false,target=defaultTarget()}={}){
  const settings=validateTarget(target);
- const project=nativeTargetPreferences(settings,await detectTechnologies(root));
+ const detected=await detectTechnologies(root);
+ const requested=promptTargetIntent(prompt);
+ invariant(requested.language!=='javascript','E2940','Project-native integration emits TypeScript only; use standalone JavaScript generation');
+ const project=nativeTargetPreferences(settings,detected);
+ const clientTargets={react:'react-hook',vue:'vue-composable',svelte:'svelte-controller'};
+ const requiredClient=clientTargets[requested.adapter];
+ if(requiredClient){
+  invariant(detected.technologies.includes(requested.adapter),'E2940','Requested client framework is not detected in this repository');
+  if(!project.technologies.includes(requested.adapter)){
+   project.technologies.push(requested.adapter);
+   const tech=technologyCatalog.find(t=>t.id===requested.adapter);
+   project.guidance.push(tech.label+': '+tech.guidance);
+  }
+  project.preferredTarget=requiredClient;
+  if(!project.availableTargets.includes(requiredClient))project.availableTargets.push(requiredClient);
+  project.requiredTarget=requiredClient;
+ }
  const index=await indexProject(root);let context=expand&&retrieve===retrieveProject?await retrieveProjectExpanded(index,prompt,{provider,signal}):retrieve(index,prompt);
  const expansion=context.expansion?.terms?.length?{expansion:context.expansion.terms,lexicon:false}:{};
  invariant(context.items.length,'E2940','No relevant indexed symbols');
@@ -239,6 +255,7 @@ export async function planNative(provider,root,prompt,{signal,onProgress=()=>{},
   if(plan?.unsupported===true)throw new NexusError('E2940','No supported integration plan found');
   try{
    invariant(plan&&Array.isArray(plan.services)&&fileRefs(plan).every(s=>allowed.has(s?.file)),'E2940','Plan uses symbols outside retrieved context');
+   invariant(!requiredClient||(plan?.version===2&&plan.target===requiredClient),'E2940','Plan does not match the explicitly requested client framework',{code:'TARGET_MISMATCH'});
    onProgress('Typechecking native integration against project');
    lastPreview=await previewNative(root,plan);
    signal?.throwIfAborted();

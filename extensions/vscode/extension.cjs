@@ -260,10 +260,10 @@ function activate(context) {
     const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await vscode.window.showTextDocument(vscode.Uri.file(first));
   }
   async function compileSelected(f){
-    const target=JSON.parse(await cli(['workspace','target']));
+    const target=JSON.parse(await cli(['workspace','target',f]));
     const format=vscode.workspace.getConfiguration('a8nexus').get('formatWithProjectPrettier',true)?'auto':'none';
     const file=await contained(f);
-    const args=['build',file,'--format',format,...(target.effective.adapter?['--framework',target.effective.adapter]:[])];
+    const args=['build',file,'--format',format,'--framework',target.effective.adapter??'none'];
     let built;
     try{built=JSON.parse(await cli(args));}
     catch(error){
@@ -276,7 +276,7 @@ function activate(context) {
     }
     const base=built.manifest.framework?'integration':'workflow';
     const generated=await contained(path.join(built.output,base+(target.effective.language==='javascript'?'.mjs':'.ts')));
-    const message='Code generated: '+path.relative(root(),generated)+(built.manifest.formatter?' · Prettier '+built.manifest.formatter.version:'');
+    const message='Code generated: '+path.relative(root(),generated)+' · '+(built.manifest.framework??'core library')+' · '+(target.effective.language==='javascript'?'JavaScript':'TypeScript')+(built.manifest.formatter?' · Prettier '+built.manifest.formatter.version:'');
     result(message);
     await vscode.window.showTextDocument(vscode.Uri.file(generated));
     return message;

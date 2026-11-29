@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2
+
+- Carry explicit workflow framework and language requirements from prompt synthesis into subsequent code generation, ahead of repository defaults, without changing global settings.
+- Emit React hooks, Vue composables and Svelte controllers in JavaScript and TypeScript using caller-supplied API transport; keep workflow execution separate from browser code. Preserve existing HTTP adapters and core output.
+- Reject ambiguous output requests and unsupported component formats with actionable messages; retain per-workflow intent across bounded prompt history. Native frontend planning verifies the requested target against indexed declarations.
+- Expand regression coverage across supported framework/language/format combinations, installed VS Code prompt-to-code, actual React/Vue/Svelte browser fixtures, parser recovery and v0.4.1 managed-output migration.
+- Native repository integration remains TypeScript only. JSX/TSX component emission, arbitrary framework support and hosted provider end-to-end coverage are not claimed.
+
 ## 0.4.1
 
 - Restore managed build upgrades from v0.3.0 and v0.4.0, resolving a manifest compatibility cause of E2300.

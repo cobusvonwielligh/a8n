@@ -1,7 +1,10 @@
 <script>
   import { services } from './src/client/api.ts';
+  import { transport, combineOperations } from './standalone-transport.ts';
+  import { createWorkflowController as createTs } from './standalone/svelte/integration.ts';
+  import { createWorkflowController as createJs } from './standalone/svelte/integration.mjs';
   import { createCheckout } from './src/client/controllers/checkout.ts';
-  const operation = createCheckout(services);
+  const operation = combineOperations(createCheckout(services), createTs(transport), createJs(transport));
   let result = $state('ready');
   async function run(id) {
     result = 'working';

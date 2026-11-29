@@ -9,6 +9,7 @@ import { planNative, previewNative, applyNative, rollbackNative, discardNative, 
 import { graphToPlan } from '../src/native-graph.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
+import { defaultTarget, promptTargetIntent, resolvePromptTarget } from '../src/repo-target.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
 import { readJson, writeJson, invariant, hash } from '../src/util.mjs';
 const examplePath = fileURLToPath(new URL('../examples/discount/workflow.json', import.meta.url));
@@ -26,7 +27,7 @@ Create and revise
 Inspect and deliver
   a8n check FILE                            Check compiler compatibility
   a8n inspect FILE                          Inspect graph and compatibility
-  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono] [--format auto|prettier|none] [--diff]
+  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|none|express|fastify|next|hono|react|vue|svelte] [--format auto|prettier|none] [--diff]
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
@@ -197,7 +198,7 @@ async function run(args, promptOverride, sessionContext) {
       print({stats:index.stats,engine:evidence.engine,bytes:evidence.bytes,items:evidence.items});return;
     }
     if(action==='status'){print(await ws.status());return;}
-    if(action==='target'){invariant(!opts.stdin||opts.yes,'E2403','Use --stdin --yes to save context settings');print(await ws.target(opts.stdin?JSON.parse(await stdinText(64000)):undefined));return;}
+    if(action==='target'){invariant(!opts.stdin||opts.yes,'E2403','Use --stdin --yes to save context settings');print(await ws.target(opts.stdin?JSON.parse(await stdinText(64000)):undefined,{file}));return;}
     if (action === 'cache-clear') {
       await modelCache({ ...process.env, A8N_MODEL_CACHE: 'clear' }, process.cwd())(null);
       print({ cleared: true });
@@ -228,10 +229,12 @@ async function run(args, promptOverride, sessionContext) {
     const provider=opts.provider??profile.provider??process.env.A8N_PROVIDER, model=opts.model??profile.model??process.env.A8N_MODEL;
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
-    const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
+    const entries=await ws.history(selected.relative);
+    const memory = promptHistory(entries, prompt, process.env.A8N_HISTORY_BYTES);
     requireSupportedIntent(prompt);
     reportGeneration('Refreshing local repository symbol index');
-    const target=await ws.target(undefined,{includeIndex:false});
+    const target=await ws.target(undefined,{includeIndex:false,prompts:[...entries,prompt]});
+    reportGeneration('Output target: '+(target.effective.adapter??'core library')+' · '+(target.effective.language??'TypeScript default'));
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
     await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[]),...(opts['max-requests']?['--max-requests',opts['max-requests']]:[]),...(opts['max-concurrency']?['--max-concurrency',opts['max-concurrency']]:[])],prompt,{...memory,target});
     try{await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});}catch{reportGeneration('Workflow saved, but local prompt history could not be recorded. Check workspace permissions.');}return;
@@ -316,7 +319,12 @@ async function run(args, promptOverride, sessionContext) {
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
     const repository=opts.context?retrieveProject(await indexProject(opts.context),prompt):undefined;
     if(repository)reportGeneration('Retrieved '+repository.items.length+' relevant repository files ('+repository.engine+')');
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history,repository} : opts.context ? {...(await new Workspace(opts.context).target(undefined,{includeIndex:false})).effective,repository} : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
+    const explicit=sessionContext?{}:promptTargetIntent(prompt);
+    const hasExplicit=explicit.adapter!==undefined||explicit.language!==undefined;
+    const directWorkspace=new Workspace(opts.context??process.cwd());
+    // Without --context, send only explicit output intent, not repository metadata.
+    const directTarget=sessionContext?undefined:opts.context?(await directWorkspace.target(undefined,{includeIndex:false,prompts:[prompt]})).effective:hasExplicit?resolvePromptTarget(defaultTarget(),{technologies:[],language:null,moduleSystem:null},[prompt]):undefined;
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history,repository} : opts.context ? {...directTarget,repository} : directTarget ? {project:directTarget} : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
@@ -352,13 +360,29 @@ async function run(args, promptOverride, sessionContext) {
       generation.signal.throwIfAborted();
       await writeJson(f, workflow);
     });
+    if(!sessionContext&&hasExplicit){
+      try{await directWorkspace.record(f,{prompt,workflowHash:hash(await readJson(f)),provider:provider.provider,model:provider.model,teamSize:opts.team?Number(opts['team-size']??5):1});}
+      catch{reportGeneration('Workflow saved, but explicit output intent could not be recorded locally. Use --framework when building.');}
+    }
     print({ workflow: f, nodes: workflow.nodes.length, verified: false, ...(opts.team ? { teamReport: `${f}.team-report.json`, nativeAcceptance: true } : {}) }); return;
   }
   if (cmd === 'inspect') { print(inspectDraft(await readJson(f))); return; }
   if (cmd === 'check') { const ir = analyse(await readJson(f)); if (human) summary('Compatible', ir.name + ' · POST /' + ir.graph.path);
     else print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
   if (cmd === 'build') {
-    const framework=opts.framework==='auto'?(await new Workspace().target()).effective.adapter??undefined:opts.framework;
+    let framework=opts.framework;
+    if(framework==='none')framework=undefined;
+    else if(framework==='auto'||framework===undefined){
+      const ws=new Workspace();
+      if(framework==='auto')framework=(await ws.target(undefined,{includeIndex:false,file:f})).effective.adapter??undefined;
+      else{
+        const entries=await ws.history(f).catch(e=>{if(e.code==='E2800')return [];throw e;});
+        if(entries.length){
+          const target=(await ws.target(undefined,{includeIndex:false,prompts:entries})).effective;
+          if(target.requestedAdapter!==undefined)framework=target.adapter??undefined;
+        }
+      }
+    }
     const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', framework, format:opts.format??'none', diff:opts.diff });
     if (opts.diff) process.stdout.write(build.patch);
     else if (human) summary('Built', Object.keys(build.manifest.artifacts).length + ' artifacts → ' + build.output);

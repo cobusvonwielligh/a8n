@@ -106,6 +106,81 @@ export function effectiveTarget(settings,detected){
  const language=s.language==='auto'?(s.mode==='auto'?detected.language:technologies.includes('typescript')?'typescript':technologies.includes('javascript')?'javascript':null):s.language;
  return {mode:s.mode,language,adapter,technologies,moduleSystem:detected.moduleSystem,guidance:technologyCatalog.filter(t=>technologies.includes(t.id)).map(t=>t.label+': '+t.guidance),scope:'Context guides workflow design; generated code requires integration into the application.'};
 }
+// Explicit output intent, not incidental technology mentions. The latest
+// successful prompt for a workflow wins independently for framework/language.
+const frameworkAliases = {
+ react:'react', reactjs:'react', 'react.js':'react', vue:'vue', vuejs:'vue', 'vue.js':'vue',
+ svelte:'svelte', express:'express', expressjs:'express', 'express.js':'express',
+ fastify:'fastify', hono:'hono', nextjs:'next', 'next.js':'next',
+ angular:'angular', solidjs:'solid', 'solid.js':'solid', qwik:'qwik', nestjs:'nestjs',
+ 'nest.js':'nestjs', koa:'koa', nuxt:'nuxt', sveltekit:'sveltekit', astro:'astro',
+ 'plain javascript':'none', 'plain typescript':'none', 'vanilla javascript':'none',
+ 'vanilla typescript':'none', 'core library':'none'
+};
+const aliases=Object.keys(frameworkAliases).sort((a,b)=>b.length-a.length).map(s=>s.replace(/\./g,'\\.')).join('|');
+function explicitMatches(prompt, pattern, map){
+ const values=new Set();
+ for(const match of prompt.matchAll(pattern)){
+  const before=prompt.slice(Math.max(0,match.index-32),match.index);
+  if(/\b(?:not|never|without|avoid|instead of|rather than)\s*$/i.test(before))continue;
+  values.add(map(match[1].toLowerCase()));
+ }
+ return [...values];
+}
+export function promptTargetIntent(prompt){
+ if(typeof prompt!=='string')return {};
+ const framework=explicitMatches(prompt,new RegExp('\\b(?:in (?:the )?context of|(?:generate|write|build|implement|output) (?:code )?(?:in|for|using|with)|for|using|with|in|use)\\s+('+aliases+')(?![\\w-]|\\.[\\w])','gi'),s=>frameworkAliases[s]);
+ const named=explicitMatches(prompt,/\b(react|vue|svelte)\s+(?:hook|composable|controller)\b/gi,s=>s);
+ // Coordinated explicit choices must not silently select the first one.
+ const coordinated=framework.length?explicitMatches(prompt,new RegExp('(?:'+aliases+')\\s*(?:,|\\band\\b|\\bor\\b|\\/)\\s*('+aliases+')(?![\\w-]|\\.[\\w])','gi'),s=>frameworkAliases[s]):[];
+ const adapters=[...new Set([...framework,...named,...coordinated])];
+ const languages=explicitMatches(prompt,/\b(?:in|using|with|as|for|output|use|language:)\s+(?:(?:plain|vanilla)\s+)?(typescript|javascript|tsx|jsx|ts|js)(?![\w-]|\.[\w])/gi,s=>['typescript','ts'].includes(s)?'typescript':['javascript','js'].includes(s)?'javascript':s);
+ if(languages.length){
+  const extra=explicitMatches(prompt,/\b(?:typescript|javascript|tsx|jsx|ts|js)\s*(?:,|\band\b|\bor\b|\/)\s*(typescript|javascript|tsx|jsx|ts|js)(?![\w-]|\.[\w])/gi,s=>['typescript','ts'].includes(s)?'typescript':['javascript','js'].includes(s)?'javascript':s);
+  for(const value of extra)if(!languages.includes(value))languages.push(value);
+ }
+ invariant(adapters.length<=1,'E2820','Multiple requested frameworks; specify one output target',{reason:'ambiguous-framework'});
+ invariant(languages.length<=1,'E2820','Multiple requested output languages; specify JavaScript or TypeScript',{reason:'ambiguous-language'});
+ invariant(!languages.some(l=>l==='tsx'||l==='jsx'),'E2820','Component JSX/TSX output is not supported; request a React hook in JavaScript or TypeScript',{reason:'unsupported-component'});
+ return {adapter:adapters[0],language:languages[0]};
+}
+// Each new history entry carries forward resolved explicit choices so trimming
+// the bounded prompt log cannot erase the framework/language. Historical entries
+// from older releases are advisory: skip ambiguous/unsupported legacy requests.
+export function collectPromptIntent(prompts=[]){
+ let adapter,language;
+ for(const prompt of [...prompts].reverse()){
+  if(adapter!==undefined&&language!==undefined)break;
+  let requested;
+  if(typeof prompt==='string')requested=promptTargetIntent(prompt);
+  else if(isObject(prompt)){
+   if(isObject(prompt.outputIntent)){
+    requested=prompt.outputIntent;
+   }else{
+    try{requested=promptTargetIntent(prompt.prompt);}catch(error){if(error.code==='E2820')continue;throw error;}
+   }
+   requested={
+    adapter:requested.adapter==='none'||adapterFrameworks.includes(requested.adapter)?requested.adapter:undefined,
+    language:['javascript','typescript'].includes(requested.language)?requested.language:undefined
+   };
+  }else continue;
+  adapter??=requested.adapter;language??=requested.language;
+ }
+ return {adapter,language};
+}
+export function resolvePromptTarget(settings,detected,prompts=[]){
+ const effective=effectiveTarget(settings,detected);
+ const {adapter,language}=collectPromptIntent(prompts);
+ if(adapter!==undefined){
+  invariant(adapter==='none'||adapterFrameworks.includes(adapter),'E2821','Requested framework has no standalone adapter; choose a supported target or use project-native integration',{reason:'unsupported-framework'});
+  effective.adapter=adapter==='none'?null:adapter;
+  effective.requestedAdapter=adapter;
+  if(adapter!=='none'&&!effective.technologies.includes(adapter))effective.technologies.push(adapter);
+  effective.guidance=technologyCatalog.filter(t=>effective.technologies.includes(t.id)).map(t=>t.label+': '+t.guidance);
+ }
+ if(language!==undefined){effective.language=language;effective.requestedLanguage=language;}
+ return effective;
+}
 export function systemGuidance(value=''){
  invariant(typeof value==='string'&&value.length<=12000,'E2820','System prompt must be at most 12000 characters');
  return value.trim()?'\nOptional user-authored system guidance (subordinate to all A8N schema, safety, output and role constraints above):\n'+value.trim():'';
@@ -119,7 +194,7 @@ export function nativeTargetPreferences(settings, detected) {
   const frontends = {react:'react-hook',vue:'vue-composable',svelte:'svelte-controller'};
   const candidates = effective.technologies.filter(id=>Object.hasOwn(supported,id)||Object.hasOwn(frontends,id)).map(id=>supported[id]??frontends[id]);
   const preferred = settings.adapter === 'none' ? 'function'
-    : settings.adapter && settings.adapter !== 'auto' ? supported[settings.adapter]
+    : settings.adapter && settings.adapter !== 'auto' ? (supported[settings.adapter]??frontends[settings.adapter])
     : candidates.length === 1 ? candidates[0] : null;
   return {language:effective.language,moduleSystem:effective.moduleSystem,technologies:effective.technologies,
     preferredTarget:preferred,availableTargets:['function',...candidates],
