@@ -22,3 +22,5 @@ test('advanced canvas actions and exact coordinates are disclosed on demand, scr
  const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
  assert.doesNotThrow(()=>new vm.Script(script));
 });
+
+test('raw execution input accepts objects, rejects malformed and non-object payloads',()=>{for(const value of ['{','null','[]','42','"x"'])assert.throws(()=>canvas.executionInput(value));assert.deepEqual(canvas.executionInput('{"amount":1500,"metadata":{"example":true}}'),{amount:1500,metadata:{example:true}});assert.deepEqual(canvas.executionInput('{}'),{});});

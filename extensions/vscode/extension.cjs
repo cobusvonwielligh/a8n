@@ -7,7 +7,7 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
-const { setupWizard, executionDefaults } = require('./setup.cjs');
+const { smartSetup, detectedProfile, executionDefaults } = require('./setup.cjs');
 const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
 const { integrationFiles,previewSummary,reviewText,applySummary } = require('./integration-review.cjs');
 
@@ -143,7 +143,7 @@ function activate(context) {
       const ready=await vscode.window.showInformationMessage('Start Ollama and pull a model before continuing. No cloud API key is required.','Continue','Get Ollama');
       if(ready==='Get Ollama'){await vscode.env.openExternal(vscode.Uri.parse('https://ollama.com/download'));return;}if(ready!=='Continue')return;
     }
-    const model=await vscode.window.showInputBox({prompt:provider==='ollama'?'Installed Ollama model name (see ollama list)':'Exact model ID from your provider',value:state.profile?.provider===provider?state.profile.model:undefined,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Model ID is required'});if(!model)return;
+    const model=await vscode.window.showInputBox({prompt:provider==='ollama'?'Installed Ollama model name (see ollama list)':'Exact model ID from your provider',value:state.profile?.provider===provider?state.profile.model:process.env.A8N_PROVIDER===provider?process.env.A8N_MODEL:undefined,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Model ID is required'});if(!model)return;
     const auth=await credentials(provider,true);if(!auth)return;
     const teamSize=size??1;if(![1,5,10].includes(teamSize))return;
     const rounds=teamSize===1?1:2;if(!rounds)return;
@@ -154,7 +154,18 @@ function activate(context) {
     return executionDefaults(context.workspaceState.get('executionDefaults'),typeof file==='string'&&file===context.workspaceState.get('starterWorkflow'));
   }
   async function setup(){
-    const settings=await setupWizard({window:vscode.window,current:currentExecutionDefaults(),configureModel:profile,configureRemote:configure});
+    const state=JSON.parse(await cli(['workspace','status']));
+    // Repository detection is local and read-only. Existing explicit target choices are preserved.
+    let target;try{target=JSON.parse(await cli(['workspace','target']));}catch{ /* setup remains usable without indexing */ }
+    const provider=process.env.A8N_PROVIDER;
+    const keyName=Object.hasOwn(keyNames,provider)?keyNames[provider]:undefined;
+    const hasKey=!!(keyName&&(await context.secrets.get('provider.'+provider)||process.env[keyName]));
+    const environmentProfile=detectedProfile(process.env,hasKey);
+    const settings=await smartSetup({window:vscode.window,current:currentExecutionDefaults(),target,profile:state.profile,environmentProfile,configureModel:profile,configureRemote:configure,
+      saveDetectedProfile:async p=>{
+        const configured=JSON.parse(await cli(['workspace','profile','--provider',p.provider,'--model',p.model,'--team-size','1','--rounds','1']));
+        setModelLabel(configured);return true;
+      }});
     if(!settings)return;
     await context.workspaceState.update('executionDefaults',settings);
     result('Setup saved · '+(settings.mode==='remote'?'linked n8n sandbox':'local native execution')+'. Open Run to use your default input.');

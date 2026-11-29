@@ -15,3 +15,26 @@ test('cancellation does not configure or return new defaults',async()=>{for(cons
 test('default inputs are bounded JSON objects and invalid persisted settings fail safe',()=>{for(const value of [null,[],true,0,'secret'])assert.throws(()=>setup.parseInput(JSON.stringify(value)));assert.throws(()=>setup.parseInput(' '.repeat(262145)));assert.deepEqual(setup.executionDefaults({mode:'unknown',body:{}}),{mode:'local',body:{}});assert.deepEqual(setup.executionDefaults({mode:'remote',body:[]}),{mode:'local',body:{}});assert.deepEqual(setup.executionDefaults({mode:'remote',body:{x:1}}),{mode:'remote',body:{x:1}});});
 
 test('only the starter gets a known local sample before explicit configuration',()=>{assert.deepEqual(setup.executionDefaults(undefined,true),{mode:'local',body:{amount:1500}});assert.deepEqual(setup.executionDefaults(undefined,false),{mode:'local',body:{}});assert.deepEqual(setup.executionDefaults({mode:'remote',body:{order:1}},true),{mode:'remote',body:{order:1}});assert.deepEqual(setup.executionDefaults({mode:'local',body:{}},true),{mode:'local',body:{}});const a=setup.executionDefaults(undefined,true);a.body.amount=1;assert.equal(setup.executionDefaults(undefined,true).body.amount,1500);});
+
+test('detected AI profiles require explicit supported settings and a credential source',()=>{
+ assert.deepEqual(setup.detectedProfile({A8N_PROVIDER:'ollama',A8N_MODEL:'local-model'},false),{provider:'ollama',model:'local-model',teamSize:1,rounds:1});
+ assert.equal(setup.detectedProfile({A8N_PROVIDER:'openai',A8N_MODEL:'model'},false),null);
+ assert.equal(setup.detectedProfile({A8N_PROVIDER:'compatible',A8N_MODEL:'model'},true),null);
+ assert.equal(setup.detectedProfile({A8N_PROVIDER:'openai',A8N_MODEL:' '},true),null);
+ const result=setup.detectedProfile({A8N_PROVIDER:'openai',A8N_MODEL:'model',OPENAI_API_KEY:'secret'},true);
+ assert.deepEqual(result,{provider:'openai',model:'model',teamSize:1,rounds:1});
+ assert.doesNotMatch(JSON.stringify(result),/secret/);
+});
+test('recommended setup takes one choice and preserves existing settings without network calls',async()=>{
+ const current={mode:'remote',body:{amount:1500}},calls=[];
+ const target={effective:{technologies:['react','typescript']},catalog:[{id:'react',label:'React'},{id:'typescript',label:'TypeScript'}]};
+ const settings=await setup.smartSetup({window:{async showQuickPick(items){calls.push('pick');assert.match(items[0].description,/Keep linked n8n.*React.*TypeScript.*Keep AI settings/);return items[0];}},current,target,profile:{provider:'ollama',model:'model'},configureModel:async()=>{throw Error('Unexpected model config');},configureRemote:async()=>{throw Error('Unexpected remote config');}});
+ assert.deepEqual(settings,current);assert.deepEqual(calls,['pick']);
+});
+test('detected settings are optional and require an explicit choice',async()=>{
+ const env=setup.detectedProfile({A8N_PROVIDER:'ollama',A8N_MODEL:'local'},false),saved=[];
+ const run=choice=>setup.smartSetup({window:{async showQuickPick(items){return items.find(x=>x.action===choice);}},current:{mode:'local',body:{amount:1500}},environmentProfile:env,saveDetectedProfile:async p=>{saved.push(p);return true;}});
+ assert.equal(await run('cancel'),undefined);assert.deepEqual(saved,[]);
+ assert.deepEqual(await run('recommended'),{mode:'local',body:{amount:1500}});assert.deepEqual(saved,[]);
+ assert.deepEqual(await run('detected'),{mode:'local',body:{amount:1500}});assert.deepEqual(saved,[env]);
+});
