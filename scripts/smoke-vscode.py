@@ -90,6 +90,7 @@ def exercise_prompt(page, sidebar, workspace):
         if evidence:
             page.screenshot(path=Path(evidence) / "prompt-success.png")
         print("Installed VSIX: prompt sent without modal, authentication failure preserved draft, retry displayed activity and saved valid workflow.")
+        native_start = len(requests)
         prompt.fill("Send a WhatsApp message using SendInput")
         sidebar.locator("#roles").select_option("integrate")
         sidebar.locator("#context-evidence > summary").click()
@@ -104,6 +105,8 @@ def exercise_prompt(page, sidebar, workspace):
         expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=45000)
         expect(sidebar.locator("#integration-steps")).to_contain_text("whatsapp.sendMessage")
         expect(sidebar.locator("#integration-apply")).to_be_enabled()
+        assert len(requests) == native_start + 1, ("first native preview", len(requests) - native_start)
+        expect(sidebar.locator("#integration-files")).to_contain_text("New · src/send.workflow.ts")
         assert not (workspace / "src/send.workflow.ts").exists()
         if evidence:
             page.screenshot(path=Path(evidence) / "integration-preview.png")
@@ -111,14 +114,18 @@ def exercise_prompt(page, sidebar, workspace):
         expect(sidebar.locator("#integration-review")).not_to_be_visible()
         assert not (workspace / "src/send.workflow.ts").exists()
         expect(prompt).to_have_value("Send a WhatsApp message using SendInput")
+        expect(sidebar.locator("#send")).to_be_enabled()
+        assert len(requests) == native_start + 1, ("discard must not submit", len(requests) - native_start)
         sidebar.locator("#send").click()
         expect(sidebar.locator("#integration-apply")).to_be_enabled(timeout=45000)
+        assert len(requests) == native_start + 2, ("second native preview", len(requests) - native_start)
         sidebar.locator("#integration-apply").click()
         expect(sidebar.locator("#result")).to_contain_text("Integration created:",timeout=45000)
         assert "await services.whatsapp.sendMessage(input.phoneNumber, input.text)" in (workspace / "src/send.workflow.ts").read_text()
         expect(prompt).to_have_value("")
-        native_requests = [b for _,b in requests if "Bind only exact indexed" in b["messages"][0]["content"]]
-        assert len(native_requests) == 2
+        native_requests = [b for _,b in requests[native_start:]]
+        assert len(native_requests) == 2, ("apply must not submit", len(native_requests))
+        assert all("Bind only exact indexed" in b["messages"][0]["content"] for b in native_requests)
         assert all("src/whatsapp.service.ts" in b["messages"][1]["content"] for b in native_requests)
         sidebar.locator("#roles").select_option("generate")
         print("Installed VSIX: repository-grounded integration preview, discard and apply verified.")

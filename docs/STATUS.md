@@ -90,3 +90,7 @@ The composer can inspect its current prompt's retrieved repository evidence befo
 ### Multi-file review compatibility
 
 The extension host accepts the additive native preview files[] shape and falls back to version-1 single-file plans. It displays proposed file changes and opens review code/diffs. The engine remains responsible for transactional application, revision validation and backups; those features are not provided by this UI adapter. Saved n8n connection testing is separate from re-entering credentials. Pending combined CI.
+
+### Combined v0.2.0 baseline
+
+Includes Claude's baseline retrieval test correction unchanged and stacked UI changes. The installed extension smoke test now checks exact provider call counts at preview, discard, second preview and apply, with actionable failure labels. No semantic engine changes from later milestones are included in this baseline. Pending CI.
