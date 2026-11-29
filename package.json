@@ -27,7 +27,7 @@
     "demo": "node bin/a8nexus.mjs build examples/discount/workflow.json --out examples/discount/generated",
     "check": "node bin/a8nexus.mjs check examples/discount/workflow.json",
     "typecheck:demo": "tsc --strict --noEmit --target ES2022 examples/discount/generated/workflow.ts",
-    "check:extension": "node --check extensions/vscode/studio-ui.cjs && node --check extensions/vscode/sidebar.cjs && node --check extensions/vscode/extension.cjs && node --check extensions/vscode/canvas.cjs && node --check extensions/vscode/preview.cjs",
+    "check:extension": "node --check extensions/vscode/studio-ui.cjs && node --check extensions/vscode/sidebar.cjs && node --check extensions/vscode/extension.cjs && node --check extensions/vscode/canvas.cjs && node --check extensions/vscode/native-canvas.cjs && node --check extensions/vscode/preview.cjs",
     "proof": "node scripts/proof.mjs"
   },
   "license": "MIT",

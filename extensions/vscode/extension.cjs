@@ -7,6 +7,7 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
+const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
 const { integrationFiles,previewSummary,reviewText,applySummary } = require('./integration-review.cjs');
 
 const { secretName, cliEnvironment, commandDiagnostic } = require('./cli-environment.cjs');
@@ -175,6 +176,37 @@ function activate(context) {
     result('Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
     if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus');
   }
+  async function nativeCanvas(){
+    if(!nativePreview?.graph)return;
+    const panel=vscode.window.createWebviewPanel('a8nexus.nativeCanvas','A8N · Native Integration Graph',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
+    let snapshot=nativePreview,closed=false;
+    const workspace=root();
+    panel.webview.html=renderNativeCanvas();
+    const post=message=>closed?undefined:panel.webview.postMessage(message);
+    const sub=panel.webview.onDidReceiveMessage(async m=>{
+      if(!m||typeof m!=='object')return;
+      if(m.action==='ready'){await post({type:'graph',graph:snapshot.graph});return;}
+      if(m.action!=='preview')return;
+      if(busy||nativePreview!==snapshot||root()!==workspace){await post({type:'error',message:'Integration changed or another operation is running. Reopen the graph and try again.'});return;}
+      busy=true;refresh();
+      try{
+        guard();
+        if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before validating the graph.');
+        const graph=editedGraph(snapshot.graph,m.graph);
+        const response=JSON.parse(await cli(['integration','graph-preview','--stdin'],{},JSON.stringify(graph)));
+        if(!response.preview?.verification?.passed||!response.preview.graph){
+          await post({type:'invalid',diagnostics:response.diagnostics??[],verification:response.preview?.verification});return;
+        }
+        integrationFiles(response.preview);
+        if(closed||nativePreview!==snapshot||root()!==workspace)return;
+        snapshot=nativePreview={...response.preview,prompt:snapshot.prompt};
+        result('Edited native graph verified · '+integrationFiles(snapshot).length+' files. Review code before applying.');
+        await post({type:'graph',graph:snapshot.graph,verified:true});
+      }catch(error){await post({type:'error',message:error.message});}
+      finally{busy=false;refresh();}
+    });
+    panel.onDidDispose(()=>{closed=true;sub.dispose();});
+  }
   async function integrationAction(name){
     if(name==='integrationStatus'){const state=JSON.parse(await cli(['integration','status']));const doc=await vscode.workspace.openTextDocument({language:'json',content:JSON.stringify(state,null,2)});await vscode.window.showTextDocument(doc,{preview:true});result('Integration status · '+state.integrations.length+' tracked integrations.');return;}
     if(name==='integrationRollback'){
@@ -185,6 +217,7 @@ function activate(context) {
       lastApplied=undefined;result('Integration rolled back · '+rolled.restored.length+' restored · '+rolled.removed.length+' removed.');return;
     }
     if(!nativePreview)return;
+    if(name==='integrationGraph'){await nativeCanvas();return;}
     if(name==='integrationDiscard'){if(nativePreview.plan.version===2)await cli(['integration','discard','--stdin'],{},JSON.stringify({revision:nativePreview.revision}));nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
     if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument(reviewText(nativePreview));await vscode.window.showTextDocument(doc,{preview:true});return;}
     if(name!=='integrationApply'||!nativePreview.verification.passed)return;
@@ -274,7 +307,7 @@ function activate(context) {
         result('Starter workflow ready. Open workflow canvas to edit, or Compile TypeScript to build. No AI key or n8n connection required.');
         return;
       }
-      if(['integrationReview','integrationApply','integrationDiscard','integrationStatus','integrationRollback'].includes(name)){await integrationAction(name);return;}
+      if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback'].includes(name)){await integrationAction(name);return;}
       if(name==='integrate'){await integrate(draft);return;}
       if(name==='configure'){await configure();return;}
       if(name==='testN8n'){n8nLabel='Testing…';refresh();try{const page=JSON.parse(await cli(['n8n','list']));if(!Array.isArray(page.workflows))throw new Error('Invalid workflow list');n8nLabel='Connected';result('n8n connection verified · '+page.workflows.length+(page.nextCursor?'+':'')+' accessible workflows.');}catch(error){n8nLabel='Connection failed';throw error;}return;}
@@ -376,7 +409,7 @@ function activate(context) {
         if(m.action==='targetSave'&&(!m.target||typeof m.target!=='object'||JSON.stringify(m.target).length>64000))return;
         busy=true;refresh();try{await sendTarget(v,m.action==='targetSave'?m.target:undefined);}finally{busy=false;refresh();}return;
       }
-      if(['integrationReview','integrationApply','integrationDiscard','integrationStatus','integrationRollback','testN8n'].includes(m.action)){await action(m.action);return;}
+      if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback','testN8n'].includes(m.action)){await action(m.action);return;}
       if(!actions.includes(m.action))return;
       if(m.prompt!==undefined&&(!['generate','team','team10','integrate'].includes(m.action)||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000))return;
       await action(m.action,m.prompt);

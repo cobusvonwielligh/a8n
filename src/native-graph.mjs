@@ -43,10 +43,25 @@ export async function graphToPlan(graph,root){
  if(diagnostics.length)return {plan:null,diagnostics};
  // Control order: a simple 'next' path from input to return.
  const next=new Map();for(const e of edges.filter(e=>e.port==='next')){if(next.has(e.from)){diag('INVALID_ORDER',{node:e.from});}next.set(e.from,e.to);}
- const order=[],seen=new Set(['input']);for(let at=next.get('input');at!==undefined&&at!=='return';at=next.get(at)){if(seen.has(at)){diag('CYCLE',{node:at,port:'next'});break;}seen.add(at);order.push(at);}
- if(!diagnostics.length&&[...seen].length+1!==[...byId.values()].filter(n=>!edges.some(e=>(e.port==='then'||e.port==='else')&&e.to===n.id)).length)diag('INVALID_ORDER',{reason:'every top-level node must be on the next path ending at return'});
+ let at=next.get('input');const order=[],seen=new Set(['input']);for(;at!==undefined&&at!=='return';at=next.get(at)){if(seen.has(at)){diag('CYCLE',{node:at,port:'next'});break;}seen.add(at);order.push(at);}
+ if(!diagnostics.length&&(at!=='return'||[...seen].length+1!==[...byId.values()].filter(n=>!edges.some(e=>(e.port==='then'||e.port==='else')&&e.to===n.id)).length))diag('INVALID_ORDER',{reason:'every top-level node must be on the next path ending at return'});
+ if(diagnostics.length)return {plan:null,diagnostics};
+ const memberships=new Set();
+ for(const e of edges.filter(e=>e.port==='then'||e.port==='else')){
+  if(byId.get(e.from).kind!=='guard'||byId.get(e.to).kind!=='call'||memberships.has(e.to)||seen.has(e.to))diag('INVALID_EDGE',{from:e.from,to:e.to,port:e.port});
+  memberships.add(e.to);
+ }
+ for(const e of edges.filter(e=>e.port==='next'))if(!seen.has(e.from)||(!seen.has(e.to)&&e.to!=='return'))diag('INVALID_ORDER',{node:e.from});
+ for(const n of byId.values()){
+  if((n.kind==='input'&&n.id!=='input')||(n.kind==='return'&&n.id!=='return'))diag('INVALID_NODE',{node:n.id});
+  if(n.literals!==undefined&&!Array.isArray(n.literals))diag('INVALID_PORT',{node:n.id,port:'literals'});
+ }
  if(diagnostics.length)return {plan:null,diagnostics};
  const arms=id=>Object.fromEntries(['then','else'].map(arm=>[arm,edges.filter(e=>e.from===id&&e.port===arm).map(e=>e.to)]));
+ const validPort=(n,port)=>n.kind==='call'?/^arg:(0|[1-9][0-9]*)$/.test(port)&&Number(port.slice(4))<n.arity:n.kind==='guard'?port==='left'||(port==='right'&&!['truthy','falsy'].includes(n.op)):n.kind==='return'?port==='value':false;
+ for(const n of byId.values())for(const l of n.literals??[])if(!isObject(l)||typeof l.port!=='string'||!validPort(n,l.port)||!Object.hasOwn(l,'value'))diag('INVALID_PORT',{node:n.id,port:l?.port});
+ for(const e of edges)if(!['next','then','else'].includes(e.port)&&(!validPort(byId.get(e.to),e.port)||!Array.isArray(e.path)||!e.path.every(x=>typeof x==='string')))diag('INVALID_PORT',{node:e.to,port:e.port});
+ if(diagnostics.length)return {plan:null,diagnostics};
  const scope=new Set(['input']);
  const value=(node,port)=>{
   const lit=(node.literals??[]).filter(l=>l?.port===port),inc=edges.filter(e=>e.to===node.id&&e.port===port);
