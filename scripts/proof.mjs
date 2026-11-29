@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { adapterFrameworks } from '../src/framework-target.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const out=resolve(process.argv[2]??join(root,'dist','proof'));
 mkdirSync(out,{recursive:true});
@@ -45,7 +46,7 @@ try{
     .replace('interface OrderInput','interface Error').replace('interface OrderQuote','interface Array'));
   run('context-globals-build',node,[cli,'build',example,'--out',join(ctx,'collision'),'--contract',join(ctx,'collision.json')]);
   run('context-globals-typecheck',tsc,['--strict','--noEmit','--module','NodeNext','--target','ES2022',join(ctx,'collision','context.ts')]);
-  for(const framework of ['express','fastify','next','hono']){
+  for(const framework of adapterFrameworks){
     const dir=join(ctx,framework);
     run('framework-'+framework+'-build',node,[cli,'build',example,'--out',dir,'--framework',framework]);
     run('framework-'+framework+'-typecheck',tsc,['--strict','--noEmit','--module','NodeNext','--target','ES2022',join(dir,'integration.ts')]);

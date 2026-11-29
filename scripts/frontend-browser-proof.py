@@ -106,7 +106,8 @@ def exercise_frontends(page, workspace, playwright, webview):
         expect(sidebar.locator("#target-detect")).to_be_enabled(timeout=60000)
         for label, tech, target, name, folder in TARGETS:
             # Set the actual VS Code project selector, not a direct CLI shortcut.
-            sidebar.locator("#target-mode").select_option("manual")
+            if sidebar.locator("#target-mode").input_value() != "manual":
+                sidebar.locator("#target-mode").select_option("manual")
             sidebar.locator("#target-language").select_option("typescript")
             sidebar.locator("#target-adapter").select_option("auto")
             for other, _, _, _, _ in TARGETS:
@@ -119,8 +120,10 @@ def exercise_frontends(page, workspace, playwright, webview):
                 catalog.get_by_role("button", name=label, exact=True).click()
                 sidebar.locator("#all-technologies > summary").click()
             sidebar.locator("#system-prompt").fill("Use the existing CheckoutApi contract; no invented API endpoint.")
+            expect(sidebar.locator("#target-save")).to_be_enabled()
             sidebar.locator("#target-save").click()
             expect(sidebar.locator("#target-save")).to_be_disabled(timeout=60000)
+            expect(sidebar.locator("#target-mode")).to_be_enabled(timeout=60000)
             expect(sidebar.locator("#target-status")).to_contain_text("Context ready.", timeout=60000)
             # Other framework packages can remain installed. Only the selected
             # framework is a frontend candidate in the request.

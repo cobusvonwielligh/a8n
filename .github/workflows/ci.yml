@@ -63,7 +63,8 @@ jobs:
           if-no-files-found: ignore
   canvas:
     needs: offline
-    runs-on: ubuntu-latest
+    # Playwright 1.55 predates Ubuntu 26.04. Keep browser OS and runtime compatible.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +76,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.55.0
+      - name: Record browser proof environment
+        run: |
+          mkdir -p "$RUNNER_TEMP/canvas-evidence"
+          cat /etc/os-release > "$RUNNER_TEMP/canvas-evidence/runner-os.txt"
       - run: python -m playwright install chromium --with-deps
       - run: python -m unittest discover -s scripts -p 'test_smoke_vscode.py'
       - name: Download VS Code 1.96.4

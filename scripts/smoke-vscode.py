@@ -324,7 +324,9 @@ def exercise(page, workspace):
     before_cancel = file.read_bytes()
     output.click()
     expect(canvas.locator('#wire-hint')).to_contain_text('destination input')
-    page.mouse.move(*[target.bounding_box()[k] + 5 for k in ('x', 'y')])
+    target.scroll_into_view_if_needed()
+    destination_box = target.bounding_box()
+    page.mouse.move(destination_box['x'] + destination_box['width']/2, destination_box['y'] + destination_box['height']/2)
     expect(canvas.locator('.wire-preview')).to_have_attribute('d', re.compile(r'^M .* C '))
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
         page.screenshot(path=Path(os.environ["A8N_CANVAS_EVIDENCE"]) / "wire-preview.png")
@@ -358,7 +360,7 @@ def exercise(page, workspace):
     page.keyboard.press('Delete')
     expect(save).to_be_enabled()
     split = json.loads(file.read_text())["connections"][branch["name"]]["main"]
-    assert split[0] == original["connections"][branch["name"]]["main"][0] and not split[1]
+    assert split[0] == original["connections"][branch["name"]]["main"][0] and (len(split) == 1 or not split[1])
     false_out = canvas.locator('.port-hit[data-node="'+branch["id"]+'"][data-direction="output"][data-index="1"]')
     false_in = canvas.locator('.port-hit[data-node="'+false_target["id"]+'"][data-direction="input"][data-index="0"]')
     false_out.click()
