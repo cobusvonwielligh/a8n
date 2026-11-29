@@ -25,4 +25,4 @@ export { executeLocal, executionList, executionDetails, stopExecution, triggerLi
 export { indexProject, retrieveProject } from './project-index.mjs';
 export { requireSupportedIntent } from './intent.mjs';
 
-export { emitNativePlan, previewNative, applyNative, planNative } from './native-integration.mjs';
+export { emitNativePlan, previewNative, applyNative, planNative, rollbackNative, discardNative } from './native-integration.mjs';
