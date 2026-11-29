@@ -3,8 +3,8 @@
 ## Current development snapshot
 
 - Zero npm runtime dependencies. Node.js 22+ compiler/CLI; output is strict TypeScript and ESM JavaScript.
-- Compiler-compatible node versions: Webhook 2, Edit Fields (Set) 3.4, If 2.2, Respond to Webhook 1.4. Unconnected Sticky Note nodes are ignored for code emission but preserved in workflow source.
-- One POST webhook, one item, tree-shaped control flow, no joins/fan-out/cycles, strict scalar mapping and one numeric/string condition per branch. Numeric arithmetic and property paths use an explicit restricted grammar; no `eval`.
+- Compiler-compatible node versions: Webhook 2, Edit Fields (Set) 3.4, If 2.2, Respond to Webhook 1.4, No Operation 1. Unconnected Sticky Note nodes are ignored for code emission but preserved in workflow source.
+- One POST webhook, one item, tree-shaped control flow, no joins/fan-out/cycles, strict scalar mapping and one numeric/string/boolean condition per branch. Numeric arithmetic and property paths use an explicit restricted grammar; no `eval`.
 - Valid JSON object body with correctly typed fields, finite numeric results, static response status. Arbitrary n8n coercion, null/missing values, exceptional HTTP responses and engine-specific errors are **not** equivalent by contract yet. The compiler rejects unsupported configurations, but equivalent behaviour of the accepted subset still needs live tests.
 - Content-addressed generated artifacts and source mapping, protected from accidental overwrite; explicit context interface adapter.
 - The public API bridge created and updated an inactive workflow on n8n 1.119.2 using an owner-issued key, detected an independent remote edit, pulled the change with a backup, and returned to synced status. A separate Chromium run saved a node move in the real n8n editor, and the CLI pulled the updated coordinates with a matching pre-edit backup. See the [browser round trip](../sandbox/README.md#browser-editor-round-trip). Offline tests cover adoption, conflict handling and merge.

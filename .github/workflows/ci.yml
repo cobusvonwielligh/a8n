@@ -110,6 +110,11 @@ jobs:
       - run: npm ci
       - run: node scripts/live-discount.mjs > discount-reference.json
       - run: node scripts/live-model-replay.mjs > model-replay.json
+      - run: node scripts/live-control-flow.mjs > control-flow-reference.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: control-flow-reference
+          path: control-flow-reference.json
       - uses: actions/upload-artifact@v4
         with:
           name: model-n8n-replay

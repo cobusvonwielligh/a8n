@@ -1,0 +1,281 @@
+{
+  "name": "A8N Boolean and Identity API",
+  "nodes": [
+    {
+      "id": "a548ba98-9be2-513b-ac3b-672fa721f6b2",
+      "name": "Order received",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "a8n-boolean-identity",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "0fb7143f-921f-5257-9b48-df7f3b6d6a72"
+    },
+    {
+      "id": "8a4c2446-a196-51dd-8fb6-9ec28f5e4cad",
+      "name": "Eligible for discount",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "76db6896-a9eb-5bfa-819d-863dc63f95d3",
+              "leftValue": "={{ $json.body.eligible }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "34c116b1-6647-5e57-b158-07ad9a8fa8c9",
+      "name": "Apply discount",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        -120
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5f30a7d9-6032-5436-a45f-0440ec98e418",
+              "name": "amount",
+              "type": "number",
+              "value": "={{ $json.body.amount }}"
+            },
+            {
+              "id": "8b442d50-4174-57cb-8e3e-7bfe4a3674d0",
+              "name": "discount",
+              "type": "number",
+              "value": "={{ $json.body.amount * 0.1 }}"
+            },
+            {
+              "id": "ff32190b-bf21-552a-b7e3-c4af79cf51ae",
+              "name": "total",
+              "type": "number",
+              "value": "={{ $json.body.amount - ($json.body.amount * 0.1) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8bdbf661-3d20-5c35-a551-15b2a9f5afaf",
+      "name": "Return Apply discount",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        -120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "375300f3-e7d0-5cac-8ded-c9e2ea5be414",
+      "name": "No discount",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        120
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "edc002a6-2fd8-5987-acd0-fdfd2c080246",
+              "name": "amount",
+              "type": "number",
+              "value": "={{ $json.body.amount }}"
+            },
+            {
+              "id": "5df3aee1-51b6-5f17-b654-586b9f921399",
+              "name": "discount",
+              "type": "number",
+              "value": "={{ $json.body.amount * 0 }}"
+            },
+            {
+              "id": "53d7a7d6-8480-59ee-b928-fc7f37573811",
+              "name": "total",
+              "type": "number",
+              "value": "={{ $json.body.amount - ($json.body.amount * 0) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8487f854-d438-5c01-88e8-71b8b3d4c20c",
+      "name": "Return No discount",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "af017115-f8ad-4d01-9c2a-64b9e7aeb2c1",
+      "name": "Preserve input",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        120,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "af017115-f8ad-4d01-9c2a-64b9e7aeb2c2",
+      "name": "Preserve discounted output",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        600,
+        -120
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "af017115-f8ad-4d01-9c2a-64b9e7aeb2c3",
+      "name": "Preserve regular output",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        600,
+        120
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Order received": {
+      "main": [
+        [
+          {
+            "node": "Preserve input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eligible for discount": {
+      "main": [
+        [
+          {
+            "node": "Apply discount",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No discount",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply discount": {
+      "main": [
+        [
+          {
+            "node": "Preserve discounted output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No discount": {
+      "main": [
+        [
+          {
+            "node": "Preserve regular output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preserve input": {
+      "main": [
+        [
+          {
+            "node": "Eligible for discount",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preserve discounted output": {
+      "main": [
+        [
+          {
+            "node": "Return Apply discount",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preserve regular output": {
+      "main": [
+        [
+          {
+            "node": "Return No discount",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

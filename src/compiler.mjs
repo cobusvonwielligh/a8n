@@ -2,7 +2,7 @@ import pkg from '../package.json' with { type: 'json' };
 import { invariant, isObject, keys, safeKey, hash, canonical } from './util.mjs';
 import { parseValue, emitExpr } from './expressions.mjs';
 const prefix = 'n8n-nodes-base.';
-export const capabilities = Object.freeze({ webhook: [2], set: [3.4], if: [2.2], respondToWebhook: [1.4] });
+export const capabilities = Object.freeze({ webhook: [2], set: [3.4], if: [2.2], respondToWebhook: [1.4], noOp: [1] });
 function checkNode(n) {
     invariant(isObject(n) && typeof n.name === 'string' && n.name && typeof n.id === 'string', 'E1000', 'Node requires id and name');
     const type = n.type?.startsWith(prefix) ? n.type.slice(prefix.length) : '';
@@ -23,6 +23,10 @@ function lower(n, type) {
         invariant((p.httpMethod ?? 'GET') === 'POST' && p.responseMode === 'responseNode' && (!p.authentication || p.authentication === 'none'), 'E1101', 'Only POST webhook with Respond to Webhook and no authentication is supported');
         invariant(typeof p.path === 'string' && /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(p.path), 'E1101', 'Webhook path must be static');
         return { kind: 'entry', path: p.path };
+    }
+    if (type === 'noOp') {
+        empty(p, 'No Operation parameters');
+        return { kind: 'identity' };
     }
     if (type === 'set') {
         keys(p, ['mode', 'assignments', 'includeOtherFields', 'options'], 'Edit Fields');
@@ -46,7 +50,7 @@ function lower(n, type) {
         keys(q, ['id', 'leftValue', 'rightValue', 'operator'], 'condition');
         keys(q.operator, ['type', 'operation'], 'operator');
         const { type: t, operation: o } = q.operator;
-        const ops = { number: { equals: '===', notEquals: '!==', gt: '>', gte: '>=', lt: '<', lte: '<=' }, string: { equals: '===', notEquals: '!==' } };
+        const ops = { number: { equals: '===', notEquals: '!==', gt: '>', gte: '>=', lt: '<', lte: '<=' }, string: { equals: '===', notEquals: '!==' }, boolean: { equals: '===', notEquals: '!==' } };
         invariant(Object.hasOwn(ops, t) && Object.hasOwn(ops[t], o), 'E1101', `Unsupported condition ${t}.${o}`);
         return { kind: 'branch', type: t, op: ops[t][o], left: parseValue(q.leftValue), right: parseValue(q.rightValue) };
     }
@@ -144,6 +148,10 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
     const line = (depth, s) => lines.push('  '.repeat(depth) + s);
     const guard = t => ({ number: 'num', string: 'str', boolean: 'bool' })[t];
     function emit(n, input, depth) { mappings.push({ nodeId: n.id, nodeName: n.name, bodyLine: lines.length + 1 }); if (n.kind === 'entry') {
+        emit(n.next, input, depth);
+        return;
+    } if (n.kind === 'identity') {
+        line(depth, '// No Operation: preserve the current item.');
         emit(n.next, input, depth);
         return;
     } if (n.kind === 'assign') {

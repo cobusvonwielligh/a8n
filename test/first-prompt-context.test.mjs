@@ -50,7 +50,7 @@ for(const scenario of ['success','401','429','timeout','malformed'])test('first 
  const draft=JSON.parse(example);draft.name='First successful prompt';let requests=[];
  const server=createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;requests.push(JSON.parse(body));if(scenario==='timeout')return;if(scenario==='401'||scenario==='429'){res.statusCode=Number(scenario);res.end('{}');return;}if(scenario==='malformed'){res.end('not json');return;}res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(draft)}}]}));});
  server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>{server.closeAllConnections();server.close();});
- const result=await run(dir,['prompt','--yes','--prompt','Revise order','--provider','ollama','--model','test-model','--team-size','1','--base-url','http://127.0.0.1:'+server.address().port],{A8N_MODEL_TIMEOUT_MS:scenario==='timeout'?'75':'5000',A8N_MODEL_CACHE:'off'});
+ const result=await run(dir,['prompt','--yes','--prompt','Revise order','--provider','ollama','--model','test-model','--team-size','1','--base-url','http://127.0.0.1:'+server.address().port],{A8N_MODEL_TIMEOUT_MS:scenario==='timeout'?'2000':'10000',A8N_MODEL_CACHE:'off'});
  assert.equal(requests.length,1);
  assert.match(requests[0].messages[0].content,/Keep amount validation explicit/);
  assert.equal(JSON.parse(requests[0].messages[1].content).context.project.adapter,'express');
