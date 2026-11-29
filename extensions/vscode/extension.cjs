@@ -162,6 +162,7 @@ function activate(context) {
   async function integrate(draft){
     let p=JSON.parse(await cli(['workspace','status'])).profile;if(!p)p=await profile(1);if(!p)return;
     const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the project-native integration'});if(!prompt)return;
+    if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before analysing the integration.');
     const auth=await credentials(p.provider);if(!auth)return;
     nativePreview=undefined;startRun();recordProgress('Analysing repository for native service bindings.');
     const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Planning native integration',cancellable:true},(progress,token)=>cli(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model],{...auth,...timeoutEnvironment()},prompt,{progress,token}));
@@ -348,6 +349,16 @@ function activate(context) {
         return;
       }
       if(m.action==='cancelRun'){runCancel?.();return;}
+      if(m.action==='inspectContext'){
+        if(busy||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000||!Number.isSafeInteger(m.requestId))return;
+        busy=true;refresh();
+        try{
+          const evidence=JSON.parse(await cli(['workspace','evidence','--stdin'],{},m.prompt));
+          if(view===v)await v.webview.postMessage({type:'contextEvidence',requestId:m.requestId,evidence});
+        }catch(error){if(view===v)await v.webview.postMessage({type:'contextEvidenceError',requestId:m.requestId,message:error.message});}
+        finally{busy=false;refresh();}
+        return;
+      }
       if(m.action==='targetLoad'||m.action==='targetSave'){
         if(busy)return;
         if(m.action==='targetSave'&&(!m.target||typeof m.target!=='object'||JSON.stringify(m.target).length>64000))return;

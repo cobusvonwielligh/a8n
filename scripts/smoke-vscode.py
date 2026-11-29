@@ -92,6 +92,14 @@ def exercise_prompt(page, sidebar, workspace):
         print("Installed VSIX: prompt sent without modal, authentication failure preserved draft, retry displayed activity and saved valid workflow.")
         prompt.fill("Send a WhatsApp message using SendInput")
         sidebar.locator("#roles").select_option("integrate")
+        sidebar.locator("#context-evidence > summary").click()
+        sidebar.locator("#inspect-context").click()
+        expect(sidebar.locator("#evidence-files")).to_contain_text("src/whatsapp.service.ts", timeout=30000)
+        expect(sidebar.locator("#evidence-files")).to_contain_text("sendMessage")
+        assert len(requests) == 2, "Local context inspection must not contact the model"
+        if evidence:
+            page.screenshot(path=Path(evidence) / "context-evidence.png")
+        sidebar.locator("#context-evidence > summary").click()
         sidebar.locator("#send").click()
         expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=45000)
         expect(sidebar.locator("#integration-steps")).to_contain_text("whatsapp.sendMessage")

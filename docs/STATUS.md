@@ -82,3 +82,7 @@ Local native execution and remote webhook trigger/history/inspect/stop are imple
 ### v0.1.9
 
 Brand asset refresh only; retains the v0.1.8 execution console and compiler behavior. Verify the packaged VSIX through CI before publication.
+
+### Context intelligence iteration: local evidence review
+
+The composer can inspect its current prompt's retrieved repository evidence before submitting to a provider. This is a local index/retrieval call, not an AI request. Editing the prompt invalidates stale preview responses. Installed VS Code Playwright coverage checks the relevant service and method appear and no model request occurs. Pending combined CI verification. Context evidence is a preview of retrieval, not proof of eventual binding or delivery.
