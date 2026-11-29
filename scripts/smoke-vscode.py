@@ -12,7 +12,7 @@ import tempfile
 import time
 from urllib.request import urlopen
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/discount/workflow.json"
@@ -22,8 +22,12 @@ def webview(page, selector):
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         for frame in page.frames:
-            if frame.locator(selector).count() and frame.locator(selector).first.is_visible():
-                return frame
+            try:
+                if frame.locator(selector).count() and frame.locator(selector).first.is_visible():
+                    return frame
+            except Error as error:
+                if "Frame was detached" not in str(error):
+                    raise
         page.wait_for_timeout(100)
     raise AssertionError(f"Webview control did not appear: {selector}")
 

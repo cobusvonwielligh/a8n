@@ -94,4 +94,8 @@ jobs:
           name: marketplace-vsix
           path: release
       - name: Publish verified VSIX through Trusted Publishing
-        run: npx --yes --package @vscode/vsce@4.0.2 vsce publish --oidc --packagePath release/a8n.vsix
+        run: |
+          set -euo pipefail
+          npm view @vscode/vsce@4.1.1 version --registry=https://registry.npmjs.org
+          npx --yes --registry=https://registry.npmjs.org --package @vscode/vsce@4.1.1 vsce publish --help | grep -- --oidc
+          npx --yes --registry=https://registry.npmjs.org --package @vscode/vsce@4.1.1 vsce publish --oidc --packagePath release/a8n.vsix
