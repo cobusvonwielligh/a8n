@@ -127,7 +127,7 @@ export async function sourceGraphNative(root,file){
  const dest=await safeTarget(root,file,{exists:true}),source=await readFile(dest,'utf8');
  try{
   const plan=recoverNativePlan(record.plan,source),preview=await previewV2(root,plan,{record});
-  if(!preview.verification.passed)return {preview:null,diagnostics:preview.diagnostics,verification:preview.verification};
+  if(!preview.verification.passed)return {preview:null,diagnostics:preview.diagnostics.length?preview.diagnostics:[{code:'TYPECHECK',errors:preview.verification.errors}],verification:preview.verification};
   invariant(equivalentNativeSource(source,preview.generated[file]),'E2948','Source contains edits outside the representable native graph');
   invariant(source===await readFile(dest,'utf8'),'E2943','Source changed during graph import');
   return {preview,diagnostics:[],recordRevision:record.revision};
