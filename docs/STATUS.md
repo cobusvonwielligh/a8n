@@ -111,3 +111,4 @@ The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursiv
   - The secret-name filter drops legitimate identifiers containing words such as `token`.
   - Performance is only sanity-bounded on synthetic files.
   - On Windows, 17 pre-existing tests outside this workstream fail at 508d554 (path-separator and process issues). Linux CI is the authority.
+- **v0.2.4 additions:** JSDoc `doc` and decorator `route` evidence (effect unmeasured: the fixtures carry little JSDoc); optional `expandQuery` (unmeasured with a real model); a default-on synonym lexicon whose paraphrase gains are optimistic because the same author wrote the lexicon and the queries; Fastify held-out MRR is worse than the baseline. A one-file edit still rebuilds the whole in-memory program (about 1.25 s for 1200 files). Symlink cache-poisoning cases run only where the host permits symlinks (Linux CI).
