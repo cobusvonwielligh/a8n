@@ -11,6 +11,8 @@ import { normalizePlan, v1View } from './native-plan.mjs';
 import { importExtension } from './native-emit-common.mjs';
 import { emitNestProvider } from './native-emit-nest.mjs';
 import { emitFunction } from './native-emit-function.mjs';
+import { emitExpressHandler } from './native-emit-express.mjs';
+import { emitFastifyHandler } from './native-emit-fastify.mjs';
 import { emitNestSpec, runnerOf } from './native-emit-spec.mjs';
 import { unifiedDiff, registerProvider, safeTarget, writePatch, rollbackPatch, backupDir } from './native-patch.mjs';
 const id=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!['constructor','prototype','__proto__','default','services','return','await','class','let','var','const','function','new','import','export','this'].includes(s);
@@ -52,6 +54,8 @@ async function format(root,dest,code){
  await formatArtifacts(files,manifest,{mode:'auto',root,out:dirname(dest)});
  return {code:files['workflow.ts'],formatter:manifest.formatter??null};
 }
+const featureOf=file=>{const parts=file.split('/');return parts.length>1?parts[parts.length-2].replace(/([a-z0-9])([A-Z])/g,'$1-$2').toLowerCase():undefined;};
+// Claude A's convention evidence (advisory only; explicit plan paths always win).
 const placement=(index,query)=>{try{return typeof projectIndex.suggestPlacement==='function'?projectIndex.suggestPlacement(index,query):null;}catch{return null;}};
 async function previewV2(root,raw){
  const plan=normalizePlan(raw),index=await indexProject(root),config=loadConfig(root),ext=importExtension(config.options);
@@ -60,9 +64,9 @@ async function previewV2(root,raw){
  const failed=()=>({plan:raw,code:'',files:[],diagnostics,review,verification:{passed:false,errors:[],total:diagnostics.length,binding:diagnostics},revision:revision([])});
  if(diagnostics.length)return failed();
  const dest=await safeTarget(root,plan.file,{exists:false}),formatter=[];
- const emitted=plan.target==='nestjs-provider'?emitNestProvider(plan,facts,{ext}):plan.target==='function'?emitFunction(plan,facts,{ext}):invariant(false,'E2941','Target not available in this release',{code:'UNSUPPORTED_TARGET'});
+ const emitted=plan.target==='nestjs-provider'?emitNestProvider(plan,facts,{ext}):plan.target==='function'?emitFunction(plan,facts,{ext}):plan.target==='fastify-handler'?emitFastifyHandler(plan,facts,{ext}):emitExpressHandler(plan,facts,{ext});
  const main=await format(root,dest,emitted);if(main.formatter)formatter.push(main.formatter);
- const files=[fileEntry(plan.file,null,main.code,{role:'workflow',placement:placement(index,{kind:'workflow',target:plan.file})})];
+ const files=[fileEntry(plan.file,null,main.code,{role:'workflow',placement:placement(index,{kind:'workflow',feature:featureOf(plan.file)})})];
  if(plan.module){
   const services=plan.services.map(s=>({name:s.name,className:s.symbol,symbol:facts.services.get(s.name).symbol}));
   const r=registerProvider(base,root,{module:plan.module,provider:{name:plan.name,file:plan.file},services,ext});
@@ -71,7 +75,7 @@ async function previewV2(root,raw){
  }
  if(plan.spec&&plan.target==='nestjs-provider'){
   let pkg=null;try{pkg=JSON.parse(await readFile(join(root,'package.json'),'utf8'));}catch{}
-  const runner=runnerOf(pkg),suggested=placement(index,{kind:'spec',target:plan.file});
+  const runner=runnerOf(pkg),suggested=placement(index,{kind:'spec',target:plan.module?.file??plan.services[0].file});
   if(!runner)review.push({code:'NO_TEST_RUNNER',reason:'No Jest or Vitest dependency found; no spec generated.'});
   else if(plan.steps.some(s=>s.when))review.push({code:'SPEC_CONDITIONAL',reason:'Conditional plans are verified by the fake-run harness, not a generated spec.'});
   else{const path=plan.file.replace(/\.ts$/,'.spec.ts'),specDest=await safeTarget(root,path,{exists:false});const spec=await format(root,specDest,emitNestSpec(plan,facts,{ext,runner,file:path}));files.push(fileEntry(path,null,spec.code,{role:'spec',runner,placement:suggested}));}

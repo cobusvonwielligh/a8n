@@ -6,7 +6,7 @@ const reserved=new Set(('break case catch class const continue debugger default 
 export const ident=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!reserved.has(s);
 export const typeName=s=>ident(s)&&/^[A-Z]/.test(s);
 export const projectFile=s=>typeof s==='string'&&s.length<=240&&/^[A-Za-z0-9_@./()-]+\.ts$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
-export const TARGETS=['function','nestjs-provider','express-handler'];
+export const TARGETS=['function','nestjs-provider','express-handler','fastify-handler'];
 const OPS=['truthy','falsy','===','!==','<','<=','>','>='];
 const bad=(m,d)=>invariant(false,'E2941',m,d);
 
