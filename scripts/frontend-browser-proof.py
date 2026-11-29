@@ -119,7 +119,10 @@ def exercise_frontends(page, workspace, playwright, webview):
                 sidebar.locator("#all-technologies > summary").click()
                 catalog.get_by_role("button", name=label, exact=True).click()
                 sidebar.locator("#all-technologies > summary").click()
-            sidebar.locator("#system-prompt").fill("Use the existing CheckoutApi contract; no invented API endpoint.")
+            guidance = sidebar.locator("#system-prompt")
+            if not guidance.is_visible():
+                guidance.locator("xpath=..").locator("summary").click()
+            guidance.fill("Use the existing CheckoutApi contract; no invented API endpoint.")
             expect(sidebar.locator("#target-save")).to_be_enabled()
             sidebar.locator("#target-save").click()
             expect(sidebar.locator("#target-save")).to_be_disabled(timeout=60000)
