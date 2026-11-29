@@ -98,7 +98,18 @@ async function compilerOptions(root,ts){
 function semanticKeys(files,options){
  const byPath=new Map(files.map(f=>[f.path,f])),globals=files.filter(f=>f.script).map(f=>f.path+':'+f.hash);
  const base=hash({v:VERSION,options,globals});
- return new Map(files.map(f=>{const seen=new Set([f.path]),stack=[f.path];while(stack.length){for(const d of byPath.get(stack.pop())?.dependencies??[])if(!seen.has(d)){seen.add(d);stack.push(d);}}return [f.path,hash(base+'|'+[...seen].sort().map(p=>p+':'+byPath.get(p).hash).join('|'))];}));
+ // Merkle keys over strongly connected components (Tarjan, iterative): a
+ // component's key covers its members and the keys of everything it imports,
+ // so any transitive change propagates. Linear in files + edges.
+ const order=[...byPath.keys()].sort(),idx=new Map(),low=new Map(),on=new Set(),st=[],comp=new Map(),comps=[];let n=0;
+ const deps=p=>[...new Set(byPath.get(p).dependencies??[])].filter(d=>byPath.has(d)).sort();
+ for(const start of order){if(idx.has(start))continue;const work=[[start,0]];idx.set(start,n);low.set(start,n++);st.push(start);on.add(start);
+  while(work.length){const top=work.at(-1),[v,i]=top,ds=deps(v);if(i<ds.length){top[1]++;const w=ds[i];if(!idx.has(w)){idx.set(w,n);low.set(w,n++);st.push(w);on.add(w);work.push([w,0]);}else if(on.has(w))low.set(v,Math.min(low.get(v),idx.get(w)));continue;}
+   work.pop();if(work.length)low.set(work.at(-1)[0],Math.min(low.get(work.at(-1)[0]),low.get(v)));
+   if(low.get(v)===idx.get(v)){const members=[];let w;do{w=st.pop();on.delete(w);members.push(w);}while(w!==v);const c=comps.length;comps.push(members.sort());for(const m of members)comp.set(m,c);
+    const out=[...new Set(members.flatMap(deps).map(d=>comp.get(d)).filter(x=>x!==c))].map(x=>comps[x].key).sort();
+    comps[c].key=hash(base+'|'+members.map(p=>p+':'+byPath.get(p).hash).join('|')+'|'+out.join('|'));}}}
+ return new Map(order.map(p=>[p,comps[comp.get(p)].key]));
 }
 function validRecord(r,paths){
  return r&&typeof r==='object'&&typeof r.hash==='string'&&/^[0-9a-f]{64}$/.test(r.hash)&&typeof r.key==='string'&&/^[0-9a-f]{64}$/.test(r.key)&&Array.isArray(r.symbols)&&Array.isArray(r.links)&&Array.isArray(r.reexports)&&Array.isArray(r.architecture?.roles)&&Array.isArray(r.architecture?.imports)&&Array.isArray(r.architecture?.stores)&&cacheSafe(r.symbols)&&cacheSafe(r.architecture)&&cacheSafe(r.links)&&cacheSafe(r.reexports)&&r.links.every(l=>paths.has(l?.file))&&r.reexports.every(x=>paths.has(x?.file));
@@ -115,7 +126,7 @@ export async function indexProject(root=process.cwd()){
  const read=[];let bytes=0,limited=listing.limited;
  for(const p of listing.paths){try{const text=await boundedFile(root,join(root,p),MAX_FILE);if(text===null)continue;bytes+=Buffer.byteLength(text);if(bytes>MAX_BYTES){limited=true;break;}read.push({path:p,text,hash:hash(text)});}catch{limited=true;}}
  const present=new Set(read.map(f=>f.path));
- const prior=p=>{const r=old.get(p);return r&&validRecord(r,present)?r:null;};
+ const checked=new Map(),prior=p=>{if(!checked.has(p)){const r=old.get(p);checked.set(p,r&&validRecord(r,present)?r:null);}return checked.get(p);};
  const files=read.map(f=>{const r=prior(f.path);const s=r&&r.hash===f.hash?{architecture:r.architecture,...(r.script===true?{script:true}:{}),...(r.broken===true?{broken:true}:{})}:syntax(ts,f.text,f.path,aliases);return {path:f.path,hash:f.hash,...s};});
  const resolved=resolveImports(files,options),keys=semanticKeys(resolved,options);
  let ctx=null,reused=0,parsed=0;
