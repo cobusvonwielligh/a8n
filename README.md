@@ -9,9 +9,9 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml/badge.svg)](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml)
 
-A8N turns editable n8n workflows into deterministic, standalone TypeScript. Start locally, add AI when you need it, and review the generated code before shipping.
+A8N turns supported editable n8n workflows into deterministic native code and can plan typed orchestration against existing project services. Start locally, inspect repository context, add AI when needed, and review generated code before shipping.
 
-> **v0.1.10** introduces the refined ribbon identity. See [Releases](https://github.com/cobusvonwielligh/a8n/releases) for verified packages.
+> **v0.2.0 development candidate:** repository intelligence, context evidence and typed native integration. See [Releases](https://github.com/cobusvonwielligh/a8n/releases) for verified packages.
 
 ## Install
 
@@ -20,7 +20,7 @@ A8N turns editable n8n workflows into deterministic, standalone TypeScript. Star
 | Interface | Installation |
 | --- | --- |
 | VS Code | Install [A8N from the Marketplace](https://marketplace.visualstudio.com/items?itemName=a8nexus-dev.a8nexus-workflow-studio). Alternatively:  Get `a8n.vsix` from [Releases](https://github.com/cobusvonwielligh/a8n/releases) when available, or download a successful [CI build](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml). In VS Code choose **Extensions > Install from VSIX**. |
-| CLI | Get `a8nexus-0.1.10.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.1.10.tgz`. |
+| CLI | Get `a8nexus-0.2.0.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.2.0.tgz`. |
 
 CI downloads require a GitHub account. Extract the `a8n-build-node-22` ZIP first; the CLI archive is inside `proof/`.
 

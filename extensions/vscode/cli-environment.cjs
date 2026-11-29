@@ -81,7 +81,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
   let hint = code && Object.hasOwn(hints, code) ? hints[code] : '';
   if (code === 'E2000') {
     const status = diagnostic.details?.status;
-    hint = status === 401 || status === 403 ? 'Check API credentials and permissions. Open AI provider setup to replace the key, then Test.'
+    hint = status === 401 || status === 403 ? (command==='n8n'?'Check the n8n API key and permissions. Connect again, then Test saved.':'Check API credentials and permissions. Open AI provider setup to replace the key, then Test.')
       : status === 429 ? 'Rate limit or quota reached. Try again later.'
       : status === 404 ? 'Model or endpoint not found. Select an exact model ID available to your API account, then Test.'
       : Number.isInteger(status) && status >= 500 && status <= 599 ? 'Remote service unavailable. Check service status.'
