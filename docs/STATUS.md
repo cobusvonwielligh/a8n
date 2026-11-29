@@ -125,3 +125,4 @@ The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursiv
     - The path policy excludes DI token files named `*.di-tokens.ts`, so `@Inject(USER_REPOSITORY)` tokens have no declaring file in the index.
     - The root tsconfig has no `extends`, so `extends` support (implemented, bounded to in-repo relative bases) is covered by a fixture test rather than this repo.
   - Retrieval on this repo is not measured yet; the labels are being written independently.
+  - **Real-world retrieval** (16 coordinator labels; first run): recall@5 0.375 baseline, 0.667 new, 0.604 with lexicon off; MRR 0.553 / 0.705 / 0.692. After test-file damping, MRR for the new ranker is 0.715. 3 of 16 queries involve files that import an excluded `*.di-tokens.ts`.
