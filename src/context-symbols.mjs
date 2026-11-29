@@ -4,6 +4,7 @@
 // access except the bundled TypeScript lib declarations.
 import ts from 'typescript';
 import { posix } from 'node:path';
+import { hash } from './util.mjs';
 export const PREFIX='/workspace/';
 const secretWord=/(password|passwd|credential|secret|token|privatekey|private_key|apikey|api_key)/i;
 // Long identifiers with several digits look like keys, not declarations.
@@ -32,19 +33,23 @@ function libFile(name,version){
 }
 const kindFor=p=>/\.tsx$/i.test(p)?ts.ScriptKind.TSX:/\.jsx$/i.test(p)?ts.ScriptKind.JSX:/\.[cm]?js$/i.test(p)?ts.ScriptKind.JS:ts.ScriptKind.TS;
 // files: [{path,text}] already bounded, sanitized repository paths.
-export function createContext(files,{baseUrl='',paths={}}={}){
+// reuse: the previous context for the same root in this process. Unchanged
+// texts keep their SourceFile objects and the old program is passed to
+// createProgram, so TypeScript reuses parsed and bound files.
+export function createContext(files,{baseUrl='',paths={}}={},reuse=null){
  const text=new Map(files.map(f=>[PREFIX+f.path,f.text])),dirs=new Set(['/','/workspace']);
  for(const p of text.keys()){let d=posix.dirname(p);while(!dirs.has(d)){dirs.add(d);d=posix.dirname(d);}}
  const options={allowJs:true,checkJs:false,strict:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler,experimentalDecorators:true,jsx:ts.JsxEmit.Preserve,noEmit:true,skipLibCheck:true,lib:['lib.es2022.d.ts'],types:[],baseUrl:PREFIX+baseUrl,paths,allowImportingTsExtensions:true,resolveJsonModule:false};
  const host={
-  getSourceFile:(name,version)=>text.has(name)?ts.createSourceFile(name,text.get(name),version,true,kindFor(name)):libFile(name,version),
+  getSourceFile:(name,version)=>{if(!text.has(name))return libFile(name,version);const t=text.get(name),old=reuse?.sources?.get(name);const sf=old&&old.text===t&&old.version===version?old.sf:ts.createSourceFile(name,t,version,true,kindFor(name));sources.set(name,{text:t,version,sf});return sf;},
   getDefaultLibFileName:()=>libDir+'lib.es2022.d.ts',
   writeFile:()=>{},getCurrentDirectory:()=>'/workspace',getCanonicalFileName:f=>f,useCaseSensitiveFileNames:()=>true,getNewLine:()=>'\n',
   fileExists:f=>text.has(f),readFile:f=>text.get(f),directoryExists:d=>dirs.has(d.replace(/\/$/,'')||'/'),getDirectories:()=>[],realpath:p=>p
  };
  libFile(ts.getDefaultLibFilePath({}),ts.ScriptTarget.ES2022);
- const program=ts.createProgram([...text.keys()].sort(),options,host);
- return {program,checker:program.getTypeChecker(),known:new Set(files.map(f=>f.path))};
+ const optionsKey=JSON.stringify({baseUrl,paths}),sources=new Map();
+ const program=ts.createProgram([...text.keys()].sort(),options,host,reuse?.optionsKey===optionsKey?reuse.program:undefined);
+ return {program,checker:program.getTypeChecker(),known:new Set(files.map(f=>f.path)),sources,optionsKey};
 }
 const repoPath=(ctx,file)=>{const p=file?.fileName;if(!p?.startsWith(PREFIX))return null;const r=p.slice(PREFIX.length);return ctx.known.has(r)?r:null;};
 const mods=(n,...kinds)=>!!(ts.canHaveModifiers(n)&&ts.getModifiers(n)?.some(m=>kinds.includes(m.kind)));
@@ -78,7 +83,7 @@ const legacyType=n=>{if(!n)return 'inferred';if(ts.isTypeReferenceNode(n)&&ts.is
 const wrappers=new Set(['Promise','PromiseLike','Array','ReadonlyArray','Partial','Required','Readonly','Set','ReadonlySet','Observable']);
 export function extract(ctx,path){
  const {program,checker}=ctx,sf=program.getSourceFile(PREFIX+path);
- const empty={symbols:[],reexports:[],links:[]};
+ const empty={symbols:[],reexports:[],links:[],api:hash('empty')};
  if(!sf||sf.parseDiagnostics?.length)return empty;
  const links=[],linkKeys=new Set();
  const resolveAlias=s=>{let i=0;while(s&&(s.flags&ts.SymbolFlags.Alias)&&i++<8){try{s=checker.getAliasedSymbol(s);}catch{return null;}}return s;};
@@ -187,5 +192,8 @@ export function extract(ctx,path){
   else if(ts.isEnumDeclaration(decl))symbols.push({name,kind:'enum',members:decl.members.map(m=>ts.isIdentifier(m.name)?m.name.text:null).filter(safeName).slice(0,40),...extra});
   else if(ts.isVariableDeclaration(decl)&&decl.initializer&&(ts.isArrowFunction(decl.initializer)||ts.isFunctionExpression(decl.initializer))){symbols.push({name,kind:'function',...signature(decl.initializer,name),...extra});calls(decl.initializer.body,name);}
  }
- return {symbols,reexports,links};
+ // API signature: what dependents can observe. Declarations as indexed, plus
+ // the full printed type of exported values (hashed, never stored).
+ const values=[];for(const ex of exportsList){const t=resolveAlias(ex),d=t?.valueDeclaration;if(!d||!(ts.isVariableDeclaration(d)||ts.isEnumDeclaration(d)||ts.isEnumMember(d)))continue;try{values.push(ex.name+':'+checker.typeToString(checker.getTypeOfSymbolAtLocation(t,d),undefined,ts.TypeFormatFlags.NoTruncation|ts.TypeFormatFlags.InTypeAlias));}catch{values.push(ex.name+':?');}}
+ return {symbols,reexports,links,api:hash({symbols,reexports,values:values.sort(),exports:exportsList.map(e=>e.name).sort()})};
 }

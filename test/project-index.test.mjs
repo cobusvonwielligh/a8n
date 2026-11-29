@@ -297,3 +297,26 @@ test('cache poisoning: redirected cache files, oversized caches, prototype keys 
  if(dirLinked)await assert.rejects(indexProject(other),{code:'E2930'});
  if(!linked||!dirLinked)t.diagnostic('symlink creation not permitted on this host; some redirect cases not exercised');
 });
+test('may-impact invalidation: body-only edits stay local; API edits reach transitive dependents',async t=>{
+ const root=await repo(t,{
+  'src/base.ts':`export interface Money { cents: number }\nexport const LIMITS = { max: 10 };\nexport function total(m: Money): number { return m.cents; }`,
+  'src/mid.ts':`import { total, type Money } from './base.js';\nexport class Billing { sum(m: Money) { return total(m); } }`,
+  'src/top.ts':`import { Billing } from './mid.js';\nexport class Invoices { constructor(private readonly b: Billing) {} run() { return this.b.sum({ cents: 1 }); } }`,
+  'src/limits.ts':`import { LIMITS } from './base.js';\nexport function limit() { return LIMITS.max; }`
+ });
+ const first=await indexProject(root);assert.equal(first.stats.parsed,4);
+ // Body-only edit: API unchanged, dependents reused.
+ await write(root,'src/base.ts',`export interface Money { cents: number }\nexport const LIMITS = { max: 10 };\nexport function total(m: Money): number { return m.cents * 1; }`);
+ const body=await indexProject(root);assert.equal(body.stats.parsed,1);assert.equal(body.stats.reused,3);
+ // Exported value type change: dependents that can observe it are re-extracted.
+ await write(root,'src/base.ts',`export interface Money { cents: number }\nexport const LIMITS = { max: 'ten' };\nexport function total(m: Money): number { return m.cents * 1; }`);
+ const value=await indexProject(root);assert.equal(value.stats.parsed,4,'every importer of base, directly or transitively');
+ assert.equal(sym(value,'src/limits.ts','limit').returnsText,'string');
+ // Signature change in the middle reaches only its dependents.
+ await write(root,'src/mid.ts',`import { total, type Money } from './base.js';\nexport class Billing { sum(m: Money): string { return String(total(m)); } }`);
+ const mid=await indexProject(root);assert.equal(mid.stats.parsed,2);
+ assert.equal(sym(mid,'src/top.ts','Invoices').methods[0].returnsText,'string');
+ // A fresh process (no in-memory reuse) reaches the same result from the persisted cache.
+ const again=await indexProject(root);assert.equal(again.stats.reused,4);
+ assert.deepEqual(again.files.map(f=>[f.path,f.key,f.api]),mid.files.map(f=>[f.path,f.key,f.api]));
+});
