@@ -142,7 +142,11 @@ export async function writePatch(root,revision,files,{verify,onWritten}){
  const targets=[];for(const f of files)targets.push({...f,dest:await safeTarget(root,f.path,{exists:f.status==='modified'})});
  for(const f of targets)if(f.status==='modified')invariant(hash(await readFile(f.dest,'utf8'))===hash(f.before),'E2943','File changed since preview; regenerate and review',{file:f.path});
  const base=await a8nDir(root,'backups');const dir=join(base,revision);
- try{await mkdir(dir,{mode:0o700});}catch(e){if(e.code==='EEXIST')invariant(false,'E2943','This revision was already applied; roll it back first',{revision});throw e;}
+ try{await mkdir(dir,{mode:0o700});}catch(e){if(e.code!=='EEXIST')throw e;
+  // A fully rolled-back revision may be applied again; anything else is refused.
+  let state=null;try{state=JSON.parse(await readFile(join(dir,'manifest.json'),'utf8')).state;}catch{}
+  invariant(state==='rolled-back','E2943','This revision was already applied; roll it back first',{revision});
+  await rm(dir,{recursive:true});await mkdir(dir,{mode:0o700});}
  const manifest={version:1,revision,state:'pending',files:targets.map(f=>({path:f.path,status:f.status,before:f.status==='modified'?hash(f.before):null,after:hash(f.after)}))};
  for(const f of targets)if(f.status==='modified')await writeAtomic(join(dir,'files',f.path),f.before,{exclusive:true});
  await writeFile(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n',{flag:'wx',mode:0o600});

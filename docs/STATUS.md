@@ -99,6 +99,14 @@ Includes Claude's baseline retrieval test correction unchanged and stacked UI ch
 
 The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursively under test/, excluding fixture applications and generated directories. Tests still explicitly load and compile fixtures. This prevents Node from treating NestJS application decorators and parameter properties as standalone tests and avoids platform-dependent shell globbing. Pending combined CI.
 
+### v0.2.3 Workflow Intelligence and v0.2.4 Production Intelligence (native integration)
+
+- The repair loop re-retrieves context from source-free checker feedback through `retrieveProject(index, prompt, {feedback})`. It is still bounded to three attempts with one provider request each.
+- Fake-run verification transpiles the deterministic emitter output with `ts.transpileModule`, replaces every import with an inert stub, and runs the result against hand-written fakes. The generated NestJS spec runs under a minimal hand-written Jest/@nestjs/testing runtime (`src/native-verify.mjs`), not under real Jest or Vitest.
+- The `express-handler` and `fastify-handler` targets are verified on their own fixtures (`fixtures/native-express`, `fixtures/native-fastify`) with NodeNext `.js` specifiers. Express and Fastify are type-only stubs, and no real HTTP server is started. Request bodies are passed through an explicit `parse` function supplied by the caller. A8N never emits an unchecked cast.
+- A frozen-provider end-to-end test covers prompt, retrieval, plan v2, repair, files[], forced post-apply failure, rollback, apply, typecheck, fake-run, spec, rollback, and a byte-identical restore of the whole tree.
+- Unverified: real framework runtimes and test runners, network-backed services, and behaviour under real request validation.
+
 ### v0.2.2 Native Integration (Claude B, `agent/context-native`)
 
 Implemented and tested offline: checker-based binding for v1 and v2 plans, the v2 `nestjs-provider` and `function` targets, `when` guards and escaped literals in the grammar, multi-file preview `files[]` with unified diffs, AST-positioned `@Module` registration, generated Jest/Vitest specs, revision-checked apply with backups in `.a8n/backups/<revision>/`, rollback after a post-apply typecheck failure, and `rollbackNative` and `discardNative`.
