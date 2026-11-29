@@ -48,6 +48,27 @@ export function createContext(files,{baseUrl='',paths={}}={}){
 }
 const repoPath=(ctx,file)=>{const p=file?.fileName;if(!p?.startsWith(PREFIX))return null;const r=p.slice(PREFIX.length);return ctx.known.has(r)?r:null;};
 const mods=(n,...kinds)=>!!(ts.canHaveModifiers(n)&&ts.getModifiers(n)?.some(m=>kinds.includes(m.kind)));
+// First sentence of a JSDoc/TSDoc summary. Quoted text, code spans, inline
+// tags and URLs are removed, and anything secret-looking drops the summary.
+// At most 160 characters.
+export function sanitizeDoc(text){
+ if(typeof text!=='string')return undefined;
+ let s=text.replace(/\{@[^}]*\}/g,' ').replace(/`[^`]*`/g,' ').replace(/"[^"]*"|'[^']*'/g,' ').replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi,' ');
+ s=s.split(/(?<=[.!?])\s|\n\s*\n/)[0]??'';
+ s=s.replace(/[^A-Za-z0-9 ,.;:()-]+/g,' ').replace(/\s+/g,' ').trim();
+ if(s.length>160)s=s.slice(0,160).replace(/\s+\S*$/,'');
+ if(!/[A-Za-z]{2}/.test(s)||secretWord.test(s)||s.split(' ').some(keyLike))return undefined;
+ return s;
+}
+const ROUTE_DECORATORS=new Set(['Get','Post','Put','Patch','Delete','All','Options','Head','Controller']);
+// Route evidence from @Get('path') / @Controller('prefix'): path characters only.
+export const safeRoute=r=>typeof r==='string'&&/^[A-Za-z0-9_\/:.-]{1,80}$/.test(r)&&!r.includes('..')&&!secretWord.test(r)&&!keyLike(r);
+function meta(n){
+ const out={};
+ try{for(const d of ts.getJSDocCommentsAndTags(n)){if(!ts.isJSDoc(d))continue;const doc=sanitizeDoc(ts.getTextOfJSDocComment(d.comment));if(doc){out.doc=doc;break;}}}catch{}
+ if(ts.canHaveDecorators(n))for(const d of ts.getDecorators(n)??[]){const e=d.expression;if(!ts.isCallExpression(e)||!ts.isIdentifier(e.expression)||!ROUTE_DECORATORS.has(e.expression.text))continue;const a=e.arguments[0];const r=!a?'':ts.isStringLiteral(a)||ts.isNoSubstitutionTemplateLiteral(a)?a.text:null;if(r===null||(r!==''&&!safeRoute(r)))continue;out.route=r;if(e.expression.text!=='Controller')out.httpMethod=e.expression.text.toUpperCase();break;}
+ return out;
+}
 function decoratorNames(n){
  if(!ts.canHaveDecorators(n))return [];
  return (ts.getDecorators(n)??[]).map(d=>{let e=d.expression;if(ts.isCallExpression(e))e=e.expression;if(ts.isPropertyAccessExpression(e))e=e.name;return ts.isIdentifier(e)&&safeName(e.text)?e.text:null;}).filter(Boolean).slice(0,12);
@@ -129,7 +150,7 @@ export function extract(ctx,path){
    }
    if(hidden(m)||mods(m,ts.SyntaxKind.StaticKeyword)&&!ts.isMethodDeclaration(m))continue;
    const mname=m.name&&ts.isIdentifier(m.name)&&safeName(m.name.text)?m.name.text:null;if(!mname)continue;
-   if(ts.isMethodDeclaration(m)&&methods.length<40){const dec=decoratorNames(m);methods.push({name:mname,...signature(m,name+'.'+mname),...(mods(m,ts.SyntaxKind.StaticKeyword)?{static:true}:{}),...(dec.length?{decorators:dec}:{})});calls(m.body,name+'.'+mname);}
+   if(ts.isMethodDeclaration(m)&&methods.length<40){const dec=decoratorNames(m);methods.push({name:mname,...signature(m,name+'.'+mname),...meta(m),...(mods(m,ts.SyntaxKind.StaticKeyword)?{static:true}:{}),...(dec.length?{decorators:dec}:{})});calls(m.body,name+'.'+mname);}
    else if(ts.isPropertyDeclaration(m)&&fields.length<40){let t;try{t=checker.getTypeAtLocation(m);}catch{}const dec=decoratorNames(m);fields.push({name:mname,type:legacyType(m.type),optional:!!m.questionToken,...(t?typed(t,m,name):{}),...(dec.length?{decorators:dec}:{})});if(m.initializer)calls(m.initializer,name+'.'+mname);}
   }
   for(const h of n.heritageClauses??[])for(const t of h.types){let s;try{s=checker.getSymbolAtLocation(t.expression);}catch{}link(name,h.token===ts.SyntaxKind.ExtendsKeyword?'extends':'implements',declOf(s));}
@@ -159,7 +180,7 @@ export function extract(ctx,path){
   if(!safeName(name)||(exportName!==null&&!safeName(exportName)))continue;
   if(declFile!==path){if(declFile&&reexports.length<100){reexports.push({name:exportName??'default',file:declFile,symbol:name});link(null,'reexport',decl);}continue;}
   if(seen.has(decl))continue;seen.add(decl);
-  const extra=exportName===null?{default:true}:exportName!==name?{exportedAs:exportName}:{};
+  const extra={...meta(decl),...(exportName===null?{default:true}:exportName!==name?{exportedAs:exportName}:{})};
   if(ts.isClassDeclaration(decl))symbols.push({...classSymbol(decl,name),...extra});
   else if(ts.isFunctionDeclaration(decl)){symbols.push({name,kind:'function',...signature(decl,name),...extra});calls(decl.body,name);}
   else if(ts.isInterfaceDeclaration(decl)||ts.isTypeAliasDeclaration(decl))symbols.push({...typeSymbol(decl,name),...extra});

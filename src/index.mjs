@@ -24,6 +24,7 @@ export { executeLocal, executionList, executionDetails, stopExecution, triggerLi
 
 export { indexProject, retrieveProject, suggestPlacement } from './project-index.mjs';
 export { buildSymbolGraph, dependencyClosure } from './symbol-graph.mjs';
+export { expandQuery, lexiconTerms } from './context-expansion.mjs';
 export { requireSupportedIntent } from './intent.mjs';
 
 export { emitNativePlan, previewNative, applyNative, planNative, rollbackNative, discardNative } from './native-integration.mjs';

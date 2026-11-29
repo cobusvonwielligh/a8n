@@ -1,0 +1,11 @@
+{
+  "about": "Cross-framework held-out queries (Fastify + TypeBox + Redis + pg). Labelled by hand from fixture source and committed before either ranker was run on them. Not used for tuning.",
+  "queries": [
+    {"repo": "fastify-catalog", "prompt": "List products in a category with caching", "relevant": ["src/services/catalog.service.ts", "src/repositories/product.repository.ts", "src/cache/redis-cache.ts", "src/schemas/product.schema.ts"], "symbols": ["CatalogService.browse"]},
+    {"repo": "fastify-catalog", "prompt": "Change the price of a product and clear stale cached results", "relevant": ["src/services/catalog.service.ts", "src/repositories/product.repository.ts", "src/cache/redis-cache.ts"], "symbols": ["CatalogService.reprice", "RedisCache.invalidate"]},
+    {"repo": "fastify-catalog", "prompt": "Submit a product review", "relevant": ["src/services/review.service.ts", "src/repositories/review.repository.ts", "src/schemas/review.schema.ts"], "symbols": ["ReviewService.submit"]},
+    {"repo": "fastify-catalog", "prompt": "Compute the average star rating for a product", "relevant": ["src/services/review.service.ts", "src/repositories/review.repository.ts"], "symbols": ["ReviewService.averageRating"]},
+    {"repo": "fastify-catalog", "prompt": "Import supplier prices nightly", "relevant": ["src/jobs/price-sync.ts", "src/services/catalog.service.ts"], "symbols": ["syncSupplierPrices"]},
+    {"repo": "fastify-catalog", "prompt": "Throttle clients that send too many requests", "relevant": ["src/plugins/rate-limit.ts"], "symbols": ["registerRateLimit"]}
+  ]
+}

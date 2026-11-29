@@ -5,24 +5,43 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { indexProject, retrieveProject } from '../src/project-index.mjs';
-// Sanity bound only (generous for slow CI hosts); not a performance claim.
-test('1000-file repository indexes, re-indexes from cache and ranks within generous bounds',async t=>{
- const root=await mkdtemp(join(tmpdir(),'a8n-perf-'));t.after(()=>rm(root,{recursive:true,force:true}));execFileSync('git',['init','-q',root]);
- for(let d=0;d<20;d++){await mkdir(join(root,'src','feature'+d),{recursive:true});for(let i=0;i<50;i++){const n=d*50+i,dep=n?`import { Service${n-1} } from '../feature${Math.floor((n-1)/50)}/service${n-1}.js';\n`:'';
-  await writeFile(join(root,'src','feature'+d,'service'+n+'.ts'),`${dep}export interface Input${n} { id: string; amount${n}: number }\nexport class Service${n} {\n  constructor(${n?`private readonly prev: Service${n-1}`:''}) {}\n  async handle${n}(input: Input${n}): Promise<number> { return ${n?`await this.prev.handle${n-1}({ id: input.id, amount${n-1}: input.amount${n} })`:'input.amount0'}; }\n}\n`);}}
- let start=performance.now();const a=await indexProject(root);const cold=performance.now()-start;
- assert.equal(a.stats.files,1000);assert.equal(a.stats.parsed,1000);
- assert.equal(a.stats.graph.byKind.call,999);assert.equal(a.stats.graph.byKind.inject,999);
- start=performance.now();const b=await indexProject(root);const warm=performance.now()-start;
- assert.equal(b.stats.reused,1000);
- start=performance.now();const r=retrieveProject(b,'handle amount for service 500 input');const rank=performance.now()-start;
- assert.ok(r.items.length>0&&r.bytes<=16000);
- // Editing the root of the chain invalidates all 999 dependents (conservative closure keys).
- await writeFile(join(root,'src/feature0/service0.ts'),(await readFile(join(root,'src/feature0/service0.ts'),'utf8')).replace('amount0: number','amount0: number; note?: string'));
- const c=await indexProject(root);assert.equal(c.stats.parsed,1000);
- // Editing a leaf only re-extracts that file.
- await writeFile(join(root,'src/feature19/service999.ts'),(await readFile(join(root,'src/feature19/service999.ts'),'utf8'))+'\nexport const extra = 1;\n');
- const d=await indexProject(root);assert.equal(d.stats.parsed,1);assert.equal(d.stats.reused,999);
- t.diagnostic(`cold ${cold.toFixed(0)}ms, warm ${warm.toFixed(0)}ms, rank ${rank.toFixed(0)}ms`);
- assert.ok(cold<120000&&warm<60000&&rank<20000,'cold '+cold+' warm '+warm+' rank '+rank);
+import { rankRepository } from '../src/retrieval.mjs';
+// Sanity bounds only (generous for slow CI hosts); timings are reported, not claimed.
+const FEATURES=24,PER=50;// 1200 files, the indexer's MAX_FILES.
+async function generate(root){
+ execFileSync('git',['init','-q',root]);
+ for(let d=0;d<FEATURES;d++){const dir=join(root,'src','feature'+d);await mkdir(join(dir,'dto'),{recursive:true});
+  for(let i=0;i<PER;i++){const n=d*PER+i;
+   if(i===0){await writeFile(join(dir,'dto','feature'+d+'.dto.ts'),`export class Feature${d}Dto { id!: string; amount${d}!: number; note?: string }\n`);continue;}
+   if(i===1){await writeFile(join(dir,'feature'+d+'.module.ts'),`import { Module } from '@nestjs/common';\nimport { Service${n+1} } from './service${n+1}.js';\n@Module({ providers: [Service${n+1}], exports: [Service${n+1}] })\nexport class Feature${d}Module {}\n`);continue;}
+   const prevName=i>2?`Service${n-1}`:d?`Service${(d-1)*PER+PER-1}`:null;
+   const imp=(prevName?`import { ${prevName} } from '${i>2?'./service'+(n-1)+'.js':'../feature'+(d-1)+'/service'+((d-1)*PER+PER-1)+'.js'}';\n`:'')+`import { Feature${d}Dto } from './dto/feature${d}.dto.js';\n`;
+   await writeFile(join(dir,'service'+n+'.ts'),`import { Injectable } from '@nestjs/common';\n${imp}/** Handles step ${n} of feature ${d}. */\n@Injectable()\nexport class Service${n} {\n  constructor(${prevName?`private readonly prev: ${prevName}`:''}) {}\n  async handle${n}(input: Feature${d}Dto): Promise<number> { return ${prevName?`await this.prev.handle${prevName.slice(7)}({ id: input.id } as never)`:'1'}; }\n}\n`);
+  }}
+}
+test('1200-file repository: cold, warm and incremental timings; deterministic output',async t=>{
+ const a=await mkdtemp(join(tmpdir(),'a8n-perf-a-')),b=await mkdtemp(join(tmpdir(),'a8n-perf-b-'));t.after(()=>Promise.all([rm(a,{recursive:true,force:true}),rm(b,{recursive:true,force:true})]));
+ await generate(a);await generate(b);
+ const time=async fn=>{const s=performance.now();const r=await fn();return [r,performance.now()-s];};
+ const [cold,coldMs]=await time(()=>indexProject(a));
+ assert.equal(cold.stats.files,FEATURES*PER);assert.equal(cold.stats.parsed,FEATURES*PER);assert.equal(cold.limited,false);
+ assert.equal(cold.stats.graph.byKind['module-provider'],FEATURES);
+ assert.ok(cold.stats.graph.byKind.call>=FEATURES*(PER-3),'call edges '+cold.stats.graph.byKind.call);
+ const [warm,warmMs]=await time(()=>indexProject(a));assert.equal(warm.stats.reused,FEATURES*PER);
+ // Two independent cold runs over identical content give byte-identical caches.
+ await indexProject(b);
+ assert.equal(await readFile(join(a,'.a8n/project-index.json'),'utf8'),await readFile(join(b,'.a8n/project-index.json'),'utf8'));
+ const [ranked,rankMs]=await time(()=>retrieveProject(warm,'handle step 600 of feature 12 amount'));
+ assert.ok(ranked.items.length>0&&ranked.bytes<=16000);
+ assert.deepEqual(rankRepository([...warm.files].reverse(),'handle step 600 of feature 12 amount'),rankRepository(warm.files,'handle step 600 of feature 12 amount'));
+ // Leaf edit: only the leaf is re-extracted. A dto edit invalidates its feature and every later feature that imports it transitively.
+ const last=`src/feature${FEATURES-1}/service${FEATURES*PER-1}.ts`;
+ await writeFile(join(a,last),(await readFile(join(a,last),'utf8'))+'\nexport const extra = 1;\n');
+ const [leaf,leafMs]=await time(()=>indexProject(a));assert.equal(leaf.stats.parsed,1);
+ await writeFile(join(a,'src/feature0/dto/feature0.dto.ts'),'export class Feature0Dto { id!: string; amount0!: number; note?: string; extra?: boolean }\n');
+ const [root,rootMs]=await time(()=>indexProject(a));
+ const expected=FEATURES*PER;// every service chains back to feature0
+ assert.ok(root.stats.parsed>=FEATURES*(PER-2)&&root.stats.parsed<=expected,'root edit re-extracted '+root.stats.parsed);
+ t.diagnostic(`files ${FEATURES*PER}: cold ${coldMs.toFixed(0)}ms, warm ${warmMs.toFixed(0)}ms, leaf edit ${leafMs.toFixed(0)}ms (1 re-extracted), root dto edit ${rootMs.toFixed(0)}ms (${root.stats.parsed} re-extracted), rank ${rankMs.toFixed(0)}ms`);
+ assert.ok(coldMs<180000&&warmMs<60000&&leafMs<120000&&rankMs<20000);
 });

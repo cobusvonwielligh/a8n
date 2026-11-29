@@ -247,3 +247,53 @@ test('import cycles: a change anywhere in the cycle refreshes every member and i
  assert.equal(sym(second,'src/b.ts','B').fields.find(f=>f.name==='s').typeText,'number');
  const keys=Object.fromEntries(second.files.map(f=>[f.path,f.key]));assert.equal(keys['src/a.ts'],keys['src/b.ts']);assert.notEqual(keys['src/use.ts'],keys['src/a.ts']);
 });
+test('JSDoc summaries and decorator routes are indexed, bounded and sanitized',async t=>{
+ const index=await indexProject(await repo(t,{'src/refunds.controller.ts':`import { Controller, Post, Get } from '@nestjs/common';
+/** Handles refund requests from the support desk. Second sentence is dropped. */
+@Controller('refunds')
+export class RefundsController {
+  /** Give the customer their money back, see https://internal.example/x and "quoted-secret-ish". */
+  @Post(':orderId/issue') issue(orderId: string) { return orderId; }
+  /** Uses the api key sk_live_0123456789abcdefghij to call out. */
+  @Get('status') status() { return 1; }
+  @Post(\`\${'x'}\`) dynamic() { return 0; }
+  @Get('../../etc') escape() { return 0; }
+}
+/**
+ * Lists refund reasons.
+ */
+export enum RefundReason { Damaged, LateDelivery }`}));
+ const c=sym(index,'src/refunds.controller.ts','RefundsController');
+ assert.equal(c.doc,'Handles refund requests from the support desk.');
+ assert.equal(c.route,'refunds');assert.equal(c.httpMethod,undefined);
+ const m=Object.fromEntries(c.methods.map(x=>[x.name,x]));
+ assert.equal(m.issue.doc,'Give the customer their money back, see and .');
+ assert.equal(m.issue.route,':orderId/issue');assert.equal(m.issue.httpMethod,'POST');
+ assert.equal(m.status.doc,undefined,'secret-looking summaries are dropped');assert.equal(m.status.route,'status');
+ assert.equal(m.dynamic.route,undefined);assert.equal(m.escape.route,undefined);
+ const e=sym(index,'src/refunds.controller.ts','RefundReason');assert.deepEqual(e.members,['Damaged','LateDelivery']);assert.equal(e.doc,'Lists refund reasons.');
+ assert.doesNotMatch(JSON.stringify(index),/sk_live|quoted-secret|internal\.example|etc/);
+});
+test('cache poisoning: redirected cache files, oversized caches, prototype keys and stale versions',async t=>{
+ const root=await repo(t,{'src/a.ts':'export function alpha(x: number): number { return x; }'});
+ const clean=await indexProject(root),cache=join(root,'.a8n/project-index.json');
+ const good=JSON.parse(await readFile(cache,'utf8'));
+ // Prototype keys inside an otherwise valid record are rejected, not merged.
+ const proto=structuredClone(good);proto.files[0].symbols=JSON.parse('[{"name":"alpha","kind":"function","__proto__":{"polluted":true},"parameters":[]}]');
+ await writeFile(cache,JSON.stringify(proto));
+ const p=await indexProject(root);assert.equal(p.stats.reused,0);assert.deepEqual(p.files[0].symbols,clean.files[0].symbols);assert.equal({}.polluted,undefined);
+ // Older schema versions are ignored.
+ await writeFile(cache,JSON.stringify({...good,version:3}));assert.equal((await indexProject(root)).stats.reused,0);
+ // Oversized caches are not read.
+ await writeFile(cache,JSON.stringify(good).replace('"files"','"pad":"'+'x'.repeat(17*1024*1024)+'","files"'));assert.equal((await indexProject(root)).stats.reused,0);
+ // A cache that is a symlink to an outside file is not read, and the outside file is never written.
+ const outside=await mkdtemp(join(tmpdir(),'a8n-cache-out-'));t.after(()=>rm(outside,{recursive:true,force:true}));
+ const target=join(outside,'victim.json');await writeFile(target,JSON.stringify(good));
+ await rm(cache);let linked=true;try{await symlink(target,cache);}catch{linked=false;}
+ if(linked){const r=await indexProject(root);assert.equal(r.stats.reused,0);assert.equal(await readFile(target,'utf8'),JSON.stringify(good),'outside file untouched');}
+ // A redirected .a8n directory fails closed.
+ const other=await repo(t,{'src/b.ts':'export const b = 1;'});await rm(join(other,'.a8n'),{recursive:true,force:true});
+ let dirLinked=true;try{await symlink(outside,join(other,'.a8n'),'junction');}catch{dirLinked=false;}
+ if(dirLinked)await assert.rejects(indexProject(other),{code:'E2930'});
+ if(!linked||!dirLinked)t.diagnostic('symlink creation not permitted on this host; some redirect cases not exercised');
+});
