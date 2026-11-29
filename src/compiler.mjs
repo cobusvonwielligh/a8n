@@ -45,14 +45,16 @@ function lower(n, type) {
         keys(c, ['options', 'conditions', 'combinator'], 'conditions');
         keys(c.options ?? {}, ['caseSensitive', 'leftValue', 'typeValidation', 'version'], 'condition options');
         invariant(c.options?.caseSensitive === true && c.options?.typeValidation === 'strict' && [2].includes(c.options?.version), 'E1101', 'If requires case-sensitive strict version 2 conditions');
-        invariant(c.combinator === 'and' && Array.isArray(c.conditions) && c.conditions.length === 1, 'E1101', 'Only one AND condition supported');
-        const q = c.conditions[0];
+        invariant(['and','or'].includes(c.combinator)&&Array.isArray(c.conditions)&&c.conditions.length>=1&&c.conditions.length<=16,'E1101','If requires 1–16 AND/OR conditions');
+        const conditions=c.conditions.map(q=>{
         keys(q, ['id', 'leftValue', 'rightValue', 'operator'], 'condition');
         keys(q.operator, ['type', 'operation'], 'operator');
         const { type: t, operation: o } = q.operator;
         const ops = { number: { equals: '===', notEquals: '!==', gt: '>', gte: '>=', lt: '<', lte: '<=' }, string: { equals: '===', notEquals: '!==' }, boolean: { equals: '===', notEquals: '!==' } };
         invariant(Object.hasOwn(ops, t) && Object.hasOwn(ops[t], o), 'E1101', `Unsupported condition ${t}.${o}`);
-        return { kind: 'branch', type: t, op: ops[t][o], left: parseValue(q.leftValue), right: parseValue(q.rightValue) };
+        return {type:t,op:ops[t][o],left:parseValue(q.leftValue),right:parseValue(q.rightValue)};
+        });
+        return conditions.length===1?{kind:'branch',...conditions[0]}:{kind:'branch',combinator:c.combinator,conditions};
     }
     if (type === 'respondToWebhook') {
         keys(p, ['respondWith', 'responseBody', 'options'], 'Respond');
@@ -128,7 +130,7 @@ export function analyse(workflow) {
         }
         const expect = (e, type) => invariant([type,'unknown'].includes(check(e)), 'E1301', `Expression does not match ${type} contract`, { node: n.name });
         if (n.kind === 'assign') for (const f of n.fields) expect(f.expr, f.type);
-        if (n.kind === 'branch') { expect(n.left,n.type); expect(n.right,n.type); }
+        if (n.kind === 'branch') for(const q of n.conditions??[n]){expect(q.left,q.type);expect(q.right,q.type);}
         if (n.kind === 'return') invariant(fields !== null, 'E1202', 'Respond requires a preceding Edit Fields node');
         if (n.next) validateInput(n.next, n.kind === 'assign' ? new Map(n.fields.map(f => [f.name,f.type])) : fields);
         if (n.yes) { validateInput(n.yes,fields); validateInput(n.no,fields); }
@@ -140,7 +142,7 @@ const helperJS = `function read(value, path) {\n  let current = value;\n  for (c
 const helperTS = helperJS.replace('read(value, path)', 'read(value: Json, path: string[]): Json').replace('finite(value)', 'finite(value: number): number').replace('num(value)', 'num(value: Json): number').replace('str(value)', 'str(value: Json): string').replace('bool(value)', 'bool(value: Json): boolean');
 export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
     safeKey(functionName);
-    invariant(!['run', 'read', 'finite', 'num', 'str', 'bool', 'default', 'class', 'function', 'return', 'const', 'let', 'var', 'import', 'export', 'await', 'yield', 'new', 'if', 'else', 'switch', 'case', 'extends', 'this', 'super', 'delete', 'typeof', 'void', 'in', 'instanceof', 'throw', 'try', 'catch', 'finally', 'while', 'for', 'do', 'break', 'continue', 'with', 'debugger', 'enum', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'static', 'null', 'true', 'false', 'arguments', 'eval', 'Object', 'Array', 'Number', 'Math', 'Error', 'Json', 'WorkflowResponse'].includes(functionName), 'E1300', 'Reserved function name');
+    invariant(!['run', 'read', 'finite', 'num', 'str', 'bool', 'default', 'class', 'function', 'return', 'const', 'let', 'var', 'import', 'export', 'await', 'yield', 'new', 'if', 'else', 'switch', 'case', 'extends', 'this', 'super', 'delete', 'typeof', 'void', 'in', 'instanceof', 'throw', 'try', 'catch', 'finally', 'while', 'for', 'do', 'break', 'continue', 'with', 'debugger', 'enum', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'static', 'null', 'true', 'false', 'arguments', 'eval', 'Object', 'Array', 'Number', 'Math', 'Boolean', 'Error', 'Json', 'WorkflowResponse'].includes(functionName), 'E1300', 'Reserved function name');
     const ir = analyse(workflow);
     let counter = 0;
     const mappings = [];
@@ -163,8 +165,9 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
         emit(n.next, v, depth);
         return;
     } if (n.kind === 'branch') {
-        const g = guard(n.type);
-        line(depth, `if (${g}(${emitExpr(n.left, input)}) ${n.op} ${g}(${emitExpr(n.right, input)})) {`);
+        const compare=q=>{const g=guard(q.type);return g+'('+emitExpr(q.left,input)+') '+q.op+' '+g+'('+emitExpr(q.right,input)+')';};
+        const condition=n.conditions?'['+n.conditions.map(compare).join(', ')+'].'+(n.combinator==='and'?'every':'some')+'(Boolean)':compare(n);
+        line(depth, 'if ('+condition+') {');
         emit(n.yes, input, depth + 1);
         line(depth, '} else {');
         emit(n.no, input, depth + 1);

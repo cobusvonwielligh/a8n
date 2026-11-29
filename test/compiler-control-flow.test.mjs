@@ -34,3 +34,5 @@ test('boolean branch rejects invalid literal types and unsupported operators',()
  const w=clone(),c=w.nodes[1].parameters.conditions.conditions[0];c.rightValue='true';assert.throws(()=>compile(w),{code:'E1301'});
  c.rightValue=true;c.operator.operation='gt';assert.throws(()=>compile(w),{code:'E1101'});
 });
+
+test('AND and OR combine typed conditions with independent branch expectations',async()=>{const w=clone(),c=w.nodes[1].parameters.conditions;c.conditions.push({id:'amount',leftValue:'={{ $json.body.amount }}',rightValue:1000,operator:{type:'number',operation:'gte'}});for(const [mode,expected] of [['and',[0,0,150,0]],['or',[10,150,150,0]]]){c.combinator=mode;const execute=await run(w);const inputs=[{amount:100,eligible:true},{amount:1500,eligible:false},{amount:1500,eligible:true},{amount:0,eligible:false}];assert.deepEqual(inputs.map(body=>execute({body}).body.discount),expected);}c.conditions[1].rightValue='bad';assert.throws(()=>compile(w),{code:'E1301'});});

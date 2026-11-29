@@ -1,7 +1,7 @@
 import { invariant, safeKey } from './util.mjs';
 // Intentionally small grammar: literal, $json paths, parentheses and numeric arithmetic.
 // No eval, arbitrary calls, dynamic keys, globals, or interpolated strings.
-const tokenPattern = /\s*(?:(\$json\b)|([A-Za-z_][A-Za-z0-9_]*)|(\d+(?:\.\d+)?)|("(?:[^"\\]|\\.)*")|([()+*/.\-]))/y;
+const tokenPattern = /\s*(?:(\$json\b)|([A-Za-z_][A-Za-z0-9_]*)|(\d+(?:\.\d+)?)|("(?:[^"\\]|\\.)*")|([()+*/%.\-]))/y;
 export function parseValue(value) {
     if (typeof value !== 'string' || !value.startsWith('=')) {
         invariant(value === null || ['string', 'number', 'boolean'].includes(typeof value), 'E1200', 'Only scalar literals are supported');
@@ -36,10 +36,12 @@ export function parseValue(value) {
         if (t === '-')
             return { kind: 'unary', op: '-', value: atom() };
         if (t === 'Math') {
-            invariant(take() === '.' && take() === 'round' && take() === '(', 'E1200', 'Only Math.round is supported');
-            const value = expr(0);
-            invariant(take() === ')', 'E1200', 'Expected closing parenthesis');
-            return { kind: 'round', value };
+            invariant(take() === '.', 'E1200', 'Expected Math method');
+            const method=take();
+            invariant(['round','floor','ceil','abs'].includes(method)&&take()==='(', 'E1200', 'Only Math.round/floor/ceil/abs are supported');
+            const value=expr(0);
+            invariant(take()===')','E1200','Expected closing parenthesis');
+            return method==='round'?{kind:'round',value}:{kind:'math',method,value};
         }
         if (t === '$json') {
             const path = [];
@@ -60,7 +62,7 @@ export function parseValue(value) {
             return { kind: 'literal', value: JSON.parse(t) };
         invariant(false, 'E1200', `Unsupported expression token: ${t}`);
     }
-    const prec = { '+': 1, '-': 1, '*': 2, '/': 2 };
+    const prec = { '+': 1, '-': 1, '*': 2, '/': 2, '%': 2 };
     function expr(min) { let left = atom(); while (Object.hasOwn(prec, peek()) && prec[peek()] >= min) {
         const op = take();
         left = { kind: 'binary', op, left, right: expr(prec[op] + 1) };
@@ -73,6 +75,7 @@ export function emitExpr(e, variable) { switch (e.kind) {
     case 'literal': return JSON.stringify(e.value);
     case 'path': return e.path.length ? `read(${variable}, ${JSON.stringify(e.path)})` : variable;
     case 'unary': return `finite(-num(${emitExpr(e.value, variable)}))`;
+    case 'math': return `finite(Math.${e.method}(num(${emitExpr(e.value, variable)})))`;
     case 'round': return `finite(Math.round(num(${emitExpr(e.value, variable)})))`;
     case 'binary': return `finite(num(${emitExpr(e.left, variable)}) ${e.op} num(${emitExpr(e.right, variable)}))`;
     default: throw new Error('Invalid expression IR');

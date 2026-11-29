@@ -1,0 +1,47 @@
+[
+  {
+    "name": "small-eligible",
+    "body": {
+      "amount": 105,
+      "eligible": true
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 105,
+        "discount": 0,
+        "total": 105
+      }
+    }
+  },
+  {
+    "name": "large-ineligible",
+    "body": {
+      "amount": 1505,
+      "eligible": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 1505,
+        "discount": 0,
+        "total": 1505
+      }
+    }
+  },
+  {
+    "name": "large-eligible-floor",
+    "body": {
+      "amount": 1505,
+      "eligible": true
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 1505,
+        "discount": 150,
+        "total": 1355
+      }
+    }
+  }
+]

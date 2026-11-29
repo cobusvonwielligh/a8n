@@ -24,3 +24,5 @@ test('reserved function names are rejected before generating invalid modules', a
     const module = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
     assert.equal(module.caseDiscount({ body: { amount: 1000 } }).body.discount, 100);
 });
+
+test('bounded Math helpers and remainder expressions compile with numeric contracts',async()=>{for(const [expr,expected] of [['Math.floor(10.9)',10],['Math.ceil(10.1)',11],['Math.abs(-12)',12],['17 % 5',2],['17 % 5 * 3',6]]){const x=clone();x.nodes[2].parameters.assignments.assignments[1].value='={{ '+expr+' }}';assert.equal((await run(x))({body:{amount:1000}}).body.discount,expected);}for(const expr of ['Math.pow(2, 3)','Math.abs("x")']){const x=clone();x.nodes[2].parameters.assignments.assignments[1].value='={{ '+expr+' }}';assert.throws(()=>compile(x));}});

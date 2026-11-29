@@ -9,5 +9,8 @@ try{
  const fixtures=new URL('../examples/control-flow/fixtures.json',import.meta.url);
  const report=await verifyRevision(draft,fixtures,join(root,'reference'));
  assert.equal(report.passed,true);assert.equal(report.results.length,4);
- console.log(JSON.stringify({...report,referenceProvenance:localCli?{version:'1.119.2'}:{image}},null,2));
+ const composite=JSON.parse(await readFile(new URL('../examples/composite-flow/workflow.json',import.meta.url),'utf8'));
+ const second=await verifyRevision(composite,new URL('../examples/composite-flow/fixtures.json',import.meta.url),join(root,'composite'));
+ assert.equal(second.passed,true);assert.equal(second.results.length,3);
+ console.log(JSON.stringify({...report,composite:second,referenceProvenance:localCli?{version:'1.119.2'}:{image}},null,2));
 }finally{await rm(root,{recursive:true,force:true});}
