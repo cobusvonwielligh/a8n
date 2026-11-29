@@ -1,3 +1,5 @@
+<p align="center"><img src="marketplace-icon.png" width="128" alt="A8N green ribbon logo"></p>
+
 # A8N | Contextual JS/TS Workflow Studio
 
 **Edit workflows visually. Compile to native TypeScript.**
@@ -33,3 +35,7 @@ Detect known technologies from repository metadata, or choose the stack manually
 ## Prompt workflow (v0.1.8)
 
 Use Test to exercise a bundled workflow without sending your project. Single role is recommended for the first prompt; team review adds independent generated fixtures and can fail even when connectivity succeeds. The sidebar Send action uses an inline data-sharing disclosure rather than a repeated modal. Review the actual activity events and errors in the composer. Local Prettier is used when available in a trusted project. Advanced tools and project context remain expandable.
+
+## Execution console
+
+Run supported workflows locally or trigger a linked, published n8n webhook in a dedicated sandbox. Inspect recorded execution details and request remote cancellation where supported. See [brand identity](https://github.com/cobusvonwielligh/a8n/blob/main/docs/BRAND.md).

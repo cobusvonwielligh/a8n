@@ -26,3 +26,7 @@ The canonical brand color is `#00A877`. Primary buttons use dark foreground text
 ### Ribbon brand and curved graph
 
 The primary is #00A877 and the secondary is #006047. The A8N ribbon has no crossbar or central dot, using a clean gradient crossover. Graph cards use rounded corners, semantic vector icons and continuous Bézier paths; node position and edge updates are retained during drag.
+
+## Final ribbon artwork (v0.1.9)
+
+See [Brand identity](BRAND.md). The Marketplace, README and webviews use the same approved raster. The activity bar uses a monochrome contour derived from the approved artwork for native theme tinting.

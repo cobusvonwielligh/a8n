@@ -1,3 +1,5 @@
+const {readFileSync}=require('node:fs');
+const {join}=require('node:path');
 // Static, bundled UI primitives. Never interpolate workflow or prompt data into markup.
 const themeCss = `
 :root {
@@ -34,15 +36,14 @@ body.vscode-high-contrast,body.vscode-high-contrast-light {
 [hidden] { display:none!important; }
 button,select,textarea,input { font:inherit;line-height:var(--a8n-line); }
 .ui-icon { display:block;width:var(--a8n-icon);height:var(--a8n-icon);flex:0 0 var(--a8n-icon); }
-.brand-mark { display:block;flex:none; }
-body.vscode-high-contrast .brand-mark path,body.vscode-high-contrast-light .brand-mark path{stroke:currentColor;}
+.brand-mark { display:block;flex:none;object-fit:contain;border-radius:4px; }
 button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-visible,[tabindex]:focus-visible {
   outline:2px solid var(--vscode-focusBorder);outline-offset:2px;
 }
 button:disabled,select:disabled,textarea:disabled,input:disabled { opacity:.55;cursor:default; }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { transition:none!important;animation:none!important; } }
 `;
-const mark = '<svg class="brand-mark" aria-hidden="true" viewBox="0 0 58 48" fill="none" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="a8n-ribbon" gradientUnits="userSpaceOnUse" x1="5" y1="12" x2="52" y2="36"><stop stop-color="#00A877"/><stop offset="1" stop-color="#006047"/></linearGradient></defs><path class="ribbon-back" d="M5 35 14 17Q18 9 24 14L48 35Q52 38 52 33V19Q52 11 45 12" stroke="url(#a8n-ribbon)"/><path class="ribbon-front" d="M16 17V28Q16 38 24 34L44 14Q49 9 52 17" stroke="#00A877"/></svg>';
+const mark = '<img class="brand-mark" alt="" aria-hidden="true" src="data:image/png;base64,'+readFileSync(join(__dirname,'marketplace-icon.png')).toString('base64')+'">';
 const paths = Object.freeze({
   graph:'<rect x="2" y="8" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="16" y="15" width="5" height="5" rx="1"/><path d="M7 10.5h3a2 2 0 0 0 2-2V7a1.5 1.5 0 0 1 1.5-1.5H16M7 10.5h3a2 2 0 0 1 2 2V16a1.5 1.5 0 0 0 1.5 1.5H16"/>',
   file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 13h6M9 16h4"/>',

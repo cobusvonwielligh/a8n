@@ -1,7 +1,7 @@
 const {randomBytes}=require('node:crypto');
 const {themeCss,mark,icon}=require('./studio-ui.cjs');
 // No workflow data is interpolated into executable HTML. All content arrives via messages.
-function renderCanvas(){const nonce=randomBytes(16).toString('hex');return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'"><style nonce="${nonce}">
+function renderCanvas(){const nonce=randomBytes(16).toString('hex');return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'"><style nonce="${nonce}">
 ${themeCss}
 * { box-sizing:border-box; }
 body { margin:0;padding:16px;font:var(--vscode-font-size)/1.45 var(--vscode-font-family);color:var(--vscode-foreground);background:var(--vscode-editor-background); }

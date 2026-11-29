@@ -99,6 +99,7 @@ def exercise(page, workspace):
     expect(starter).to_be_visible()
     expect(sidebar.locator(".brand h1")).to_have_text("A8N")
     expect(sidebar.locator(".brand-mark")).to_be_visible()
+    expect(sidebar.locator("img.brand-mark")).to_have_js_property("naturalWidth",128)
     assert sidebar.locator('.brand-tile').bounding_box()['x'] < sidebar.locator('.brand h1').bounding_box()['x']
     expect(sidebar.locator('#model-label')).to_have_text('Model setup')
     expect(sidebar.locator('#target-mode')).to_be_enabled(timeout=30000)
@@ -161,6 +162,8 @@ def exercise(page, workspace):
     start, branch, third = original["nodes"][:3]
     expect(save).to_be_enabled(timeout=30000)
     expect(canvas.locator('.canvas-heading .brand-mark')).to_be_visible()
+    expect(canvas.locator('img.brand-mark')).to_have_js_property('naturalWidth',128)
+    assert canvas.locator('img.brand-mark').get_attribute('src') == sidebar.locator('img.brand-mark').get_attribute('src')
     expect(canvas.locator('.node-branch')).to_have_count(1)
     expect(canvas.locator('.node-transform')).to_have_count(2)
     graph=canvas.locator('#graph')
