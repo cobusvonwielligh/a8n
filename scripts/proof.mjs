@@ -14,7 +14,11 @@ const tsc=process.platform==='win32'?'tsc.cmd':'tsc';
 const node=process.execPath;
 const report={version:JSON.parse(readFileSync(join(root,'package.json'))).version,node:process.version,platform:process.platform,scope:'Offline compiler, CLI, local HTTP and simulated provider/n8n integration; NOT a live n8n or model-provider test',steps:[]};
 function run(name,cmd,args,cwd=root){
-  const p=spawnSync(cmd,args,{cwd,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024,shell:process.platform==='win32'&&cmd.endsWith('.cmd')});
+  // Windows .cmd shims need a shell, which joins arguments unquoted; paths with
+  // spaces (C:\Users\Ryzen PC\...) would split. Quote them for cmd.exe only.
+  const shell=process.platform==='win32'&&cmd.endsWith('.cmd');
+  const quote=a=>/[\s"&|<>^()%!]/.test(a)?'"'+a.replace(/"/g,'""')+'"':a;
+  const p=spawnSync(shell?quote(cmd):cmd,shell?args.map(quote):args,{cwd,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024,shell});
   const log=`$ ${cmd} ${args.join(' ')}\n${p.stdout??''}${p.stderr??''}${p.error?.message??''}`;
   const filename=`${String(report.steps.length+1).padStart(2,'0')}-${name}.log`;
   writeFileSync(join(out,filename),log);report.steps.push({name,passed:p.status===0,exitCode:p.status,log:filename});
