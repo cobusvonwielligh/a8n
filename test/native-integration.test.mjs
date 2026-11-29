@@ -48,6 +48,9 @@ test('native planner honors explicit project framework and system guidance witho
    assert.deepEqual(data.project.availableTargets,['function','express-handler']);
    assert.equal(data.project.moduleSystem,'esm');
    assert.ok(data.project.technologies.includes('zod'));
+   assert.ok(data.project.structure.existingDirectories.includes('src'));
+   assert.equal(data.project.structure.relativeImports.value,null);
+   assert.match(system,/Match the measured repository structure/);
    assert.match(system,/Prefer existing application services over wrappers/);
    assert.match(system,/subordinate to all A8N schema/);
    assert.match(system,/generate HTTP handlers only when required/);

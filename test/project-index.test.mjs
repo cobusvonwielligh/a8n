@@ -392,3 +392,19 @@ export class UsersModule {}`}));
  assert.deepEqual([m.controllers,m.providers,m.exports],[['UsersController'],['UserRepository','CreateUserService'],['USER_REPOSITORY']]);
  assert.deepEqual(m.sources,{UsersController:'src/users/users.controller.ts',UserRepository:'src/users/user.repository.ts',CreateUserService:'src/users/create-user.service.ts',USER_REPOSITORY:'src/users/user.constants.ts'});
 });
+
+test('native spec placement matches observed suffix and unique test directory, preserves tracked paths',async t=>{
+ const root=await repo(t,{...nest,'tests/orders.test.ts':'export {}','tests/payments.test.ts':'export {}'});
+ const index=await indexProject(root);
+ const {nativeSpecPlacement,nativeStructureContext}=await import('../src/context-conventions.mjs');
+ assert.equal(nativeSpecPlacement(index,'src/orders/checkout.workflow.ts').path,'tests/checkout.workflow.test.ts');
+ assert.equal(nativeSpecPlacement(index,'src/orders/checkout.workflow.ts','src/orders/checkout.workflow.spec.ts').path,'src/orders/checkout.workflow.spec.ts');
+ const ctx=nativeStructureContext(index,{items:[{path:'src/orders/orders.service.ts'}]});
+ assert.deepEqual(ctx.existingDirectories,['src/orders']);
+ assert.deepEqual(ctx.modules,[]);
+ assert.equal(ctx.testSuffix.value,'.test');
+ assert.equal(ctx.testPlacement.value,'separate');
+ assert.doesNotMatch(JSON.stringify(ctx),/src\/payments|tests\/payments/);
+ const mixed=await indexProject(await repo(t,{...nest,'test/orders.test.ts':'export {}','tests/payments.test.ts':'export {}'}));
+ assert.equal(nativeSpecPlacement(mixed,'src/orders/checkout.workflow.ts').path,'src/orders/checkout.workflow.test.ts');
+});
