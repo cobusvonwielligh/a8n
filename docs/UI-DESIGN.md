@@ -30,3 +30,16 @@ The primary is #00A877 and the secondary is #006047. The A8N ribbon has no cross
 ## Final ribbon artwork (v0.1.9)
 
 See [Brand identity](BRAND.md). The Marketplace, README and webviews use the same approved raster. The activity bar uses a monochrome contour derived from the approved artwork for native theme tinting.
+
+## Current refinement: task-first, plain-language UI
+
+The next design iteration prioritizes people who are not familiar with coding, n8n or model orchestration. The default path is **create or open → describe → review → run → understand the result**. The starter must remain usable without an AI account or n8n connection. Do not force a setup wizard before the local example.
+
+- Prefer one prominent primary action per state. Group related secondary actions, and keep advanced options available on demand rather than as permanent chrome.
+- Use task outcomes as labels (Build a workflow, Use my existing code, Run workflow, Review changes). Reserve technical terminology for details and diagnostics. Multi-role AI review stays optional and explicitly discloses extra time and cost.
+- Keep saved execution settings visible in context; do not change the execution target, contact a provider, apply code or run a remote workflow implicitly.
+- Explain disabled actions, show truthful progress, preserve input through failures, and make recovery specific. Keep provider data-sharing disclosure near submission and preserve validation, review, revision checks and backups.
+- Retain the established green brand, VS Code theme integration, keyboard navigation, reduced motion and high-contrast support. Test narrow layouts rather than assuming a fixed desktop width.
+- Measure visible controls, actual task interactions and runtime results using installed-extension tests and captured screenshots. Do not present mockups as test evidence or claim measured user satisfaction without user research.
+
+Coordination: sidebar and host smoke tests are owned by the integration workstream (#64). Setup (#65), graph canvas (#66), native graph (#67), and independent usability evidence (#68) have separate file ownership. Review and combine exact commits only after verification.
