@@ -208,9 +208,16 @@ def exercise(page, workspace):
     expect(first_run.locator("#execution-panel")).to_be_visible()
     expect(first_run.locator("#exec-mode")).to_have_value("local")
     assert json.loads(first_run.locator("#exec-input").input_value()) == {"amount":1500}
+    expect(first_run.locator("#raw-input")).not_to_have_attribute("open", "")
+    expect(first_run.locator('[data-sample-key="amount"]')).to_have_value("1500")
+    first_run.locator('[data-sample-key="amount"]').fill("1000")
     first_run.locator("#exec-run").click()
     expect(first_run.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
-    assert json.loads(first_run.locator("#exec-output").inner_text())["response"]["body"] == {"amount":1500,"discount":150,"total":1350}
+    expect(first_run.locator("#result-fields")).to_contain_text("900")
+    first_run.locator('[data-sample-key="amount"]').fill("1500")
+    first_run.locator("#exec-run").click()
+    expect(first_run.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
+    assert json.loads(first_run.locator("#exec-output").text_content())["response"]["body"] == {"amount":1500,"discount":150,"total":1350}
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
         page.screenshot(path=Path(os.environ["A8N_CANVAS_EVIDENCE"]) / "first-run-no-setup.png")
     page.keyboard.press("Control+w")
@@ -243,7 +250,7 @@ def exercise(page, workspace):
     assert json.loads(canvas.locator("#exec-input").input_value()) == {"amount":1500}
     canvas.locator("#exec-run").click()
     expect(canvas.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
-    assert json.loads(canvas.locator("#exec-output").inner_text())["response"]["body"]["total"] == 1350
+    assert json.loads(canvas.locator("#exec-output").text_content())["response"]["body"]["total"] == 1350
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
         page.screenshot(path=Path(os.environ["A8N_CANVAS_EVIDENCE"]) / "setup-run.png")
     canvas.locator("#execution-toggle").click()
@@ -282,6 +289,7 @@ def exercise(page, workspace):
     assert edges and all(' C ' in e and ' H ' not in e for e in edges), edges
     expect(canvas.locator('.node-glyph')).to_have_count(6)
     canvas.locator('#execution-toggle').click()
+    canvas.locator('#raw-input > summary').click()
     canvas.locator('#exec-input').fill('{"amount":1500}')
     canvas.locator('#exec-run').click()
     expect(canvas.locator('#exec-state')).to_have_text('Local run completed',timeout=30000)
@@ -434,6 +442,9 @@ def exercise(page, workspace):
     assert json.loads(file.read_text())["nodes"][0]["position"] == original["nodes"][0]["position"]
     # Undo updates the graph before the asynchronous inspector lookup completes.
     # Wait for the authoritative node response before editing either coordinate.
+    expect(canvas.locator("#position-details > summary")).to_be_visible()
+    expect(canvas.locator("#posX")).not_to_be_visible()
+    canvas.locator("#position-details > summary").click()
     pos_x = canvas.locator("#posX")
     pos_y = canvas.locator("#posY")
     move = canvas.locator("#move")
@@ -482,6 +493,8 @@ def exercise(page, workspace):
         page.screenshot(path=directory / "canvas.png")
     manifest = workspace / "generated/manifest.json"
     before = manifest.read_bytes() if manifest.exists() else None
+    expect(canvas.locator("#build")).not_to_be_visible()
+    canvas.locator("#canvas-more > summary").click()
     canvas.locator("#build").click()
     # Exact tab title: a substring match also accepts an earlier src/send.workflow.ts tab.
     expect(page.locator(".tab.active").filter(has_text=re.compile(r"(?<![\w.])workflow\.ts\b"))).to_be_visible(timeout=20000)

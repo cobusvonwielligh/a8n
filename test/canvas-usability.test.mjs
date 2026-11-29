@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import canvas from '../extensions/vscode/canvas.cjs';
+test('simple execution fields reflect actual sample keys and scalar types only',()=>{
+ assert.deepEqual(canvas.scalarEntries({amount:1500,enabled:false,name:'order'}),[['amount',1500],['enabled',false],['name','order']]);
+ for(const body of [{},null,[],{a:null},{a:[]},{a:{}},{a:Infinity},Object.fromEntries(Array.from({length:33},(_,i)=>['k'+i,i]))])assert.equal(canvas.scalarEntries(body),null);
+ assert.deepEqual(canvas.scalarEntries(JSON.parse('{"__proto__":"data"}')),[['__proto__','data']]);
+});
+test('scalar edits preserve string, boolean and numeric types without silent coercion',()=>{
+ assert.equal(canvas.scalarValue('number','0'),0);
+ assert.equal(canvas.scalarValue('number','-2.5'),-2.5);
+ assert.equal(canvas.scalarValue('string','001'),'001');
+ assert.equal(canvas.scalarValue('boolean',false),false);
+ for(const input of ['', ' ', 'abc','Infinity','1e999'])assert.throws(()=>canvas.scalarValue('number',input));
+});
+test('advanced canvas actions and exact coordinates are disclosed on demand, scripts parse',()=>{
+ const html=canvas.renderCanvas();
+ assert.match(html,/<details id="canvas-more"><summary>More actions<\/summary>/);
+ assert.match(html,/<details id="position-details"><summary>Exact position<\/summary>/);
+ assert.match(html,/id="sample-fields"/);assert.match(html,/id="raw-input"/);assert.match(html,/id="result-fields"/);
+ const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+ assert.doesNotThrow(()=>new vm.Script(script));
+});
