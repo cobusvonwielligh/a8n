@@ -51,14 +51,20 @@ export function referenced(plan){
 export function condition(w){return w.op==='truthy'?expr(w.left):w.op==='falsy'?'!'+expr(w.left):expr(w.left)+' '+w.op+' '+expr(w.right);}
 // Statement printer shared by targets. receiver(service) returns e.g. 'this.orders'.
 export function body(plan,facts,receiver,indent){
- const used=referenced(plan),lines=[];
+ const used=referenced(plan),lines=[],returned=plan.steps.at(-1);
+ const directReturn=returned&&!returned.when&&plan.returns.ref===returned.id&&!plan.returns.path.length?returned:undefined;
+ if(directReturn)used.delete(directReturn.id);
  const call=(s,ind)=>{const f=facts.steps.get(s.id),head=(used.has(s.id)?'const '+s.id+' = ':'')+(f?.thenable===false?'':'await ')+receiver(s.service)+'.'+s.method;lines.push(...callLine(ind,head,s.args.map(expr),';'));};
  for(const s of plan.steps){
+  if(s===directReturn){
+   const f=facts.steps.get(s.id),head='return '+(f?.thenable===false?'':'await ')+receiver(s.service)+'.'+s.method;
+   lines.push(...callLine(indent,head,s.args.map(expr),';'));continue;
+  }
   if(!s.when){call(s,indent);continue;}
   lines.push(indent+'if ('+condition(s.when)+') {');s.then.forEach(c=>call(c,indent+'  '));
   if(s.else?.length){lines.push(indent+'} else {');s.else.forEach(c=>call(c,indent+'  '));}
   lines.push(indent+'}');
  }
- lines.push(indent+'return '+expr(plan.returns)+';');
+ if(!directReturn)lines.push(indent+'return '+expr(plan.returns)+';');
  return lines;
 }
