@@ -139,8 +139,12 @@ async function buildOutput(output, result, { functionName, contract, preset, fra
     files['manifest.json'] = JSON.stringify(result.manifest, null, 2) + '\n';
     const changes = [], snapshots = new Map();
     for (const [name, data] of Object.entries(files)) {
-        const old = name === 'manifest.json' ? originalManifest : await readArtifact(output, name);
-        snapshots.set(name, old);
+        const raw = name === 'manifest.json' ? originalManifest : await readArtifact(output, name);
+        snapshots.set(name, raw);
+        // Generated artifacts are LF. Git with core.autocrlf (the Windows default)
+        // rewrites applied patches as CRLF; a line-ending-only difference is not a
+        // hand edit. Comparisons use LF; the raw bytes are kept for rechecks.
+        const old = raw === null ? null : raw.replace(/\r\n/g, '\n');
         if (old !== null) {
             if (old === data) continue;
             if (name === 'manifest.json') {
@@ -150,7 +154,7 @@ async function buildOutput(output, result, { functionName, contract, preset, fra
                 invariant(previous?.artifacts?.[name] === hash(old), 'E2300', `Refusing to overwrite modified or non-generated ${name}`);
             }
         }
-        changes.push({name,old,data});
+        changes.push({name,old:raw,data});
     }
     if (diff) return { output, manifest:result.manifest, patch:await generatedPatch(changes) };
     await installChanges(output, changes, snapshots);
