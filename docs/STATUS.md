@@ -82,3 +82,15 @@ Local native execution and remote webhook trigger/history/inspect/stop are imple
 ### v0.1.9
 
 Brand asset refresh only; retains the v0.1.8 execution console and compiler behavior. Verify the packaged VSIX through CI before publication.
+
+### v0.2.2 Native Integration (Claude B, `agent/context-native`)
+
+Implemented and tested offline: checker-based binding for v1 and v2 plans, the v2 `nestjs-provider` and `function` targets, `when` guards and escaped literals in the grammar, multi-file preview `files[]` with unified diffs, AST-positioned `@Module` registration, generated Jest/Vitest specs, revision-checked apply with backups in `.a8n/backups/<revision>/`, rollback after a post-apply typecheck failure, and `rollbackNative` and `discardNative`.
+
+Unverified or limited:
+- Real `@nestjs/*`, Jest, Vitest and Prisma packages are not installed in tests. The fixture uses type-only stubs, so generated specs are typechecked but have not been executed by a real Jest or Vitest run.
+- Module reachability ignores dynamic modules (`forRoot()`), `forwardRef`, custom provider tokens and barrels re-exporting modules. Conservative results are surfaced as review items or diagnostics, never silently.
+- Symlink refusal is tested only on hosts that permit symlink creation (CI Linux). It is skipped on Windows without the privilege.
+- Concurrency control covers A8N writers through the `.a8n` lock only. External editors are detected only by before-hash checks.
+- `.a8n/backups/` holds copies of user source. It is git-ignored in this repo, but users must keep it out of shared storage.
+- Typecheck and spec success do not prove business semantics or real side effects.
