@@ -107,6 +107,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     'artifact-conflict':'An existing output file was modified or is not managed by A8N.'
   };
   const reason=diagnostic?.details?.reason;
+  if(code==='E2940'&&reason==='native-framework-missing')hint='The requested framework was not detected in the workspace. Open the correct project or choose an installed framework.';
   if(code==='E2940'&&reason==='native-typescript-required')hint='Project-native integration requires TypeScript declarations. Native JavaScript integration is not supported yet; select a TypeScript project with typed API and store bindings.';
   const targetHints={'ambiguous-framework':'Specify one output framework in the prompt.', 'ambiguous-language':'Specify JavaScript or TypeScript, not both.', 'unsupported-component':'JSX and TSX component output is not supported. Request a React hook in JavaScript or TypeScript.', 'unsupported-framework':'This framework has no standalone adapter. Choose a supported framework or use project-native integration.'};
   if(['E2820','E2821'].includes(code)&&typeof reason==='string'&&Object.hasOwn(targetHints,reason))hint=targetHints[reason];

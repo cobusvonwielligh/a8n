@@ -187,7 +187,7 @@ function activate(context) {
     const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the project-native integration'});if(!prompt)return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before analysing the integration.');
     const auth=await credentials(p.provider);if(!auth)return;
-    nativePreview=undefined;startRun();if(framework)recordProgress('External action detected · routing to '+framework+' native integration.');recordProgress('Analysing repository for native service bindings.');
+    nativePreview=undefined;startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');recordProgress('Analysing repository for native service bindings.');
     const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Planning native integration',cancellable:true},(progress,token)=>cli(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt,{progress,token}));
     if(!response){result('Integration cancelled. No project files changed.');return;}
     const preview=JSON.parse(response);

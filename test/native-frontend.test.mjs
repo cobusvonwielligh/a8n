@@ -73,11 +73,11 @@ test('BMI persistence and store update route to typed React integration, with fa
  assert.deepEqual(JSON.parse(execFileSync(process.execPath,[cli,'workspace','prompt-route','--stdin'],{cwd:root,input:prompt,encoding:'utf8'})),{mode:'native',framework:'react',effect:'persistence'});
  assert.deepEqual(promptRoute('Calculate BMI',defaultTarget(),detected),{mode:'workflow'});
  assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:[...detected.technologies,'next']}),{mode:'native',framework:'react',effect:'persistence'});
- assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:[...detected.technologies,'vue']}),{mode:'workflow'});
- assert.deepEqual(promptRoute(prompt,{...defaultTarget(),adapter:'none'},detected),{mode:'workflow'});
+ assert.throws(()=>promptRoute(prompt,defaultTarget(),{...detected,technologies:[...detected.technologies,'vue']}),{code:'E2820'});
+ assert.deepEqual(promptRoute(prompt,{...defaultTarget(),adapter:'none'},detected),{mode:'native',framework:'none',effect:'persistence'});
  assert.deepEqual(promptRoute('Update BMI in the state store',defaultTarget(),detected),{mode:'native',framework:'react',effect:'state'});
  for(const framework of ['vue','svelte'])assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:['typescript',framework]}),{mode:'native',framework,effect:'persistence'});
- assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:['typescript']}),{mode:'workflow'});
+ assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:['typescript']}),{mode:'native',framework:'none',effect:'persistence'});
  assert.throws(()=>promptRoute(prompt+' using JavaScript',defaultTarget(),detected),{code:'E2940'});
  await writeFile(join(root,'src/api/bmi.ts'),`export interface BmiInput { bmi: number }
 export interface BmiRecord { id: string; bmi: number }
@@ -99,4 +99,32 @@ export interface BmiStore { setRecord(record: BmiRecord): void }`);
  assert.match((await fakeRun(preview,{input,fakes})).error.message,/database failed/);
  assert.deepEqual(events,[]);
  await assert.rejects(access(join(root,p.file)),{code:'ENOENT'});
+});
+
+test('effect routing covers every catalog technology in a TypeScript project',async()=>{
+ const {promptRoute,requireSupportedIntent}=await import('../src/intent.mjs');
+ const {technologyCatalog}=await import('../src/repo-target.mjs');
+ const prompt='Save BMI to a database';
+ for(const tech of technologyCatalog){
+  const detected={technologies:[...new Set(['typescript',tech.id])],language:'typescript',moduleSystem:'esm'};
+  const framework=['frontend','framework'].includes(tech.category)?tech.id:'none';
+  assert.deepEqual(promptRoute(prompt,defaultTarget(),detected),{mode:'native',framework,effect:'persistence'},tech.id);
+ }
+ const detected={technologies:['typescript','angular','rxjs'],language:'typescript',moduleSystem:'esm'};
+ assert.deepEqual(promptRoute('Save BMI to a database using Angular',defaultTarget(),detected),{mode:'native',framework:'angular',effect:'persistence'});
+ assert.throws(()=>promptRoute('Save BMI to a database using React',defaultTarget(),detected),{code:'E2940'});
+ assert.throws(()=>promptRoute(prompt,defaultTarget(),{technologies:['javascript','express'],language:'javascript'}),{code:'E2940'});
+ for(const input of ['Update BMI in the Redux store','Enqueue a BullMQ job','Save BMI using Prisma'])assert.throws(()=>requireSupportedIntent(input),{code:'E2931'});
+ assert.doesNotThrow(()=>requireSupportedIntent('Only prepare a database payload'));
+});
+
+test('frameworks without dedicated emitters use verified service functions, never invented adapters',async t=>{
+ const root=await fixture(t,'@angular/core','hooks');
+ const prompt='Send checkout to the database using Angular';
+ const p=plan('function','completeCheckout','hooks');
+ const result=await planNative({complete:async(system,user)=>{const req=JSON.parse(user);assert.equal(req.project.requiredTarget,'function');assert.deepEqual(req.project.availableTargets,['function']);assert.ok(req.project.technologies.includes('angular'));assert.match(system,/framework-neutral typed service function/);return JSON.stringify(p);}},root,prompt,{requiredFramework:'angular'});
+ assert.equal(result.verification.passed,true,JSON.stringify(result.verification));
+ assert.equal(result.plan.target,'function');
+ assert.match(result.code,/services.checkout.submit/);
+ assert.doesNotMatch(result.code,/from ['"]@angular|useCallback/);
 });

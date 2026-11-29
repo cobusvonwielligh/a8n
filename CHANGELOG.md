@@ -2,7 +2,7 @@
 
 ## 0.4.3
 
-- Route recognised database/API effects and state-store operations from the default VS Code composer to a detected frontend's typed native integration preview, including React in a Next.js project when the client target is unambiguous.
+- Route recognised database/API, queue and state-store operations to typed native integration across the technology catalog. Use dedicated frontend/server targets where available and framework-neutral typed functions otherwise; preserve explicit target choices and require a selection for ambiguous client frameworks.
 - Keep standalone workflow effect rejection intact, require existing typed service contracts, preserve reviewed apply and provide actionable errors for missing contracts or unsupported native JavaScript.
 - Add exact BMI prompt regression and installed VSIX React browser coverage with an isolated synthetic SQLite API/store fixture; retain existing React/Vue/Svelte browser and Windows checks.
 - Existing native integration remains TypeScript only; no direct browser database credentials, arbitrary component generation or universal database adapters are introduced.
