@@ -125,3 +125,5 @@ test('review actions cannot accidentally submit the prompt form',()=>{
 });
 
 test('multi-file review and saved n8n test controls are rendered',()=>{const html=sidebar.renderSidebar();assert.match(html,/id="integration-files"/);assert.match(html,/data-action="testN8n"/);assert.doesNotMatch(html,/Creates a new file only/);});
+
+test('rollback control is gated by a host-owned applied receipt',()=>{const v=webview();v.receive({type:'state',lastApplied:null});assert.equal(v.el('integration-receipt').hidden,true);assert.equal(v.el('integration-rollback').disabled,true);v.receive({type:'state',lastApplied:{count:3}});assert.equal(v.el('integration-receipt').hidden,false);assert.equal(v.el('integration-rollback').disabled,false);assert.match(v.el('integration-receipt-text').textContent,/3 files applied/);v.receive({type:'state',busy:true,lastApplied:{count:3}});assert.equal(v.el('integration-rollback').disabled,true);});

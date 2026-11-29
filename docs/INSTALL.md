@@ -54,3 +54,7 @@ Open Execute in the workflow canvas. Local native code evaluates the current com
 ## Context intelligence
 
 Open A8N in a trusted Git workspace. The project index records exported declarations and architecture evidence. The composer can inspect relevant files locally before submission. Use Native project integration to generate a typed service orchestration preview. Review code, Apply or Discard. The v1 native engine creates one new TypeScript file and checks the existing project's TypeScript configuration; multi-file review support alone does not implement transactional multi-file writes. Actual delivery, payment or persistence depends on real project service implementations, not on a payload or a successful typecheck. See [Context research](CONTEXT-RESEARCH.md).
+
+### Native integration lifecycle
+
+`a8n integration status` lists tracked v2 integrations. `a8n integration update --stdin` accepts `{plan}` and previews changes; with `--yes`, supply `{plan,revision}` from that preview. `a8n integration rollback --stdin --yes` accepts `{revision}` and refuses files changed since apply. `a8n integration discard --stdin` accepts an unapplied revision. In VS Code, Integration status opens the tracked state and the last successful v2 application exposes an explicit rollback button for that session. Native planning is cancellable; no model request is necessary to inspect status or roll back. Pending combined verification.

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { planNative, previewNative, applyNative, indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { planNative, previewNative, applyNative, rollbackNative, discardNative, updateNative, statusNative indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -32,6 +32,11 @@ Inspect and deliver
   a8n integrate --stdin --yes               AI plan and typecheck native service integration
   a8n integration preview --stdin           Preview declarative integration plan
   a8n integration apply --stdin --yes       Apply verified plan and revision from preview
+  a8n integration status                    Inspect applied native integrations
+  a8n integration update --stdin            Preview a v2 update plan
+  a8n integration update --stdin --yes      Apply an update with its reviewed revision
+  a8n integration rollback --stdin --yes    Roll back an applied revision
+  a8n integration discard --stdin           Discard an unapplied revision
   a8n capabilities                          Show supported node versions
 
 Workspace and editor
@@ -235,11 +240,15 @@ async function run(args, promptOverride, sessionContext) {
     print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration}));return;
   }
   if(cmd==='integration'){
-    invariant(opts.stdin,'E2400','Supply a JSON plan on stdin');
+    if(rest[0]==='status'){print(await statusNative(process.cwd()));return;}
+    invariant(opts.stdin,'E2400','Supply a JSON plan or revision on stdin');
     const data=JSON.parse(await stdinText(400000));
+    if(rest[0]==='rollback'){invariant(opts.yes,'E2403','Review rollback before applying');print(await rollbackNative(process.cwd(),data.revision));return;}
+    if(rest[0]==='discard'){print(await discardNative(process.cwd(),data.revision));return;}
+    if(rest[0]==='update'){if(opts.yes){invariant(typeof data.revision==='string','E2403','A reviewed update revision is required');print(await updateNative(process.cwd(),data.plan,data.revision));}else{invariant(data.revision===undefined,'E2403','Use --yes to apply a reviewed revision');print(await updateNative(process.cwd(),data.plan));}return;}
     if(rest[0]==='preview'){print(await previewNative(process.cwd(),data));return;}
     if(rest[0]==='apply'){invariant(opts.yes,'E2403','Review the verified integration before applying');print(await applyNative(process.cwd(),data.plan,data.revision));return;}
-    invariant(false,'E2400','Choose integration preview or apply');
+    invariant(false,'E2400','Choose integration preview, apply, status, update, rollback or discard');
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }
@@ -353,7 +362,7 @@ async function run(args, promptOverride, sessionContext) {
     if (!report.passed) process.exitCode = 1; return; }
   throw new Error(`Unknown command: ${cmd}`);
 }
-const cancellable = ['prompt','generate','provider-test'].includes(process.argv[2]);
+const cancellable = ['prompt','generate','provider-test','integrate'].includes(process.argv[2]);
 const cancel = () => generation.abort(new Error('Generation cancelled'));
 const receive = message => { if (message?.type === 'cancel') cancel(); };
 if (cancellable) {
