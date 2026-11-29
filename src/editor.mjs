@@ -60,6 +60,7 @@ export async function applyEdits(file,{revision,operations}){
   file=resolve(file);return withWorkflowLock(file,async()=>{
     const old=await readJson(file),next=editDraft(old,revision,operations);
     if(hash(old)===hash(next))return {...editorSnapshot(old),backup:null};
+    const snapshot = editorSnapshot(next);
     const nextRevision = hash(next);
     const backup = editorBackup(file, nextRevision, revision);
     await mkdir(dirname(backup), { recursive: true, mode: 0o700 });
@@ -70,7 +71,7 @@ export async function applyEdits(file,{revision,operations}){
     invariant(hash(await readJson(backup)) === revision && hash(await readJson(file)) === revision,
       'E2811', 'Workflow changed while preparing edit');
     await writeJson(file, next);
-    return { ...editorSnapshot(next), backup, undo: { revision: nextRevision, previous: revision } };
+    return { ...snapshot, backup, undo: { revision: nextRevision, previous: revision } };
   });
 }
 

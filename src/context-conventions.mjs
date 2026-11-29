@@ -29,7 +29,9 @@ export function discoverConventions(files,{specs=[],testRunner=null}={}){
  const specSuffix=pick({'.spec':specList.filter(p=>/\.spec\.[cm]?[jt]sx?$/i.test(p)).length,'.test':specList.filter(p=>/\.test\.[cm]?[jt]sx?$/i.test(p)).length});
  const known=new Set(paths);
  const colocated=specList.filter(p=>known.has(p.replace(/\.(?:spec|test)(\.[cm]?[jt]sx?)$/i,'$1'))).length;
- const specPlacement=pick({colocated,separate:specList.filter(p=>/^(?:test|tests|__tests__|spec)\//i.test(p)||/\/__tests__\//.test(p)).length});
+ const separateSpecs=specList.filter(p=>/^(?:test|tests|__tests__|spec)\//i.test(p)||/\/__tests__\//.test(p));
+ const specPlacement=pick({colocated,separate:separateSpecs.length});
+ const testDirectories=pick(Object.fromEntries([...new Set(separateSpecs.map(p=>posix.dirname(p)))].map(d=>[d,separateSpecs.filter(p=>posix.dirname(p)===d).length])));
  const ext={'.js':0,none:0,'.ts':0},aliases=new Map();
  for(const f of files)for(const i of f.architecture?.imports??[]){const m=i.module;if(typeof m!=='string')continue;if(/^\.\.?\//.test(m)){if(/\.[cm]?js$/.test(m))ext['.js']++;else if(/\.[cm]?tsx?$/.test(m))ext['.ts']++;else ext.none++;}else{const a=m.match(/^([@~][^/]*)\//)?.[1];if(a&&(a==='@'||a==='~'||!/^@[a-z0-9-]+$/.test(a)||known.has(a)))aliases.set(a+'/',(aliases.get(a+'/')??0)+1);}}
  const classes=new Map();let classTotal=0;
@@ -41,7 +43,7 @@ export function discoverConventions(files,{specs=[],testRunner=null}={}){
   naming:{case:pick(naming),suffixes:[...suffix.values()].sort((a,b)=>b.count-a.count||cmp(a.suffix,b.suffix)).slice(0,20)},
   layout:{...layout,featureDirs:featureDirs.slice(0,20)},
   dto:{...dto,examples:dtoFiles.slice(0,3)},
-  specs:{suffix:specSuffix,placement:specPlacement,count:specList.length,runner:testRunner},
+  specs:{suffix:specSuffix,placement:specPlacement,directory:testDirectories,count:specList.length,runner:testRunner},
   imports:{relativeExtension:pick(ext),aliases:[...aliases].map(([prefix,count])=>({prefix,count})).sort((a,b)=>b.count-a.count||cmp(a.prefix,b.prefix)).slice(0,10)},
   classSuffixes:{total:classTotal,counts:[...classes].map(([suffix,count])=>({suffix,count})).sort((a,b)=>b.count-a.count||cmp(a.suffix,b.suffix))},
   modules:modules.slice(0,40)
@@ -84,4 +86,40 @@ export function suggestPlacement(index,{kind,feature,target}={}){
  const name=styled(f,style)+(dotted||kind==='workflow'?'.'+role:(style==='pascal'?'Service':'-'+role));
  const p=folder+'/'+name+ext;
  return {path:p,evidence,confidence:dir?(c.naming.case.confidence==='none'?'medium':c.naming.case.confidence):c.layout.confidence==='none'?'low':c.layout.confidence,exists:known.has(p)};
+}
+
+// A new workflow is not indexed yet. Use measured conventions without requiring
+// an existing source file of the same name. Existing tracked specs never move.
+export function nativeSpecPlacement(index, file, trackedPath) {
+ const c=index.conventions, fallback=file.replace(/\.ts$/,'.spec.ts');
+ if(trackedPath)return {path:trackedPath,confidence:'high',evidence:['Preserve tracked integration spec path']};
+ const evidence=[],suffix=c?.specs?.suffix;
+ const extension=suffix?.value&&Object.values(suffix.counts??{}).filter(n=>n===suffix.count).length===1?suffix.value:'.spec';
+ const basename=posix.basename(file).replace(/\.ts$/,extension+'.ts');
+ if(suffix?.value===extension)evidence.push('Existing tests use '+extension+' ('+suffix.count+'/'+suffix.total+')');
+ const layout=c?.specs?.placement,dir=c?.specs?.directory;
+ const unique=choice=>choice?.value&&Object.values(choice.counts??{}).filter(n=>n===choice.count).length===1;
+ if(unique(layout)&&layout.value==='separate'&&unique(dir)&&dir.count===dir.total){
+   evidence.push('Existing separate tests are in '+dir.value);
+   return {path:posix.join(dir.value,basename),confidence:layout.confidence,evidence};
+ }
+ const path=posix.join(posix.dirname(file),basename);
+ evidence.push(path===fallback&&!layout?.value?'No placement evidence; colocate spec with workflow':'Colocate with workflow; separate test directory is not unambiguous');
+ return {path,confidence:layout?.value==='colocated'?layout.confidence:'low',evidence};
+}
+
+// Share measured counts and only directory/module evidence from already
+// retrieved declarations. No extra source bodies, test bodies or unseen paths.
+export function nativeStructureContext(index, context) {
+ const c=index.conventions;
+ const summary=value=>value?{value:value.value,count:value.count,total:value.total,confidence:value.confidence}:null;
+ const items=context.items??[], paths=new Set(items.map(f=>f.path));
+ const folders=[...new Set(items.map(f=>posix.dirname(f.path)))].sort().slice(0,20);
+ return {layout:summary(c?.layout),naming:summary(c?.naming?.case),
+   roleSuffixes:(c?.naming?.suffixes??[]).slice(0,12).map(({suffix,count})=>({suffix,count})),
+   relativeImports:summary(c?.imports?.relativeExtension),dtoLayout:summary(c?.dto),
+   testSuffix:summary(c?.specs?.suffix),testPlacement:summary(c?.specs?.placement),
+   testRunner:c?.specs?.runner??null,existingDirectories:folders,
+   modules:(c?.modules??[]).filter(m=>paths.has(m.file)).slice(0,12).map(({file,name,providers})=>({file,name,providers})),
+   limited:index.limited===true};
 }

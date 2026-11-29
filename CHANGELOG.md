@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- Task-first sidebar with plain-language workflow choices, contextual error recovery, and advanced AI review grouped separately.
+- Local starter runs with known sample data without an AI key or n8n connection. Setup recommends the detected project context and preserves existing execution settings; optional AI setup reuses explicit supported environment configuration without a model request.
+- Canvas connections are edited through visible ports, with keyboard interaction and revision-safe undo. Sample scalar fields and readable local results reduce the need to edit JSON; full reports, code generation and exact node positions remain available.
+- Simpler generated JavaScript and TypeScript with accessed-field validation, descriptive local variables, reuse of proven scalar values, and separate input errors rather than blanket HTTP error handling.
+- Native project integration uses target preferences and observed project conventions; typed React hooks, Vue composables and Svelte controller factories join the supported backend targets.
+- Expanded verification includes strict TypeScript and cross-platform differential tests, native transaction recovery, installed VS Code workflows, real Hono/Next.js runtimes, React/Vue/Svelte browser execution and local HTTP provider protocol tests.
+- Scope remains explicit: real framework tests use fixture services; authenticated hosted model connections and the authenticated n8n API require authorized external credentials. No general-purpose arbitrary n8n node execution or universal repository compatibility is claimed.
+
 ## 0.3.0
 
 - Consolidates the unreleased 0.2.x work into a single context-aware native workflow studio.

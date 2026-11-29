@@ -14,6 +14,7 @@ import time
 from urllib.request import urlopen
 
 from playwright.sync_api import Error, expect, sync_playwright
+from importlib import import_module
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/discount/workflow.json"
@@ -76,6 +77,7 @@ def exercise_prompt(page, sidebar, workspace):
         sidebar.locator("#roles").select_option("generate")
         sidebar.locator("#send").click()
         expect(sidebar.locator("#error")).to_contain_text("E2000", timeout=30000)
+        expect(sidebar.locator("#recovery-hint")).to_contain_text("credentials")
         expect(prompt).to_have_value("Rename this workflow Installed extension first prompt.")
         assert file.read_bytes() == original
         expect(sidebar.locator("#send")).to_be_enabled()
@@ -88,6 +90,7 @@ def exercise_prompt(page, sidebar, workspace):
             page.screenshot(path=Path(evidence) / "prompt-loading.png")
         release.set()
         expect(sidebar.locator("#result")).to_contain_text("Workflow updated.", timeout=30000)
+        expect(sidebar.locator("#recovery-hint")).to_be_hidden()
         expect(prompt).to_have_value("")
         assert json.loads(file.read_text())["name"] == candidate["name"]
         assert len(requests) == 2 and all(p == "/v1/chat/completions" for p, _ in requests)
@@ -164,7 +167,8 @@ def exercise(page, workspace):
     expect(sidebar.locator('#target-save')).to_be_disabled()
     sidebar.locator('.target-disclosure > summary').click()
     expect(sidebar.locator('#target-language')).not_to_be_visible()
-    expect(sidebar.locator('button[data-action="testProvider"]')).to_be_visible()
+    expect(sidebar.locator('button[data-action="testProvider"]')).not_to_be_visible()
+    expect(sidebar.locator('button[data-action="setup"]')).to_have_count(1)
     # Verify layout geometry from the real installed webview, not from CSS text.
     geometry = sidebar.locator('.toolbar').evaluate("""toolbar => {
       const roles=toolbar.querySelector('#roles').getBoundingClientRect();
@@ -198,6 +202,40 @@ def exercise(page, workspace):
     expect(sidebar.locator("#result")).to_contain_text("Starter workflow ready")
     expect(starter).not_to_be_visible()
     assert json.loads((workspace / "workflow.json").read_text()) == json.loads(EXAMPLE.read_text())
+    # Fresh installation: create → Run → Run workflow, before any model or setup wizard.
+    sidebar.locator('button[data-action="run"]').click()
+    first_run = webview(page, "#nodes")
+    expect(first_run.locator("#execution-panel")).to_be_visible()
+    expect(first_run.locator("#exec-mode")).to_have_value("local")
+    assert json.loads(first_run.locator("#exec-input").input_value()) == {"amount":1500}
+    expect(first_run.locator("#raw-input")).not_to_have_attribute("open", "")
+    expect(first_run.locator('[data-sample-key="amount"]')).to_have_value("1500")
+    first_run.locator('[data-sample-key="amount"]').fill("1000")
+    first_run.locator("#exec-run").click()
+    expect(first_run.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
+    expect(first_run.locator("#result-fields")).to_contain_text("900")
+    # Invalid form input cannot run stale data; switching to a valid complex
+    # input restores Run and preserves the additional values for host validation.
+    first_run.locator('[data-sample-key="amount"]').fill("")
+    expect(first_run.locator("#exec-run")).to_be_disabled()
+    expect(first_run.locator("#exec-error")).to_contain_text("finite number")
+    expect(first_run.locator("#result-fields")).to_be_hidden()
+    first_run.locator("#raw-input > summary").click()
+    first_run.locator("#exec-input").fill("{invalid")
+    expect(first_run.locator("#exec-run")).to_be_disabled()
+    expect(first_run.locator("#exec-error")).to_contain_text("valid JSON object")
+    first_run.locator("#exec-input").fill('{"amount":1500,"metadata":{"example":true}}')
+    expect(first_run.locator("#sample-fields")).to_be_hidden()
+    expect(first_run.locator("#exec-error")).to_be_hidden()
+    expect(first_run.locator("#exec-run")).to_be_enabled()
+    first_run.locator("#exec-run").click()
+    expect(first_run.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
+    assert json.loads(first_run.locator("#exec-output").text_content())["response"]["body"] == {"amount":1500,"discount":150,"total":1350}
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        page.screenshot(path=Path(os.environ["A8N_CANVAS_EVIDENCE"]) / "first-run-no-setup.png")
+    page.keyboard.press("Control+w")
+    sidebar = webview(page, "#prompt")
+    print("Fresh starter ran locally with sample data before AI or execution setup.")
     sidebar.locator("#prompt").fill("Raise the discount threshold to 1500.")
     expect(sidebar.locator("#send")).to_be_enabled()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
@@ -205,8 +243,38 @@ def exercise(page, workspace):
         directory.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=directory / "sidebar.png")
     exercise_prompt(page, sidebar, workspace)
-    sidebar.locator('button[data-action="canvas"]').click()
+    sidebar.locator('button[data-action="setup"]').click()
+    picker = page.locator(".quick-input-widget")
+    expect(picker).to_be_visible()
+    expect(picker).to_contain_text("Use recommended setup")
+    expect(picker).to_contain_text("TypeScript")
+    picker.get_by_text("Use recommended setup", exact=True).click()
+    expect(sidebar.locator("#result")).to_contain_text("Setup saved", timeout=30000)
+    # The full customization flow is still available but no longer mandatory.
+    sidebar.locator('button[data-action="setup"]').click()
+    expect(picker).to_be_visible()
+    picker.get_by_text("Customize how workflows run", exact=True).click()
+    picker.get_by_text("Local native code", exact=True).click()
+    expect(picker).to_contain_text("Default execution input (JSON object)")
+    field = picker.locator("input:visible").first
+    field.fill('{"amount":1500}')
+    field.press("Enter")
+    picker.get_by_text("Keep current AI setup", exact=True).click()
+    expect(sidebar.locator("#result")).to_contain_text("Setup saved", timeout=30000)
+    expect(sidebar.locator("#run-mode")).to_have_text("Local execution")
+    expect(sidebar.locator("#current-workflow")).to_be_visible()
+    expect(sidebar.locator("#workflow-hint")).to_contain_text("Local execution")
+    sidebar.locator('button[data-action="run"]').click()
     canvas = webview(page, "#nodes")
+    expect(canvas.locator("#execution-panel")).to_be_visible()
+    expect(canvas.locator("#exec-mode")).to_have_value("local")
+    assert json.loads(canvas.locator("#exec-input").input_value()) == {"amount":1500}
+    canvas.locator("#exec-run").click()
+    expect(canvas.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
+    assert json.loads(canvas.locator("#exec-output").text_content())["response"]["body"]["total"] == 1350
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        page.screenshot(path=Path(os.environ["A8N_CANVAS_EVIDENCE"]) / "setup-run.png")
+    canvas.locator("#execution-toggle").click()
     select = canvas.locator("#nodes")
     save = canvas.locator("#save")
     params = canvas.locator("#params")
@@ -242,6 +310,7 @@ def exercise(page, workspace):
     assert edges and all(' C ' in e and ' H ' not in e for e in edges), edges
     expect(canvas.locator('.node-glyph')).to_have_count(6)
     canvas.locator('#execution-toggle').click()
+    canvas.locator('#raw-input > summary').click()
     canvas.locator('#exec-input').fill('{"amount":1500}')
     canvas.locator('#exec-run').click()
     expect(canvas.locator('#exec-state')).to_have_text('Local run completed',timeout=30000)
@@ -253,18 +322,24 @@ def exercise(page, workspace):
     expect(rect).to_have_attribute('width','176')
     expect(rect).to_have_attribute('height','64')
     expect(rect).to_have_attribute('rx','10')
+    # The advanced position fields are intentionally collapsed until requested.
+    expect(canvas.locator("#posX")).not_to_be_visible()
+    canvas.locator("#position-details > summary").click()
+    expect(canvas.locator("#posX")).to_be_visible()
     fields=canvas.locator('.field-pair').first.evaluate("""pair=>{
       const [a,b]=[...pair.querySelectorAll('input')].map(e=>e.getBoundingClientRect());
       return {sameTop:Math.abs(a.top-b.top)<1,sameWidth:Math.abs(a.width-b.width)<1,height:a.height};
     }""")
     assert fields["sameTop"] and fields["sameWidth"] and fields["height"]>=32, fields
+    canvas.locator("#position-details > summary").click()
+    expect(canvas.locator("#posX")).not_to_be_visible()
     # Switch twice in the same event turn, while the first host lookup is pending.
     stale_controls = select.evaluate("""(select, ids) => {
       for (const id of ids) {
         select.value = id;
         select.dispatchEvent(new Event('change'));
       }
-      return ['save', 'params', 'disabled', 'posX', 'posY', 'move', 'target', 'output', 'input', 'connect', 'disconnect']
+      return ['save', 'params', 'disabled', 'posX', 'posY', 'move']
         .filter(id => !document.getElementById(id).disabled);
     }""", [branch["id"], third["id"]])
     assert not stale_controls, f"Inspector controls enabled during selection: {stale_controls}"
@@ -315,14 +390,64 @@ def exercise(page, workspace):
     file = workspace / "workflow.json"
     stored = json.loads(file.read_text())["nodes"][0]
     assert stored["parameters"] == updated and stored["disabled"]
-    canvas.locator("#target").select_option(branch["id"])
-    canvas.locator("#disconnect").click()
+    # Wire edits use actual node ports, not numeric inspector controls.
+    assert canvas.locator('#target, #output, #input, #connect, #disconnect').count() == 0
+    output = canvas.locator('.port-hit[data-direction="output"][data-node="'+start["id"]+'"][data-index="0"]')
+    target = canvas.locator('.port-hit[data-direction="input"][data-node="'+branch["id"]+'"][data-index="0"]')
+    expect(canvas.locator('.port-hit[data-node="'+branch["id"]+'"][data-direction="output"]')).to_have_count(2)
+    before_cancel = file.read_bytes()
+    output.click()
+    expect(canvas.locator('#wire-hint')).to_contain_text('destination input')
+    target.scroll_into_view_if_needed()
+    destination_box = target.bounding_box()
+    page.mouse.move(destination_box['x'] + destination_box['width']/2, destination_box['y'] + destination_box['height']/2)
+    expect(canvas.locator('.wire-preview')).to_have_attribute('d', re.compile(r'^M .* C '))
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        page.screenshot(path=Path(os.environ["A8N_CANVAS_EVIDENCE"]) / "wire-preview.png")
+    page.keyboard.press('Escape')
+    expect(canvas.locator('#wire-cancel')).to_be_hidden()
+    assert file.read_bytes() == before_cancel, "Cancelling a wire must not edit the workflow"
+    output.click()
+    expect(canvas.locator('#wire-hint')).to_contain_text('destination input')
+    canvas.locator('#wire-cancel').click()
+    expect(canvas.locator('#wire-cancel')).to_be_hidden()
+    wire = canvas.locator('.edge-hit[data-source="'+start["id"]+'"][data-target="'+branch["id"]+'"]')
+    wire.focus()
+    page.keyboard.press('Enter')
+    canvas.locator('#wire-remove').click()
     expect(save).to_be_enabled()
     connections = json.loads(file.read_text())["connections"]
     assert not connections.get(start["name"], {}).get("main", [[]])[0]
-    canvas.locator("#connect").click()
+    # Reverse-order selection works as well.
+    target.click()
+    expect(canvas.locator('#wire-hint')).to_contain_text('source output')
+    output.click()
     expect(save).to_be_enabled()
     assert json.loads(file.read_text())["connections"][start["name"]] == original["connections"][start["name"]]
+    # A branch output is not just a generic port: remove and restore the False
+    # branch without touching the True branch or changing the stored indices.
+    false_target = next(n for n in original["nodes"] if n["name"] == original["connections"][branch["name"]]["main"][1][0]["node"])
+    false_wire = canvas.locator('.edge-hit[data-source="'+branch["id"]+'"][data-output="1"]')
+    false_wire.focus()
+    page.keyboard.press('Enter')
+    expect(canvas.locator('#wire-remove')).to_be_visible()
+    page.keyboard.press('Delete')
+    expect(save).to_be_enabled()
+    split = json.loads(file.read_text())["connections"][branch["name"]]["main"]
+    assert split[0] == original["connections"][branch["name"]]["main"][0] and (len(split) == 1 or not split[1])
+    false_out = canvas.locator('.port-hit[data-node="'+branch["id"]+'"][data-direction="output"][data-index="1"]')
+    false_in = canvas.locator('.port-hit[data-node="'+false_target["id"]+'"][data-direction="input"][data-index="0"]')
+    false_out.click()
+    false_in.click()
+    expect(save).to_be_enabled()
+    assert json.loads(file.read_text())["connections"][branch["name"]] == original["connections"][branch["name"]]
+    # Existing connection cannot be duplicated by clicking the same pair again.
+    unchanged_wires = file.read_bytes()
+    false_out.click()
+    false_in.click()
+    expect(canvas.locator('#status')).to_contain_text('unconnected compatible port')
+    page.keyboard.press('Escape')
+    assert file.read_bytes() == unchanged_wires
 
     shape = canvas.get_by_role("button", name=start["name"], exact=True)
     shape.scroll_into_view_if_needed()
@@ -344,6 +469,9 @@ def exercise(page, workspace):
     assert json.loads(file.read_text())["nodes"][0]["position"] == original["nodes"][0]["position"]
     # Undo updates the graph before the asynchronous inspector lookup completes.
     # Wait for the authoritative node response before editing either coordinate.
+    expect(canvas.locator("#position-details > summary")).to_be_visible()
+    expect(canvas.locator("#posX")).not_to_be_visible()
+    canvas.locator("#position-details > summary").click()
     pos_x = canvas.locator("#posX")
     pos_y = canvas.locator("#posY")
     move = canvas.locator("#move")
@@ -392,6 +520,8 @@ def exercise(page, workspace):
         page.screenshot(path=directory / "canvas.png")
     manifest = workspace / "generated/manifest.json"
     before = manifest.read_bytes() if manifest.exists() else None
+    expect(canvas.locator("#build")).not_to_be_visible()
+    canvas.locator("#canvas-more > summary").click()
     canvas.locator("#build").click()
     # Exact tab title: a substring match also accepts an earlier src/send.workflow.ts tab.
     expect(page.locator(".tab.active").filter(has_text=re.compile(r"(?<![\w.])workflow\.ts\b"))).to_be_visible(timeout=20000)
@@ -575,7 +705,19 @@ exports.run = async () => {
                 expect(page.locator(".monaco-workbench")).to_be_visible(timeout=30000)
                 exercise(page, workspace)
                 exercise_native_graph(page, workspace)
+                if os.environ.get("A8N_FRONTEND_BROWSER_E2E") == "1":
+                    frontend = import_module("frontend-browser-proof")
+                    frontend.exercise_frontends(page, workspace, playwright, webview)
                 print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
+            except BaseException:
+                evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
+                if evidence and 'page' in locals():
+                    Path(evidence).mkdir(parents=True, exist_ok=True)
+                    try:
+                        page.screenshot(path=Path(evidence) / "vscode-failure.png")
+                    except Error:
+                        pass
+                raise
             finally:
                 host.terminate()
                 try:

@@ -2,7 +2,7 @@
   "name": "a8nexus-workflow-studio",
   "displayName": "A8N | Contextual JS/TS Workflow Studio",
   "description": "Design n8n workflows visually and compile supported workflows into contextual JavaScript and TypeScript.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "a8nexus-dev",
   "engines": {
     "vscode": "^1.95.0"
@@ -42,6 +42,8 @@
       ]
     },
     "commands": [
+      {"command":"a8nexus.setup","title":"A8N: Setup AI and Execution"},
+      {"command":"a8nexus.run","title":"A8N: Run Workflow"},
       {
         "command": "a8nexus.start",
         "title": "A8N: Create Starter Workflow"

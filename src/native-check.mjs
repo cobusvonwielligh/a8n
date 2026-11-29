@@ -83,7 +83,7 @@ export function bindPlan(program,root,plan){
   // Without a token Nest injects by class, so the binding must be a class. With an explicit
   // token the binding may be a port interface; the token must be an exported const.
   const port=!!(r.symbol.flags&(ts.SymbolFlags.Interface|ts.SymbolFlags.TypeAlias));
-  if(!(r.symbol.flags&ts.SymbolFlags.Class)&&!(s.token&&port)){diag(s.token?'NOT_A_PORT':'NOT_A_CLASS',{service:s.name,symbol:s.symbol});continue;}
+  if(!(r.symbol.flags&ts.SymbolFlags.Class)&&!(port&&(s.token||(plan.version===2&&plan.target!=='nestjs-provider')))){diag(s.token?'NOT_A_PORT':'NOT_A_CLASS',{service:s.name,symbol:s.symbol});continue;}
   let token;if(s.token){const t=resolveExport(program,root,s.token);const decl=t.symbol?.valueDeclaration;
    if(t.missing){diag(t.missing,{role:'token',service:s.name,symbol:s.token.symbol,file:s.token.file});continue;}
    if(!decl||!ts.isVariableDeclaration(decl)||!(ts.getCombinedNodeFlags(decl)&ts.NodeFlags.Const)){diag('TOKEN_NOT_CONST',{service:s.name,symbol:s.token.symbol});continue;}
@@ -110,7 +110,8 @@ export function bindPlan(program,root,plan){
   const p=checker.getPropertyOfType(service.instance,step.method),d=p?.valueDeclaration;
   if(!p)return diag('UNKNOWN_METHOD',{...where,method:step.method});
   if(hidden(d))return diag('PRIVATE_METHOD',{...where,method:step.method});
-  if(!d||!(ts.isMethodDeclaration(d)||ts.isMethodSignature(d))||(ts.getCombinedModifierFlags(d)&ts.ModifierFlags.Static))return diag('NOT_A_METHOD',{...where,method:step.method});
+  const callableProperty=plan.version===2&&plan.target!=='nestjs-provider'&&d&&(ts.isPropertySignature(d)||ts.isPropertyDeclaration(d)||ts.isPropertyAssignment(d));
+  if(!d||!(ts.isMethodDeclaration(d)||ts.isMethodSignature(d)||callableProperty)||(ts.getCombinedModifierFlags(d)&ts.ModifierFlags.Static))return diag('NOT_A_METHOD',{...where,method:step.method});
   const sigs=checker.getSignaturesOfType(checker.getTypeOfSymbol(p),ts.SignatureKind.Call);
   if(sigs.length!==1)return diag('OVERLOADED_METHOD',{...where,method:step.method,count:sigs.length});
   const sig=sigs[0];if(sig.typeParameters?.length)return diag('GENERIC_METHOD',{...where,method:step.method});

@@ -1,5 +1,7 @@
 name: A8N CI
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   offline:
     runs-on: ubuntu-latest
@@ -8,6 +10,8 @@ jobs:
         node: [22, 24]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -42,6 +46,8 @@ jobs:
         node: [22, 24]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -63,10 +69,13 @@ jobs:
           if-no-files-found: ignore
   canvas:
     needs: offline
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Playwright 1.55 predates Ubuntu 26.04. Keep browser OS and runtime compatible.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -75,6 +84,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.55.0
+      - name: Record browser proof environment
+        run: |
+          mkdir -p "$RUNNER_TEMP/canvas-evidence"
+          cat /etc/os-release > "$RUNNER_TEMP/canvas-evidence/runner-os.txt"
+      - run: python -m playwright install chromium --with-deps
       - run: python -m unittest discover -s scripts -p 'test_smoke_vscode.py'
       - name: Download VS Code 1.96.4
         working-directory: ${{ runner.temp }}
@@ -99,6 +113,7 @@ jobs:
           VSCODE_NO_SANDBOX: '1'
           VSCODE_VSIX: ${{ runner.temp }}/a8n-artifact/a8n.vsix
           A8N_CANVAS_EVIDENCE: ${{ runner.temp }}/canvas-evidence
+          A8N_FRONTEND_BROWSER_E2E: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -110,6 +125,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -134,6 +151,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -173,6 +192,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -180,3 +201,28 @@ jobs:
       - run: node --test test/native-real-runtime.test.mjs
         env:
           A8N_REAL_RUNTIME: '1'
+
+  native-web-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Exercise generated handlers using real Hono and Next.js servers
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test test/native-web-real-runtime.test.mjs | tee native-web-runtime.tap
+        env:
+          A8N_REAL_RUNTIME: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-web-runtime-proof
+          path: native-web-runtime.tap
+          if-no-files-found: warn
