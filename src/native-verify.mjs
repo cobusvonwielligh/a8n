@@ -7,6 +7,7 @@
 import ts from 'typescript';
 import { posix } from 'node:path';
 import { invariant } from './util.mjs';
+import {frontendTargets} from './native-plan.mjs';
 
 const url=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64');
 const keyOf=(from,spec)=>spec.startsWith('.')?posix.normalize(posix.join(posix.dirname(from),spec)).replace(/\.(?:js|ts)$/,''):spec;
@@ -67,7 +68,7 @@ function valueImports(m){const sf=ts.createSourceFile(m.path,m.code,ts.ScriptTar
 async function load(modules){
  const rt=url(runtime(++run)),generated=new Set(modules.map(m=>own(m.path))),stubs=new Map(),urls=new Map();
  for(const m of modules)for(const i of valueImports(m))if(!generated.has(i.key)){const s=stubs.get(i.key)??new Set();i.names.forEach(n=>s.add(n));stubs.set(i.key,s);}
- const special={'express':n=>'export const '+n+' = undefined;','fastify':n=>'export const '+n+' = undefined;','@nestjs/common':n=>n==='Inject'?'import { inject as __a8nInject } from '+JSON.stringify(rt)+';\nexport const Inject = (token) => (target, key, index) => __a8nInject(target, index, token);':'export const '+n+' = () => (target) => target;','@nestjs/testing':n=>'export { '+n+' } from '+JSON.stringify(rt)+';','vitest':n=>'export { '+n+' } from '+JSON.stringify(rt)+';'};
+ const special={'react':n=>n==='useCallback'?'export const useCallback = (callback) => callback;':'export const '+n+' = undefined;','express':n=>'export const '+n+' = undefined;','fastify':n=>'export const '+n+' = undefined;','@nestjs/common':n=>n==='Inject'?'import { inject as __a8nInject } from '+JSON.stringify(rt)+';\nexport const Inject = (token) => (target, key, index) => __a8nInject(target, index, token);':'export const '+n+' = () => (target) => target;','@nestjs/testing':n=>'export { '+n+' } from '+JSON.stringify(rt)+';','vitest':n=>'export { '+n+' } from '+JSON.stringify(rt)+';'};
  const stubUrl=new Map([...stubs].map(([k,names])=>[k,url([...names].sort().map(n=>special[k]?special[k](n):'export class '+n+' {}\nObject.defineProperty('+n+', "a8nToken", { value: '+JSON.stringify(k+'#'+n)+' });').join('\n'))]));
  for(const m of modules){
   const out=compile(m.code,m.path,spec=>{const k=keyOf(m.path,spec);if(generated.has(k)){invariant(urls.has(k),'E2948','Generated modules must load in dependency order');return urls.get(k);}return stubUrl.get(k);});
@@ -84,6 +85,7 @@ export async function fakeRun(preview,{input,fakes,parse=body=>body}){
  const plan=preview.plan,main=preview.files.find(f=>f.role==='workflow')??preview.files[0];
  const {runtime:rt,urls}=await load([{path:main.path,code:main.after}]),mod=await import(urls.get(own(main.path)));
  if(plan.version===1||plan.target==='function')return {result:await mod[plan.name](input,fakes)};
+ if(frontendTargets.includes(plan.target)){try{return {result:await mod[plan.name](fakes)(input)};}catch(error){return {error};}}
  if(plan.target==='fastify-handler'){try{return {result:await mod[plan.name](fakes,parse)({body:input})};}catch(error){return {error};}}
  if(plan.target==='hono-handler'||plan.target==='next-handler'){
   try{const request={json:async()=>input},response=await mod[plan.name](fakes,parse)(plan.target==='hono-handler'?{req:request,json:value=>Response.json(value)}:request);return {result:await response.json()};}catch(error){return {error};}

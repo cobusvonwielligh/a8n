@@ -6,7 +6,8 @@ const reserved=new Set(('break case catch class const continue debugger default 
 export const ident=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!reserved.has(s);
 export const typeName=s=>ident(s)&&/^[A-Z]/.test(s);
 export const projectFile=s=>typeof s==='string'&&s.length<=240&&/^[A-Za-z0-9_@./()-]+\.ts$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
-export const TARGETS=['function','nestjs-provider','express-handler','fastify-handler','hono-handler','next-handler'];
+export const frontendTargets=Object.freeze(['react-hook','vue-composable','svelte-controller']);
+export const TARGETS=['function','nestjs-provider','express-handler','fastify-handler','hono-handler','next-handler',...frontendTargets];
 const OPS=['truthy','falsy','===','!==','<','<=','>','>='];
 const bad=(m,d)=>invariant(false,'E2941',m,d);
 
@@ -32,12 +33,13 @@ export function normalizePlan(plan){
  invariant(TARGETS.includes(plan.target),'E2941','Unsupported native target',{field:'target'});
  invariant(ident(plan.name)&&(plan.target!=='nestjs-provider'||typeName(plan.name)),'E2941','Invalid workflow name',{field:'name'});
  invariant(projectFile(plan.file),'E2941','Invalid target path',{field:'file'});
+ if(['react-hook','vue-composable'].includes(plan.target))invariant(/^use[A-Z]/.test(plan.name),'E2941','Hooks and composables require a useName identifier',{field:'name'});
  invariant(Array.isArray(plan.services)&&plan.services.length>0&&plan.services.length<=12,'E2941','Plan needs 1 to 12 services');
  invariant(Array.isArray(plan.steps)&&plan.steps.length>0,'E2941','Plan needs steps');
  const services=new Map();
  // token: an exported DI token constant (e.g. USER_REPOSITORY) for @Inject(token) bindings to a port.
  for(const [i,s] of plan.services.entries()){keys(s,['name','file','symbol','token'],'service');invariant(ident(s.name)&&s.name!=='input'&&!services.has(s.name),'E2941','Invalid or duplicate service binding',{field:'services.'+i});
-  let token;if(s.token!==undefined){keys(s.token,['file','symbol'],'token');invariant(projectFile(s.token.file)&&ident(s.token.symbol),'E2941','Invalid DI token reference',{field:'services.'+i+'.token'});token={file:s.token.file,symbol:s.token.symbol};}
+  let token;if(s.token!==undefined){invariant(plan.target==='nestjs-provider','E2941','Injection tokens require the NestJS target');keys(s.token,['file','symbol'],'token');invariant(projectFile(s.token.file)&&ident(s.token.symbol),'E2941','Invalid DI token reference',{field:'services.'+i+'.token'});token={file:s.token.file,symbol:s.token.symbol};}
   services.set(s.name,{name:s.name,...ref({file:s.file,symbol:s.symbol},'service'),...(token?{token}:{})});}
  const ids=new Set(['input']),steps=[];let count=0;
  const unique=id=>{invariant(!ids.has(id)&&!services.has(id),'E2941','Step ids must be unique and distinct from services',{step:id});ids.add(id);};
