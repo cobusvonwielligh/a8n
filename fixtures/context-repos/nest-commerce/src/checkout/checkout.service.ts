@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { CartService } from './cart.service.js';
 import { PaymentsService } from '../billing/payments.service.js';
 import { OrderRepository } from '../orders/order.repository.js';
-import { CardToken } from '../billing/card-token.js';
+import { CardToken } from '../billing/card.js';
 import { OrderRecord } from '../orders/order.record.js';
 
 @Injectable()

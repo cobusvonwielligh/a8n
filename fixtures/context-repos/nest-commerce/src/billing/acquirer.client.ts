@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CardToken } from './card-token.js';
+import { CardToken } from './card.js';
 
 @Injectable()
 export class AcquirerClient {
