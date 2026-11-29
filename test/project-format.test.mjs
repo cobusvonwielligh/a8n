@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, cp, rm, access } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, cp, rm, access, symlink, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -26,4 +26,19 @@ test('actual local Prettier follows project config, preserves source maps and pr
  const {runWorkflow}=await import(pathToFileURL(join(output,'workflow.mjs')).href);assert.equal(runWorkflow({body:{amount:1500}}).body.total,1350);
  assert.equal((await buildFile(fixture,output,{...opts,diff:true})).patch,'');
  await writeFile(join(output,'workflow.mjs'),js+'// user edit\n');await assert.rejects(buildFile(fixture,output,opts),{code:'E2300'});
+});
+
+test('formatting accepts canonical and aliased project paths but rejects escape junctions',async t=>{
+ const parent=await mkdtemp(join(tmpdir(),'a8n-format-alias-'));t.after(()=>rm(parent,{recursive:true,force:true}));
+ const project=join(parent,'project'),alias=join(parent,'alias'),outside=join(parent,'outside');
+ await mkdir(project);await mkdir(outside);
+ await symlink(project,alias,process.platform==='win32'?'junction':'dir');
+ await symlink(outside,join(project,'escape'),process.platform==='win32'?'junction':'dir');
+ const real=await realpath(project);
+ // A diff preview can target a directory that does not exist yet.
+ const before=await buildFile(fixture,join(alias,'new','generated'),{format:'auto',formatRoot:alias,diff:true});assert.ok(before.patch.length);
+ await assert.rejects(access(join(project,'new')),{code:'ENOENT'});
+ const result=await buildFile(fixture,join(real,'generated'),{format:'auto',formatRoot:alias});assert.ok(result.manifest);
+ await assert.rejects(buildFile(fixture,join(alias,'escape','generated'),{format:'auto',formatRoot:alias,diff:true}),{code:'E2910'});
+ await assert.rejects(buildFile(fixture,join(outside,'generated'),{format:'auto',formatRoot:alias,diff:true}),{code:'E2910'});
 });
