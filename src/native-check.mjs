@@ -4,6 +4,7 @@
 import ts from 'typescript';
 import { readFileSync, realpathSync } from 'node:fs';
 import { resolve, relative, sep, isAbsolute } from 'node:path';
+import { javascriptFile } from './native-plan.mjs';
 import { invariant } from './util.mjs';
 
 // Overlay keys: win32 paths are case-insensitive and TS hosts pass '/' separators.
@@ -15,22 +16,29 @@ const text=s=>{s=String(s).replace(/[^\x20-\x7e]/g,'?');return s.length>160?s.sl
 // Reads the root tsconfig and its `extends` chain through a host confined to the
 // project root (after resolving symlinks). A chain that leaves the root is refused
 // (E2945). Every configuration text read is part of the revision.
-export function loadConfig(root){
- const config=ts.findConfigFile(root,ts.sys.fileExists,'tsconfig.json');
+export function loadConfig(root,{javascript=false,files=[]}={}){
+ const tsconfig=resolve(root,'tsconfig.json'),jsconfig=resolve(root,'jsconfig.json');
+ const config=ts.sys.fileExists(tsconfig)?tsconfig:javascript&&ts.sys.fileExists(jsconfig)?jsconfig:null;
+ if(!config&&javascript){
+  // Index already excludes ignored/sensitive paths, and never executes source.
+  let pkg='';try{pkg=readFileSync(resolve(root,'package.json'),'utf8');}catch(e){if(e.code!=='ENOENT')throw e;}
+  return {configText:'a8n-javascript-config-v1\n'+pkg,fileNames:files.map(f=>resolve(root,f)),options:{allowJs:true,checkJs:false,strict:true,noEmit:true,skipLibCheck:true,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,jsx:ts.JsxEmit.ReactJSX}};
+ }
  // ts returns forward slashes on Windows; compare normalized paths.
- invariant(config&&resolve(config)===resolve(root,'tsconfig.json'),'E2940','A root TypeScript configuration is required for verified native integration');
+ invariant(config,'E2940','A root TypeScript configuration is required for verified TypeScript integration');
  const real=realpathSync(root),inside=p=>{let r;try{r=realpathSync(p);}catch{r=resolve(p);}const x=relative(real,r);return x===''||(!x.startsWith('..')&&!isAbsolute(x));};
  const outside=[],texts=new Map();
  const host={useCaseSensitiveFileNames:ts.sys.useCaseSensitiveFileNames,readDirectory:ts.sys.readDirectory,
   fileExists:p=>{if(!inside(p)){if(/\.json$/i.test(p))outside.push(p);return false;}return ts.sys.fileExists(p);},
   readFile:p=>{if(!inside(p)){outside.push(p);return undefined;}const t=ts.sys.readFile(p);if(t!==undefined&&/\.json$/i.test(p))texts.set(rel(root,resolve(p)),t);return t;}};
- const configText=readFileSync(resolve(root,'tsconfig.json'),'utf8');
+ invariant(realpathSync(config)===config,'E2945','Project configuration must not be redirected');
+ const configText=readFileSync(config,'utf8');
  const loaded=ts.readConfigFile(config,host.readFile);
  invariant(!loaded.error,'E2940','Cannot read TypeScript configuration');
- const parsed=ts.parseJsonConfigFileContent(loaded.config,host,root,undefined,config);
+ const parsed=ts.parseJsonConfigFileContent(loaded.config,host,root,javascript?{allowJs:true,checkJs:false}:undefined,config);
  invariant(!outside.length,'E2945','TypeScript configuration extends a file outside the project root',{count:outside.length});
  invariant(!parsed.errors.length,'E2940','Invalid TypeScript project configuration',{codes:[...new Set(parsed.errors.map(e=>e.code))].slice(0,10)});
- const chain=[...texts].filter(([p])=>p!=='tsconfig.json').sort(([a],[b])=>a<b?-1:a>b?1:0);
+ const chain=[...texts].filter(([p])=>p!==rel(root,config)).sort(([a],[b])=>a<b?-1:a>b?1:0);
  return {configText:chain.length?configText+'\n'+JSON.stringify(chain):configText,fileNames:parsed.fileNames,options:{...parsed.options,noEmit:true,incremental:false,composite:false,tsBuildInfoFile:undefined}};
 }
 
@@ -72,23 +80,25 @@ const hidden=d=>!!d&&(ts.getCombinedModifierFlags(d)&(ts.ModifierFlags.Private|t
 export function bindPlan(program,root,plan){
  const checker=program.getTypeChecker(),diagnostics=[],show=t=>text(checker.typeToString(t,undefined,ts.TypeFormatFlags.NoTruncation));
  const diag=(code,extra={})=>{diagnostics.push({code,...extra});return null;};
- const facts={services:new Map(),steps:new Map(),scope:new Map()},failed=new Set();
+ const facts={services:new Map(),steps:new Map(),scope:new Map(),references:new Map()},failed=new Set();
+ const js=javascriptFile(plan.file),valueBinding=s=>js&&!!(s.flags&ts.SymbolFlags.Variable)&&!!s.valueDeclaration;
+ const referenceType=(s,ref)=>{const value=valueBinding(s);facts.references.set(ref.file+'#'+ref.symbol,{value});return value?checker.getTypeOfSymbol(s):checker.getDeclaredTypeOfSymbol(s);};
  const typeRef=(ref,role)=>{const r=resolveExport(program,root,ref);if(r.missing)return diag(r.missing,{role,symbol:ref.symbol,file:ref.file});
-  if(!(r.symbol.flags&(ts.SymbolFlags.Interface|ts.SymbolFlags.TypeAlias|ts.SymbolFlags.Class|ts.SymbolFlags.Enum)))return diag('NOT_A_TYPE',{role,symbol:ref.symbol});
-  return checker.getDeclaredTypeOfSymbol(r.symbol);};
+  if(!valueBinding(r.symbol)&&!(r.symbol.flags&(ts.SymbolFlags.Interface|ts.SymbolFlags.TypeAlias|ts.SymbolFlags.Class|ts.SymbolFlags.Enum)))return diag('NOT_A_TYPE',{role,symbol:ref.symbol});
+  return referenceType(r.symbol,ref);};
  const input=typeRef(plan.input,'input');if(input)facts.scope.set('input',{type:input});
  const output=plan.output?typeRef(plan.output,'output'):undefined;
  for(const s of plan.services){
   const r=resolveExport(program,root,s);if(r.missing){diag(r.missing,{role:'service',service:s.name,symbol:s.symbol,file:s.file});continue;}
   // Without a token Nest injects by class, so the binding must be a class. With an explicit
   // token the binding may be a port interface; the token must be an exported const.
-  const port=!!(r.symbol.flags&(ts.SymbolFlags.Interface|ts.SymbolFlags.TypeAlias));
+  const port=!!(r.symbol.flags&(ts.SymbolFlags.Interface|ts.SymbolFlags.TypeAlias))||valueBinding(r.symbol);
   if(!(r.symbol.flags&ts.SymbolFlags.Class)&&!(port&&(s.token||(plan.version===2&&plan.target!=='nestjs-provider')))){diag(s.token?'NOT_A_PORT':'NOT_A_CLASS',{service:s.name,symbol:s.symbol});continue;}
   let token;if(s.token){const t=resolveExport(program,root,s.token);const decl=t.symbol?.valueDeclaration;
    if(t.missing){diag(t.missing,{role:'token',service:s.name,symbol:s.token.symbol,file:s.token.file});continue;}
    if(!decl||!ts.isVariableDeclaration(decl)||!(ts.getCombinedNodeFlags(decl)&ts.NodeFlags.Const)){diag('TOKEN_NOT_CONST',{service:s.name,symbol:s.token.symbol});continue;}
    token=t.symbol;}
-  facts.services.set(s.name,{symbol:r.symbol,instance:checker.getDeclaredTypeOfSymbol(r.symbol),typeOnly:port,...(token?{token}:{})});
+  facts.services.set(s.name,{symbol:r.symbol,instance:referenceType(r.symbol,s),typeOnly:port,...(token?{token}:{})});
  }
  const valueOf=(arg,where)=>{
   if('literal' in arg){const v=arg.literal;return typeof v==='string'?checker.getStringLiteralType(v):typeof v==='number'?checker.getNumberLiteralType(v):v?checker.getTrueType():checker.getFalseType();}
@@ -110,7 +120,7 @@ export function bindPlan(program,root,plan){
   const p=checker.getPropertyOfType(service.instance,step.method),d=p?.valueDeclaration;
   if(!p)return diag('UNKNOWN_METHOD',{...where,method:step.method});
   if(hidden(d))return diag('PRIVATE_METHOD',{...where,method:step.method});
-  const callableProperty=plan.version===2&&plan.target!=='nestjs-provider'&&d&&(ts.isPropertySignature(d)||ts.isPropertyDeclaration(d)||ts.isPropertyAssignment(d));
+  const callableProperty=plan.version===2&&plan.target!=='nestjs-provider'&&d&&(ts.isPropertySignature(d)||ts.isPropertyDeclaration(d)||ts.isPropertyAssignment(d)||ts.isShorthandPropertyAssignment(d)||ts.isJSDocPropertyTag(d));
   if(!d||!(ts.isMethodDeclaration(d)||ts.isMethodSignature(d)||callableProperty)||(ts.getCombinedModifierFlags(d)&ts.ModifierFlags.Static))return diag('NOT_A_METHOD',{...where,method:step.method});
   const sigs=checker.getSignaturesOfType(checker.getTypeOfSymbol(p),ts.SignatureKind.Call);
   if(sigs.length!==1)return diag('OVERLOADED_METHOD',{...where,method:step.method,count:sigs.length});

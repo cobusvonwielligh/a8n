@@ -5,13 +5,14 @@ import { invariant, keys } from './util.mjs';
 const reserved=new Set(('break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await async of as any boolean number string symbol undefined unknown never object type declare module namespace require constructor prototype __proto__ services arguments eval NaN Infinity').split(' '));
 export const ident=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!reserved.has(s);
 export const typeName=s=>ident(s)&&/^[A-Z]/.test(s);
-export const projectFile=s=>typeof s==='string'&&s.length<=240&&/^[A-Za-z0-9_@./()-]+\.ts$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
+export const projectFile=s=>typeof s==='string'&&s.length<=240&&/^[A-Za-z0-9_@./()-]+\.(?:ts|js|mjs|cjs)$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
+export const javascriptFile=s=>typeof s==='string'&&/\.(?:js|mjs|cjs)$/.test(s);
 export const frontendTargets=Object.freeze(['react-hook','vue-composable','svelte-controller']);
 export const TARGETS=['function','nestjs-provider','express-handler','fastify-handler','hono-handler','next-handler',...frontendTargets];
 const OPS=['truthy','falsy','===','!==','<','<=','>','>='];
 const bad=(m,d)=>invariant(false,'E2941',m,d);
 
-function ref(r,label){keys(r,['file','symbol'],label);invariant(projectFile(r.file)&&typeName(r.symbol),'E2941','Invalid '+label+' reference',{field:label});return {file:r.file,symbol:r.symbol};}
+function ref(r,label){keys(r,['file','symbol'],label);invariant(projectFile(r.file)&&(javascriptFile(r.file)?ident(r.symbol):typeName(r.symbol)),'E2941','Invalid '+label+' reference',{field:label});return {file:r.file,symbol:r.symbol};}
 function arg(a,label){
  keys(a,['ref','path','literal'],label);
  if('literal' in a){invariant(!('ref' in a)&&!('path' in a),'E2941','Literal arguments cannot also reference values',{field:label});const v=a.literal;
@@ -32,7 +33,8 @@ export function normalizePlan(plan){
  invariant(plan.version===2,'E2941','Unsupported native plan version');
  invariant(TARGETS.includes(plan.target),'E2941','Unsupported native target',{field:'target'});
  invariant(ident(plan.name)&&(plan.target!=='nestjs-provider'||typeName(plan.name)),'E2941','Invalid workflow name',{field:'name'});
- invariant(projectFile(plan.file),'E2941','Invalid target path',{field:'file'});
+ invariant(projectFile(plan.file)&&!plan.file.endsWith('.cjs'),'E2941','Invalid target path',{field:'file'});
+ invariant(!javascriptFile(plan.file)||plan.target!=='nestjs-provider','E2941','JavaScript NestJS decorator/DI emission is unsupported; use a typed service function instead');
  if(['react-hook','vue-composable'].includes(plan.target))invariant(/^use[A-Z]/.test(plan.name),'E2941','Hooks and composables require a useName identifier',{field:'name'});
  invariant(Array.isArray(plan.services)&&plan.services.length>0&&plan.services.length<=12,'E2941','Plan needs 1 to 12 services');
  invariant(Array.isArray(plan.steps)&&plan.steps.length>0,'E2941','Plan needs steps');

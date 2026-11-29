@@ -10,8 +10,8 @@ import { invariant } from './util.mjs';
 import {frontendTargets} from './native-plan.mjs';
 
 const url=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64');
-const keyOf=(from,spec)=>spec.startsWith('.')?posix.normalize(posix.join(posix.dirname(from),spec)).replace(/\.(?:js|ts)$/,''):spec;
-const own=path=>path.replace(/\.ts$/,'');
+const keyOf=(from,spec)=>spec.startsWith('.')?posix.normalize(posix.join(posix.dirname(from),spec)).replace(/\.(?:mjs|cjs|js|ts)$/,''):spec;
+const own=path=>path.replace(/\.(?:mjs|cjs|js|ts)$/,'');
 let run=0;
 // Minimal hand-written runtime: Jest/Vitest-compatible subset used by generated
 // specs, DI metadata registry, and a @nestjs/testing module resolving by metadata.
