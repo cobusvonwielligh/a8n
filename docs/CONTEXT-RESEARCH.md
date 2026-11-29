@@ -67,3 +67,38 @@ The baseline is a verbatim copy of the 508d554 ranker, run on the same v4 index.
 - ranking about 0.23 s
 
 Any re-extraction rebuilds the whole in-memory program, so a one-file edit costs close to a cold run; only checker extraction is skipped. Two independent cold runs over identical content give byte-identical cache files.
+
+### Independent evaluation, incremental checker work and filter precision
+
+**Headline.** This is measured on 18 held-out queries that the coordinator labelled without seeing the ranker or the lexicon (`fixtures/independent-labels`, evaluation only, never tuned on).
+
+| Ranker | recall@5 | MRR | symbol recall@5 |
+| --- | --- | --- | --- |
+| 508d554 baseline | 0.644 | 0.665 | 0.667 |
+| current, with lexicon | 0.796 | 0.825 | 0.787 |
+| current, lexicon off | 0.676 | 0.665 | 0.704 |
+
+The first run (at c9a3d6a) gave recall@5 0.782 and MRR 0.797 for the new ranker. The later general fixes below were validated on dev only. Most of the gain comes from the lexicon. The remaining misses are verb-to-capability gaps: for "Block suspicious transactions…" the risk service is never reached, and for "Chase customers whose bills are late" the overdue job is never reached. Neither shares words with any identifier or lexicon entry. For those, the intended bridge is `retrieveProjectExpanded(index, prompt, {provider})`: with a provider, model terms are primary and the lexicon is off. That path is exercised only with a frozen provider double.
+
+**General fixes (dev-validated, neutral on dev):**
+- The stemmer now agrees on base and inflected forms (cached/cache, priced/price).
+- Router, hook and plugin evidence for non-decorator frameworks: `x.get('/path')`, `addHook` from a closed hook list, and `register`/`use` identifiers.
+- File-level call edges from module-level code, such as router registrations and private helpers.
+
+The first two were found by inspecting Fastify failures, so the Fastify set (now recall@5 1.000) is no longer clean held-out data.
+
+**May-impact incremental indexing.** Each import SCC is keyed on its members' content plus the API closure of its dependencies. The API hash covers indexed declarations and the printed types of exported values. A body-only edit therefore re-extracts only the edited file. Within a process, SourceFiles and the previous `ts.Program` are reused, and a cache this process wrote is not re-parsed. Timings on 1200 generated files (Windows dev machine, test run alone):
+
+| Run | Time | Files re-extracted |
+| --- | --- | --- |
+| Cold | 1.01 s | all |
+| Warm, nothing changed | 0.28 s | 0 |
+| Leaf edit | 0.50 s | 1 |
+| Leaf edit, fresh process | 0.56 s | 1 |
+| Root body-only edit | 0.50–0.53 s | 1 |
+| Root API edit | 0.75 s | 1177 |
+| Ranking | 0.18 s | – |
+
+A leaf edit costs the warm-run fixed work (listing, reading, hashing: about 0.3 s) plus about 0.2 s, because the checker is rebuilt. That is not well under warm. Per-phase timings are in `stats.timings`.
+
+**Secret filter precision.** PascalCase type-level declaration names may contain "token" or "secret", for example `CardToken`, `TokenBucket` and `SecretRotationPolicy`. Values, CONSTANT_CASE names, camelCase functions, fields and parameters, literals, env access and credential words are still rejected. A test assembles fake secret-shaped values at runtime and proves none of them reaches the index, so no scanner-matching literal exists in the source.
