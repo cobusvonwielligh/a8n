@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { Workspace } from '../src/workspace.mjs';
 import { detectTechnologies, effectiveTarget, validateTarget } from '../src/repo-target.mjs';
 import { buildFile } from '../src/project.mjs';
@@ -42,7 +42,7 @@ for(const framework of ['express','fastify','next','hono'])test('generated '+fra
  await assert.rejects(buildFile(file,out),{code:'E2821'});
 });
 function run(cwd,args,env={}){
- return new Promise((resolve,reject)=>{const p=spawn(process.execPath,[new URL('../bin/a8nexus.mjs',import.meta.url).pathname,...args],{cwd,env:{...process.env,...env},stdio:['ignore','pipe','pipe']});let stdout='',stderr='';p.stdout.on('data',b=>stdout+=b);p.stderr.on('data',b=>stderr+=b);p.on('error',reject);p.on('close',code=>resolve({code,stdout,stderr}));});
+ return new Promise((resolve,reject)=>{const p=spawn(process.execPath,[fileURLToPath(new URL('../bin/a8nexus.mjs',import.meta.url)),...args],{cwd,env:{...process.env,...env},stdio:['ignore','pipe','pipe']});let stdout='',stderr='';p.stdout.on('data',b=>stdout+=b);p.stderr.on('data',b=>stderr+=b);p.on('error',reject);p.on('close',code=>resolve({code,stdout,stderr}));});
 }
 for(const scenario of ['success','401','429','timeout','malformed'])test('first prompt '+scenario+' preserves state on failure', {timeout:15000},async t=>{
  const dir=await project(t),file=join(dir,'workflow.json'),ws=new Workspace(dir);await writeFile(file,example);await ws.select(file);
