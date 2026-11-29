@@ -1,5 +1,7 @@
 name: A8N CI
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   offline:
     runs-on: ubuntu-latest
@@ -8,6 +10,8 @@ jobs:
         node: [22, 24]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -42,6 +46,8 @@ jobs:
         node: [22, 24]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -68,6 +74,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -117,6 +125,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -141,6 +151,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -180,6 +192,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -187,3 +201,28 @@ jobs:
       - run: node --test test/native-real-runtime.test.mjs
         env:
           A8N_REAL_RUNTIME: '1'
+
+  native-web-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Exercise generated handlers using real Hono and Next.js servers
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test test/native-web-real-runtime.test.mjs | tee native-web-runtime.tap
+        env:
+          A8N_REAL_RUNTIME: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-web-runtime-proof
+          path: native-web-runtime.tap
+          if-no-files-found: warn

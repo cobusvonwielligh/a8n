@@ -9,6 +9,7 @@ from threading import Thread
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -44,6 +45,10 @@ def plan(target, name, directory):
     }
 
 
+def technology_button(container, label):
+    return container.locator("button").filter(has_text=re.compile(rf"^{re.escape(label)}$"))
+
+
 def exercise_frontends(page, workspace, playwright, webview):
     evidence = Path(os.environ["A8N_CANVAS_EVIDENCE"])
     evidence.mkdir(parents=True, exist_ok=True)
@@ -71,6 +76,7 @@ def exercise_frontends(page, workspace, playwright, webview):
     config["compilerOptions"]["lib"] = ["ES2021", "DOM"]
     config_path.write_text(json.dumps(config))
     requested = []
+    system_prompts = []
     model_failures = []
     plans = {tech: plan(target, name, folder) for _, tech, target, name, folder in TARGETS}
     class Model(BaseHTTPRequestHandler):
@@ -78,6 +84,7 @@ def exercise_frontends(page, workspace, playwright, webview):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             request = json.loads(body["messages"][1]["content"])
             requested.append(request)
+            system_prompts.append(body["messages"][0]["content"])
             requirement = request["requirements"]
             tech = next((tech for tech in plans if requirement.startswith("Frontend proof " + tech + ":")), None)
             if not tech:
@@ -111,23 +118,36 @@ def exercise_frontends(page, workspace, playwright, webview):
             sidebar.locator("#target-language").select_option("typescript")
             sidebar.locator("#target-adapter").select_option("auto")
             for other, _, _, _, _ in TARGETS:
-                pill = sidebar.locator("#target-pills").get_by_role("button", name=other, exact=True)
+                pill = technology_button(sidebar.locator("#target-pills"), other)
                 if other != label and pill.count():
                     pill.click()
             catalog = sidebar.locator("#target-catalog")
-            if not sidebar.locator("#target-pills").get_by_role("button", name=label, exact=True).count():
-                sidebar.locator("#all-technologies > summary").click()
-                catalog.get_by_role("button", name=label, exact=True).click()
-                sidebar.locator("#all-technologies > summary").click()
+            if not technology_button(sidebar.locator("#target-pills"), label).count():
+                disclosure = sidebar.locator("#all-technologies")
+                was_open = disclosure.evaluate("(element) => element.open")
+                if not was_open:
+                    disclosure.locator("summary").click()
+                catalog_button = technology_button(catalog, label)
+                expect(catalog_button).to_have_count(1)
+                catalog_button.click()
+                if not was_open:
+                    disclosure.locator("summary").click()
             guidance = sidebar.locator("#system-prompt")
             if not guidance.is_visible():
                 guidance.locator("xpath=..").locator("summary").click()
-            guidance.fill("Use the existing CheckoutApi contract; no invented API endpoint.")
+            system_prompt = "Use the existing CheckoutApi contract; no invented API endpoint."
+            guidance.fill(system_prompt)
             expect(sidebar.locator("#target-save")).to_be_enabled()
             sidebar.locator("#target-save").click()
             expect(sidebar.locator("#target-save")).to_be_disabled(timeout=60000)
             expect(sidebar.locator("#target-mode")).to_be_enabled(timeout=60000)
             expect(sidebar.locator("#target-status")).to_contain_text("Context ready.", timeout=60000)
+            sidebar.locator("#target-detect").click()
+            expect(sidebar.locator("#target-detect")).to_be_enabled(timeout=60000)
+            expect(sidebar.locator("#target-status")).to_contain_text("Context ready.", timeout=60000)
+            assert sidebar.locator("#target-mode").input_value() == "manual"
+            assert set(sidebar.locator("#target-pills button[aria-pressed='true']").all_text_contents()) == {label}
+            expect(guidance).to_have_value(system_prompt)
             # Other framework packages can remain installed. Only the selected
             # framework is a frontend candidate in the request.
             p = plans[tech]
@@ -147,6 +167,7 @@ def exercise_frontends(page, workspace, playwright, webview):
             assert tech in actual["technologies"], actual
             assert all(other not in actual["technologies"] for _, other, _, _, _ in TARGETS if other != tech), actual
             assert any(x["path"] == "src/client/api.ts" for x in requested[-1]["context"]["items"])
+            assert system_prompt in system_prompts[-1], system_prompts[-1]
             page.screenshot(path=evidence / (tech + "-vscode-preview.png"))
             sidebar.locator("#integration-apply").click()
             expect(sidebar.locator("#result")).to_contain_text("Integration applied: 1 reviewed file", timeout=60000)
@@ -161,9 +182,12 @@ def exercise_frontends(page, workspace, playwright, webview):
                 assert "useCallback" in code
             else:
                 assert "useCallback" not in code
-            shutil.copy(file, evidence / (tech + "-generated.ts"))
+            generated_evidence = evidence / (tech + "-generated.ts")
+            shutil.copy(file, generated_evidence)
+            digest = hashlib.sha256(file.read_bytes()).hexdigest()
+            assert hashlib.sha256(generated_evidence.read_bytes()).hexdigest() == digest
             report["cases"].append({"framework": label, "target": target,
-                "generatedPath": p["file"], "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+                "generatedPath": p["file"], "sha256": digest,
                 "vscodePreview": True, "typecheck": True, "applied": True,
                 "modelRequests": 1, "browser": False})
             save()
@@ -221,6 +245,8 @@ def exercise_frontends(page, workspace, playwright, webview):
                     expect(result).to_have_text("customer:19")
                     case["browser"] = True
                     case["observed"] = ["customer:19", "error: declined", "customer:19"]
+                    generated_evidence = evidence / (tech + "-generated.ts")
+                    assert hashlib.sha256(generated_evidence.read_bytes()).hexdigest() == case["sha256"]
                     save()
                 assert not errors, errors
                 app.screenshot(path=evidence / "frontend-browser.png")

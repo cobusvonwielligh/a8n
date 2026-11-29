@@ -165,7 +165,8 @@ def exercise(page, workspace):
     expect(sidebar.locator('#target-save')).to_be_disabled()
     sidebar.locator('.target-disclosure > summary').click()
     expect(sidebar.locator('#target-language')).not_to_be_visible()
-    expect(sidebar.locator('button[data-action="testProvider"]')).to_be_visible()
+    expect(sidebar.locator('button[data-action="testProvider"]')).not_to_be_visible()
+    expect(sidebar.locator('button[data-action="setup"]')).to_have_count(1)
     # Verify layout geometry from the real installed webview, not from CSS text.
     geometry = sidebar.locator('.toolbar').evaluate("""toolbar => {
       const roles=toolbar.querySelector('#roles').getBoundingClientRect();
@@ -206,8 +207,28 @@ def exercise(page, workspace):
         directory.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=directory / "sidebar.png")
     exercise_prompt(page, sidebar, workspace)
-    sidebar.locator('button[data-action="canvas"]').click()
+    sidebar.locator('button[data-action="setup"]').click()
+    picker = page.locator(".quick-input-widget")
+    expect(picker).to_be_visible()
+    picker.get_by_text("Local native code", exact=True).click()
+    expect(picker).to_contain_text("Default execution input (JSON object)")
+    field = picker.locator("input:visible").first
+    field.fill('{"amount":1500}')
+    field.press("Enter")
+    picker.get_by_text("Keep current AI setup", exact=True).click()
+    expect(sidebar.locator("#result")).to_contain_text("Setup saved", timeout=30000)
+    expect(sidebar.locator("#run-mode")).to_have_text("Local execution")
+    sidebar.locator('button[data-action="run"]').click()
     canvas = webview(page, "#nodes")
+    expect(canvas.locator("#execution-panel")).to_be_visible()
+    expect(canvas.locator("#exec-mode")).to_have_value("local")
+    assert json.loads(canvas.locator("#exec-input").input_value()) == {"amount":1500}
+    canvas.locator("#exec-run").click()
+    expect(canvas.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
+    assert json.loads(canvas.locator("#exec-output").inner_text())["response"]["body"]["total"] == 1350
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        page.screenshot(path=Path(os.environ["A8N_CANVAS_EVIDENCE"]) / "setup-run.png")
+    canvas.locator("#execution-toggle").click()
     select = canvas.locator("#nodes")
     save = canvas.locator("#save")
     params = canvas.locator("#params")
