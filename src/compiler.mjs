@@ -1,6 +1,6 @@
 import pkg from '../package.json' with { type: 'json' };
 import { invariant, isObject, keys, safeKey, hash, canonical } from './util.mjs';
-import { parseValue, emitExpr } from './expressions.mjs';
+import { parseValue, emitTypedExpr } from './expressions.mjs';
 const prefix = 'n8n-nodes-base.';
 export const capabilities = Object.freeze({ webhook: [2], set: [3.4], if: [2.2], respondToWebhook: [1.4], noOp: [1] });
 function checkNode(n) {
@@ -138,39 +138,38 @@ export function analyse(workflow) {
     validateInput(graph);
     return { version: 1, name: workflow.name, graph };
 }
-const helperJS = `function read(value, path) {\n  let current = value;\n  for (const key of path) {\n    if (current === null || typeof current !== 'object' || Array.isArray(current) || !Object.hasOwn(current, key)) throw new WorkflowInputError('Missing property: ' + key);\n    current = current[key];\n  }\n  return current;\n}\nfunction finite(value) { if (!Number.isFinite(value)) throw new WorkflowInputError('Expected finite number'); return value; }\nfunction num(value) { if (typeof value !== 'number') throw new WorkflowInputError('Expected number'); return finite(value); }\nfunction str(value) { if (typeof value !== 'string') throw new WorkflowInputError('Expected string'); return value; }\nfunction bool(value) { if (typeof value !== 'boolean') throw new WorkflowInputError('Expected boolean'); return value; }`;
-const helperTS = helperJS.replace('read(value, path)', 'read(value: Json, path: string[]): Json').replace('finite(value)', 'finite(value: number): number').replace('num(value)', 'num(value: Json): number').replace('str(value)', 'str(value: Json): string').replace('bool(value)', 'bool(value: Json): boolean');
+const helperJS = `function read(value, path) {\n  let current = value;\n  for (const key of path) {\n    if (current === null || typeof current !== 'object' || Array.isArray(current) || !Object.hasOwn(current, key)) throw new WorkflowInputError('Missing property: ' + key);\n    current = Reflect.get(current, key);\n  }\n  return current;\n}\nfunction finite(value) { if (!Number.isFinite(value)) throw new WorkflowInputError('Expected finite number'); return value; }\nfunction num(value) { if (typeof value !== 'number') throw new WorkflowInputError('Expected number'); return finite(value); }\nfunction str(value) { if (typeof value !== 'string') throw new WorkflowInputError('Expected string'); return value; }\nfunction bool(value) { if (typeof value !== 'boolean') throw new WorkflowInputError('Expected boolean'); return value; }`;
+const helperTS = helperJS.replace('read(value, path)', 'read(value: unknown, path: string[]): unknown').replace('finite(value)', 'finite(value: number): number').replace('num(value)', 'num(value: unknown): number').replace('str(value)', 'str(value: unknown): string').replace('bool(value)', 'bool(value: unknown): boolean');
 export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
     safeKey(functionName);
-    invariant(!['run', 'read', 'finite', 'num', 'str', 'bool', 'default', 'class', 'function', 'return', 'const', 'let', 'var', 'import', 'export', 'await', 'yield', 'new', 'if', 'else', 'switch', 'case', 'extends', 'this', 'super', 'delete', 'typeof', 'void', 'in', 'instanceof', 'throw', 'try', 'catch', 'finally', 'while', 'for', 'do', 'break', 'continue', 'with', 'debugger', 'enum', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'static', 'null', 'true', 'false', 'arguments', 'eval', 'Object', 'Array', 'Number', 'Math', 'Boolean', 'Error', 'Json', 'WorkflowResponse', 'WorkflowInputError'].includes(functionName), 'E1300', 'Reserved function name');
+    invariant(!['run', 'read', 'finite', 'num', 'str', 'bool', 'default', 'class', 'function', 'return', 'const', 'let', 'var', 'import', 'export', 'await', 'yield', 'new', 'if', 'else', 'switch', 'case', 'extends', 'this', 'super', 'delete', 'typeof', 'void', 'in', 'instanceof', 'throw', 'try', 'catch', 'finally', 'while', 'for', 'do', 'break', 'continue', 'with', 'debugger', 'enum', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'static', 'null', 'true', 'false', 'arguments', 'eval', 'Object', 'Array', 'Reflect', 'Number', 'Math', 'Boolean', 'Error', 'Json', 'WorkflowResponse', 'WorkflowInputError'].includes(functionName), 'E1300', 'Reserved function name');
     const ir = analyse(workflow);
     let counter = 0;
     const mappings = [];
     const lines = [];
     const line = (depth, s) => lines.push('  '.repeat(depth) + s);
-    const guard = t => ({ number: 'num', string: 'str', boolean: 'bool' })[t];
-    function emit(n, input, depth) { mappings.push({ nodeId: n.id, nodeName: n.name, bodyLine: lines.length + 1 }); if (n.kind === 'entry') {
-        emit(n.next, input, depth);
+    function emit(n, input, depth, fields = null) { mappings.push({ nodeId: n.id, nodeName: n.name, bodyLine: lines.length + 1 }); if (n.kind === 'entry') {
+        emit(n.next, input, depth, fields);
         return;
     } if (n.kind === 'identity') {
         line(depth, '// No Operation: preserve the current item.');
-        emit(n.next, input, depth);
+        emit(n.next, input, depth, fields);
         return;
     } if (n.kind === 'assign') {
         const v = `item${++counter}`;
         line(depth, `const ${v} = {`);
         for (const f of n.fields)
-            line(depth + 1, `${f.name}: ${guard(f.type)}(${emitExpr(f.expr, input)}),`);
+            line(depth + 1, `${f.name}: ${emitTypedExpr(f.expr, input, f.type, fields)},`);
         line(depth, '};');
-        emit(n.next, v, depth);
+        emit(n.next, v, depth, new Map(n.fields.map(f => [f.name, f.type])));
         return;
     } if (n.kind === 'branch') {
-        const compare=q=>{const g=guard(q.type);return g+'('+emitExpr(q.left,input)+') '+q.op+' '+g+'('+emitExpr(q.right,input)+')';};
+        const compare = q => emitTypedExpr(q.left, input, q.type, fields) + ' ' + q.op + ' ' + emitTypedExpr(q.right, input, q.type, fields);
         const condition=n.conditions?'['+n.conditions.map(compare).join(', ')+'].'+(n.combinator==='and'?'every':'some')+'(Boolean)':compare(n);
         line(depth, 'if ('+condition+') {');
-        emit(n.yes, input, depth + 1);
+        emit(n.yes, input, depth + 1, fields);
         line(depth, '} else {');
-        emit(n.no, input, depth + 1);
+        emit(n.no, input, depth + 1, fields);
         line(depth, '}');
         return;
     } line(depth, `return { status: ${n.status}, body: ${input} };`); }
@@ -185,6 +184,6 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
         .filter(block => needed.has(/^function (\w+)/.exec(block)?.[1])).join('').trimEnd();
     const inputError = 'export class WorkflowInputError extends Error {}\n\n';
     const js = header + inputError + selectHelpers(helperJS) + `\n\nexport function ${functionName}(input) {\n${body}\n}\n`;
-    const ts = header + `export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };\nexport type WorkflowResponse = { status: number; body: Json };\n\n` + inputError + selectHelpers(helperTS) + `\n\nexport function ${functionName}(input: Json): WorkflowResponse {\n${body}\n}\n`;
+    const ts = header + `export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };\nexport type WorkflowResponse = { status: number; body: Json };\n\n` + inputError + selectHelpers(helperTS) + `\n\nexport function ${functionName}(input: unknown): WorkflowResponse {\n${body}\n}\n`;
     return { ir, js, ts, manifest: { version: 1, compiler: pkg.version, workflowHash: hash(canonical(workflow)), functionName, route: ir.graph.path, artifacts: { 'workflow.mjs': hash(js), 'workflow.ts': hash(ts) }, sourceMap: mappings.map(m => ({ ...m, jsLine: js.split('\n').findIndex(l => l.startsWith('export function ')) + 1 + m.bodyLine, tsLine: ts.split('\n').findIndex(l => l.startsWith('export function ')) + 1 + m.bodyLine })) } };
 }

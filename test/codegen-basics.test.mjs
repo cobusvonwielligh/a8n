@@ -26,9 +26,10 @@ test('default adapter uses a direct descriptive import, while collisions are ali
   for (const framework of ['express', 'fastify', 'hono', 'next']) {
     const source = emitFrameworkAdapter(framework);
     assert.match(source, /import \{ runWorkflow, WorkflowInputError \}/);
-    assert.doesNotMatch(source, /\$workflow/);
+    assert.doesNotMatch(source, /\$workflow|function isJson/);
     assert.match(source, /if \(!\(error instanceof WorkflowInputError\)\) throw error/);
     assert.match(emitFrameworkAdapter(framework, 'execute'), /execute as \$workflow/);
+    assert.match(emitFrameworkAdapter(framework, 'body'), /body as \$workflow/);
   }
 });
 
@@ -51,8 +52,27 @@ export function runWorkflow({body}) {
       return {status:response.status, body:await response.json()};
     }
     assert.equal((await call({amount:2})).status, 200);
+    assert.equal((await call({amount:2, ignored: { nested: ['data'] }})).status, 200);
     assert.equal((await call([])).status, 400);
     assert.equal((await call({amount:'2'})).status, 422);
     await assert.rejects(call({fail:true}), /unexpected failure/);
   });
 }
+
+test('known mapped scalar fields compile to direct property access', async () => {
+  const w = structuredClone(fixture);
+  const map = structuredClone(w.nodes[2]);
+  map.id = 'map_again';
+  map.name = 'Map again';
+  map.parameters.assignments.assignments = [{id:'total', name:'total', type:'number', value:'={{ $json.total + 1 }}'}];
+  w.nodes.push(map);
+  w.connections['Apply discount'].main[0][0].node = map.name;
+  w.connections[map.name] = {main:[[{node:'Return Apply discount',type:'main',index:0}]]};
+  const {js, ts} = compile(w);
+  for(const source of [js, ts]){
+    assert.match(source, /finite\(item1\.total \+ 1\)/);
+    assert.doesNotMatch(source, /read\(item1/);
+  }
+  const module = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+  assert.deepEqual(module.runWorkflow({body:{amount:1200}}).body, {total:1081});
+});
