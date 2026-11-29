@@ -350,3 +350,45 @@ test('module-level router registrations and private helpers produce file-level c
  const links=index.files.find(f=>f.path==='src/routes/invoices.routes.ts').links.map(l=>[l.from??'(file)',l.kind,l.to].join(' '));
  for(const e of ['(file) construct InvoiceService','(file) call InvoiceService.markPaid','(file) call InvoiceService.create'])assert.ok(links.includes(e),e+' in '+links.join('; '));
 });
+test('tsconfig extends: in-repo bases supply baseUrl/paths; package and outside-root bases are refused',async t=>{
+ const outside=await mkdtemp(join(tmpdir(),'a8n-tsbase-'));t.after(()=>rm(outside,{recursive:true,force:true}));
+ await writeFile(join(outside,'evil.json'),JSON.stringify({compilerOptions:{baseUrl:'.',paths:{'@evil/*':['x/*']}}}));
+ const root=await repo(t,{
+  'config/tsconfig.base.json':JSON.stringify({compilerOptions:{baseUrl:'..',paths:{'@shared/*':['packages/shared/*']}}}),
+  'tsconfig.json':JSON.stringify({extends:['./config/tsconfig.base','@tsconfig/node20/tsconfig.json','../'+'x'.repeat(3)+'/evil.json'],compilerOptions:{strict:true}}),
+  'packages/shared/money.ts':'export interface Money { cents: number }',
+  'apps/api/pay.ts':`import type { Money } from '@shared/money';\nexport function pay(m: Money): number { return m.cents; }`
+ });
+ const index=await indexProject(root);
+ assert.deepEqual(index.options,{baseUrl:'',paths:{'@shared/*':['packages/shared/*']}});
+ assert.deepEqual(index.stats.tsconfig.files,['tsconfig.json','config/tsconfig.base.json']);
+ assert.equal(index.stats.tsconfig.refused,2,'package-name base and outside-root base');
+ assert.equal(sym(index,'apps/api/pay.ts','pay').parameters[0].typeFile,'packages/shared/money.ts');
+ assert.doesNotMatch(JSON.stringify(index.options),/evil/);
+ // Child options override the base; a cycle terminates.
+ await writeFile(join(root,'config/tsconfig.base.json'),JSON.stringify({extends:'../tsconfig.json',compilerOptions:{baseUrl:'..',paths:{'@shared/*':['packages/shared/*']}}}));
+ await writeFile(join(root,'tsconfig.json'),JSON.stringify({extends:'./config/tsconfig.base.json',compilerOptions:{paths:{'@lib/*':['packages/shared/*']}}}));
+ const cyc=await indexProject(root);
+ assert.deepEqual(cyc.options,{baseUrl:'',paths:{'@lib/*':['packages/shared/*']}});
+ assert.equal(cyc.stats.tsconfig.refused,1,'the cycle back to tsconfig.json');
+});
+test('@Module lists expand const arrays and spreads; useClass wins over the token',async t=>{
+ const index=await indexProject(await repo(t,{
+  'src/users/user.repository.ts':'export class UserRepository {}',
+  'src/users/create-user.service.ts':'export class CreateUserService {}',
+  'src/users/users.controller.ts':'export class UsersController {}',
+  'src/users/user.constants.ts':"export const USER_REPOSITORY = Symbol('USER_REPOSITORY');",
+  'src/users/users.module.ts':`import { Module } from '@nestjs/common';
+import { UserRepository } from './user.repository.js';
+import { CreateUserService } from './create-user.service.js';
+import { UsersController } from './users.controller.js';
+import { USER_REPOSITORY } from './user.constants.js';
+const controllers = [UsersController];
+const handlers = [CreateUserService] as const;
+const repositories = [{ provide: USER_REPOSITORY, useClass: UserRepository }];
+@Module({ controllers: [...controllers], providers: [...repositories, ...handlers], exports: [USER_REPOSITORY] })
+export class UsersModule {}`}));
+ const m=sym(index,'src/users/users.module.ts','UsersModule').module;
+ assert.deepEqual([m.controllers,m.providers,m.exports],[['UsersController'],['UserRepository','CreateUserService'],['USER_REPOSITORY']]);
+ assert.deepEqual(m.sources,{UsersController:'src/users/users.controller.ts',UserRepository:'src/users/user.repository.ts',CreateUserService:'src/users/create-user.service.ts',USER_REPOSITORY:'src/users/user.constants.ts'});
+});

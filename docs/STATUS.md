@@ -158,6 +158,17 @@ Unverified or limited:
 - **v0.2.4 additions:** JSDoc `doc` and decorator `route` evidence (effect unmeasured: the fixtures carry little JSDoc); optional `expandQuery` (unmeasured with a real model); a default-on synonym lexicon whose paraphrase gains are optimistic because the same author wrote the lexicon and the queries; Fastify held-out MRR is worse than the baseline. A one-file edit still rebuilds the whole in-memory program (about 1.25 s for 1200 files). Symlink cache-poisoning cases run only where the host permits symlinks (Linux CI).
 - **Later additions:** May-impact incremental indexing (1200 files: warm 0.28 s, leaf edit 0.50 s; a leaf edit still rebuilds the checker). Declaration-aware secret filter (PascalCase type names may contain token/secret). File-level call edges. Router/hook/plugin evidence. `retrieveProjectExpanded` (model-first path tested only with a frozen double). The independent held-out headline is recall@5 0.796 vs baseline 0.644, mostly from the lexicon (0.676 without it).
 - **Model-driven query expansion is unmeasured.** No local or hosted model was available on the development host. `expandQuery` and `retrieveProjectExpanded` are verified only for validation, caching, fallback and abort behaviour, using a frozen provider double. Their effect on retrieval quality has not been measured.
+- **Real-world validation (opt-in, `A8N_REALWORLD=1 npm test` or `node --test test/context-realworld.test.mjs`, needs network).** Repository: Sairyss/domain-driven-hexagon (MIT), pinned at `5c2d15a7e2d69e83dfddf28468ee9f30e02c30de` and fetched into a temp dir; nothing is vendored. Measured on the Windows dev machine:
+  - **Coverage:** 92 of 97 JS/TS files indexed. Excluded by path policy: `database.config.ts`, two `*.di-tokens.ts` files and two dot-files.
+  - **Symbols:** 119 exported symbols, 68 of them classes.
+  - **tsconfig:** five `paths` aliases. All 87 alias imports resolve; no file with alias imports is left without dependencies.
+  - **Timings:** cold 0.5–0.8 s; warm in a fresh process 0.13–0.26 s; leaf edit 0.16–0.53 s with 1 file re-extracted.
+  - **Type resolution:** constructor parameters have `typeFile` for 24 of 50; named parameters overall for 52 of 83. The rest are `node_modules` types, which are not resolved (known gap): `CommandBus`, `QueryBus`, `EventEmitter2`, `DatabasePool`, `ExecutionContext` and others. `UserModel`/`WalletModel` are zod-inferred types whose base comes from `node_modules`.
+  - **Graph edges:** inject 21, call 93, module-provider 13, module-controller 4.
+  - **Gaps found:**
+    - The path policy excludes DI token files named `*.di-tokens.ts`, so `@Inject(USER_REPOSITORY)` tokens have no declaring file in the index.
+    - The root tsconfig has no `extends`, so `extends` support (implemented, bounded to in-repo relative bases) is covered by a fixture test rather than this repo.
+  - Retrieval on this repo is not measured yet; the labels are being written independently.
 
 ### Native lifecycle interface
 
