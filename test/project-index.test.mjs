@@ -320,3 +320,25 @@ test('may-impact invalidation: body-only edits stay local; API edits reach trans
  const again=await indexProject(root);assert.equal(again.stats.reused,4);
  assert.deepEqual(again.files.map(f=>[f.path,f.key,f.api]),mid.files.map(f=>[f.path,f.key,f.api]));
 });
+test('secret filter precision: type-level names may say Token; values, literals and env access never enter',async t=>{
+ // Fake secret-shaped values are assembled at runtime so the source holds no scanner-matching literal.
+ const FAKE_STRIPE=['sk','live','51Hx'+'Q2eZvKYlo2C8mNpQrStUv'].join('_'),FAKE_AWS='AK'+'IA'+'IOSFODNN7'+'EXAMPLE';
+ const root=await repo(t,{'src/billing/card.ts':`export interface CardToken { tokenId: string; last4: string }
+export class TokenBucket { capacity = 10; take(n: number): boolean { return n <= this.capacity; } }
+export type SecretRotationPolicy = { days: number };
+export enum TokenKind { Card, Bank }
+export const API_TOKEN = "${FAKE_STRIPE}";
+export const STRIPE_SECRET = process.env.STRIPE_SECRET_KEY ?? "fallback-secret-value";
+export const ApiKeyHolder = { value: "${FAKE_AWS}" };
+export function getToken(): string { return process.env.SESSION_TOKEN ?? ""; }
+export class PasswordVault { open(): void {} }
+export class Charger { charge(card: CardToken, bucket: TokenBucket): Promise<CardToken> { return Promise.resolve(card); } }`});
+ const index=await indexProject(root),text=JSON.stringify(index),names=index.files[0].symbols.map(s=>s.name);
+ assert.deepEqual(names,['CardToken','Charger','SecretRotationPolicy','TokenBucket','TokenKind']);
+ assert.deepEqual(sym(index,'src/billing/card.ts','CardToken').fields.map(f=>f.name),['last4'],'field names stay strict');
+ const charge=sym(index,'src/billing/card.ts','Charger').methods[0];
+ assert.deepEqual(charge.parameters.map(p=>[p.name,p.typeText,p.typeFile]),[['card','CardToken','src/billing/card.ts'],['bucket','TokenBucket','src/billing/card.ts']]);
+ assert.equal(charge.returnsText,'Promise<CardToken>');
+ for(const leaked of ['sk_live','STRIPE_SECRET','SESSION_TOKEN','fallback-secret','AKIA','API_TOKEN','ApiKeyHolder','PasswordVault','getToken','process.env','tokenId'])assert.ok(!text.includes(leaked),leaked);
+ assert.ok(index.files[0].links.some(l=>l.from==='Charger.charge'&&l.kind==='type'&&l.to==='CardToken'));
+});

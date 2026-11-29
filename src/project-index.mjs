@@ -34,7 +34,7 @@
  */
 import { rankRepository } from './retrieval.mjs';
 import { architectureOf, resolveImports, patternRuleCount } from './architecture.mjs';
-import { createContext, extract, typeTextSafe, safeName as symbolName } from './context-symbols.mjs';
+import { createContext, extract, typeTextSafe, wordsOk, safeDeclName, safeName as symbolName } from './context-symbols.mjs';
 import { discoverConventions } from './context-conventions.mjs';
 import { buildSymbolGraph } from './symbol-graph.mjs';
 import { readdir, realpath, lstat, open, mkdir } from 'node:fs/promises';
@@ -81,10 +81,10 @@ async function parser(){
  const req=createRequire(import.meta.url);
  return req('typescript');
 }
-const safeName=n=>symbolName(n)&&!sensitive.test(n)&&n!=='__proto__';
+const safeName=n=>(symbolName(n)||safeDeclName(n))&&!sensitive.test(n)&&n!=='__proto__';
 const plain=/^[A-Za-z0-9_$@~./:* -]*$/;
 // Cached records are untrusted input: bounded depth, size, keys and characters.
-function cacheSafe(v,depth=0){if(depth>10)return false;if(typeof v==='string')return v.length<=200&&(plain.test(v)||typeTextSafe(v))&&!/(password|credential|secret|token|privatekey|apikey)/i.test(v);if(typeof v==='boolean'||v===null)return true;if(Array.isArray(v))return v.length<=200&&v.every(x=>cacheSafe(x,depth+1));if(v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype)return Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>safeName(k)&&cacheSafe(x,depth+1));return false;}
+function cacheSafe(v,depth=0){if(depth>10)return false;if(typeof v==='string')return v.length<=200&&(plain.test(v)||typeTextSafe(v))&&wordsOk(v)&&!/(password|credential|privatekey|apikey)/i.test(v);if(typeof v==='boolean'||v===null)return true;if(Array.isArray(v))return v.length<=200&&v.every(x=>cacheSafe(x,depth+1));if(v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype)return Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>safeName(k)&&cacheSafe(x,depth+1));return false;}
 function syntax(ts,text,file,aliases){
  const ast=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true);
  if(ast.parseDiagnostics?.length)return {architecture:{roles:[],imports:[],stores:[]},broken:true};
