@@ -4,11 +4,19 @@ import {rankRepository} from '../src/retrieval.mjs';
 const file=(path,symbols=[],dependencies=[])=>({path,symbols,dependencies});
 const fn=(name,parameters=[])=>({kind:'function',name,parameters});
 test('rare intent and method signatures outrank unrelated high-volume files',()=>{
- const files=[file('src/whatsapp.ts',[fn('sendMessage',[{name:'phoneNumber',type:'SendInput'}])],['src/contracts.ts']),file('src/contracts.ts',[{name:'SendInput',kind:'type'}]),...Array.from({length:40},(_,i)=>file('src/common'+i+'.ts',[fn('send')]))];
+ // TransportInput shares no query term, so its only route into the result is the import edge.
+ const files=[file('src/whatsapp.ts',[fn('sendMessage',[{name:'phoneNumber',type:'TransportInput'}])],['src/contracts.ts']),file('src/contracts.ts',[{name:'TransportInput',kind:'type'}]),...Array.from({length:40},(_,i)=>file('src/common'+i+'.ts',[fn('send')]))];
  const result=rankRepository(files,'send WhatsApp message', {limit:4});
  assert.equal(result.items[0].path,'src/whatsapp.ts');
  assert.ok(result.items.some(x=>x.path==='src/contracts.ts'));
  assert.equal(result.items.find(x=>x.path==='src/contracts.ts').reason,'dependency');
+});
+test('a dependency whose own declarations match the prompt is a direct intent match',()=>{
+ const files=[file('src/whatsapp.ts',[fn('sendMessage',[{name:'phoneNumber',type:'SendInput'}])],['src/contracts.ts']),file('src/contracts.ts',[{name:'SendInput',kind:'type'}]),file('src/unrelated.ts',[fn('noise')])];
+ const result=rankRepository(files,'send WhatsApp message',{limit:4});
+ assert.equal(result.items[0].path,'src/whatsapp.ts');
+ assert.equal(result.items.find(x=>x.path==='src/contracts.ts').reason,'intent-match');
+ assert.ok(!result.items.some(x=>x.path==='src/unrelated.ts'));
 });
 test('graph ranking is deterministic, handles cycles, and enforces context budget',()=>{
  const files=[file('src/order.ts',[fn('order')],['src/payment.ts']),file('src/payment.ts',[fn('pay')],['src/order.ts']),file('src/unrelated.ts',[fn('noise')])];

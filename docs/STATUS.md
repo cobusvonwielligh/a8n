@@ -83,6 +83,22 @@ Local native execution and remote webhook trigger/history/inspect/stop are imple
 
 Brand asset refresh only; retains the v0.1.8 execution console and compiler behavior. Verify the packaged VSIX through CI before publication.
 
+### Context intelligence iteration: local evidence review
+
+The composer can inspect its current prompt's retrieved repository evidence before submitting to a provider. This is a local index/retrieval call, not an AI request. Editing the prompt invalidates stale preview responses. Installed VS Code Playwright coverage checks the relevant service and method appear and no model request occurs. Pending combined CI verification. Context evidence is a preview of retrieval, not proof of eventual binding or delivery.
+
+### Multi-file review compatibility
+
+The extension host accepts the additive native preview files[] shape and falls back to version-1 single-file plans. It displays proposed file changes and opens review code/diffs. The engine remains responsible for transactional application, revision validation and backups; those features are not provided by this UI adapter. Saved n8n connection testing is separate from re-entering credentials. Pending combined CI.
+
+### Combined v0.2.0 baseline
+
+Includes Claude's baseline retrieval test correction unchanged and stacked UI changes. The installed extension smoke test now checks exact provider call counts at preview, discard, second preview and apply, with actionable failure labels. No semantic engine changes from later milestones are included in this baseline. Pending CI.
+
+### Explicit test entrypoints
+
+The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursively under test/, excluding fixture applications and generated directories. Tests still explicitly load and compile fixtures. This prevents Node from treating NestJS application decorators and parameter properties as standalone tests and avoids platform-dependent shell globbing. Pending combined CI.
+
 ### v0.2.2 Native Integration (Claude B, `agent/context-native`)
 
 Implemented and tested offline: checker-based binding for v1 and v2 plans, the v2 `nestjs-provider` and `function` targets, `when` guards and escaped literals in the grammar, multi-file preview `files[]` with unified diffs, AST-positioned `@Module` registration, generated Jest/Vitest specs, revision-checked apply with backups in `.a8n/backups/<revision>/`, rollback after a post-apply typecheck failure, and `rollbackNative` and `discardNative`.

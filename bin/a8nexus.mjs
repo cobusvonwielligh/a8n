@@ -37,6 +37,7 @@ Inspect and deliver
 Workspace and editor
   a8n workspace select FILE                 Select a workflow for CLI and VS Code
   a8n workspace index                       Refresh local architecture index
+  a8n workspace evidence --stdin             Inspect relevant repository context locally
   a8n workspace status                      Show profile and current workflow
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
   a8n workspace cache-clear                 Clear local provider responses
@@ -178,6 +179,14 @@ async function run(args, promptOverride, sessionContext) {
     const ws=new Workspace();const [action,file]=rest;
     if(action==='select'){invariant(file,'E2400','Workflow file required');print(await ws.select(file));return;}
     if(action==='index'){const index=await indexProject();print(index.stats);return;}
+    if(action==='evidence'){
+      invariant(opts.stdin,'E2400','Use workspace evidence --stdin');
+      const prompt=await stdinText(400000,generation.signal);
+      invariant(prompt.trim()&&prompt.length<=100000,'E2400','Supply a nonempty prompt up to 100000 characters');
+      const index=await indexProject();generation.signal.throwIfAborted();
+      const evidence=retrieveProject(index,prompt);
+      print({stats:index.stats,engine:evidence.engine,bytes:evidence.bytes,items:evidence.items});return;
+    }
     if(action==='status'){print(await ws.status());return;}
     if(action==='target'){invariant(!opts.stdin||opts.yes,'E2403','Use --stdin --yes to save context settings');print(await ws.target(opts.stdin?JSON.parse(await stdinText(64000)):undefined));return;}
     if (action === 'cache-clear') {

@@ -106,3 +106,22 @@ test('full-colour webview logo matches canonical PNG',async()=>{
 test('native integration and optional n8n connection are available in composer',()=>{const html=sidebar.renderSidebar();assert.match(html,/<option value="integrate">Native project integration/);assert.match(html,/id="n8n-status"/);assert.match(html,/id="index-status"/);});
 
 test('integration review gates applying on actual typecheck result',()=>{const v=webview();v.receive({type:'state',nativePreview:{file:'src/send.workflow.ts',steps:['whatsapp.sendMessage'],passed:false,diagnostics:1}});assert.equal(v.el('integration-review').hidden,false);assert.equal(v.el('integration-apply').disabled,true);v.receive({type:'state',nativePreview:{file:'src/send.workflow.ts',steps:['whatsapp.sendMessage'],passed:true,diagnostics:0}});assert.equal(v.el('integration-apply').disabled,false);v.receive({type:'state',nativePreview:null});assert.equal(v.el('integration-review').hidden,true);assert.equal(v.el('integration-apply').disabled,true);});
+
+test('local evidence inspection sends no provider request and ignores stale responses',()=>{
+ const v=webview({prompt:'Send WhatsApp using SendInput'});
+ v.el('inspect-context').dispatchEvent(new Event('click'));
+ const request=v.messages.at(-1);
+ assert.equal(request.action,'inspectContext');assert.equal(request.prompt,'Send WhatsApp using SendInput');
+ assert.equal(v.el('inspect-context').disabled,true);
+ v.el('prompt').value='New requirement';v.el('prompt').dispatchEvent(new Event('input'));
+ v.receive({type:'contextEvidence',requestId:request.requestId,evidence:{items:[{path:'stale.ts'}],bytes:42}});
+ assert.match(v.el('evidence-status').textContent,/current prompt/);
+ v.el('inspect-context').dispatchEvent(new Event('click'));
+ v.receive({type:'contextEvidence',requestId:v.messages.at(-1).requestId,evidence:{items:[{path:'new.ts'}],bytes:42}});
+ assert.match(v.el('evidence-status').textContent,/1 relevant files.*42 context bytes/);
+});
+test('review actions cannot accidentally submit the prompt form',()=>{
+ const html=sidebar.renderSidebar();for(const id of ['integration-open','integration-apply','integration-discard','inspect-context'])assert.ok(html.includes('<button type="button" id="'+id+'"'));
+});
+
+test('multi-file review and saved n8n test controls are rendered',()=>{const html=sidebar.renderSidebar();assert.match(html,/id="integration-files"/);assert.match(html,/data-action="testN8n"/);assert.doesNotMatch(html,/Creates a new file only/);});
