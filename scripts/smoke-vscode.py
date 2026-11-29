@@ -214,7 +214,20 @@ def exercise(page, workspace):
     first_run.locator("#exec-run").click()
     expect(first_run.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
     expect(first_run.locator("#result-fields")).to_contain_text("900")
-    first_run.locator('[data-sample-key="amount"]').fill("1500")
+    # Invalid form input cannot run stale data; switching to a valid complex
+    # input restores Run and preserves the additional values for host validation.
+    first_run.locator('[data-sample-key="amount"]').fill("")
+    expect(first_run.locator("#exec-run")).to_be_disabled()
+    expect(first_run.locator("#exec-error")).to_contain_text("finite number")
+    expect(first_run.locator("#result-fields")).to_be_hidden()
+    first_run.locator("#raw-input > summary").click()
+    first_run.locator("#exec-input").fill("{invalid")
+    expect(first_run.locator("#exec-run")).to_be_disabled()
+    expect(first_run.locator("#exec-error")).to_contain_text("valid JSON object")
+    first_run.locator("#exec-input").fill('{"amount":1500,"metadata":{"example":true}}')
+    expect(first_run.locator("#sample-fields")).to_be_hidden()
+    expect(first_run.locator("#exec-error")).to_be_hidden()
+    expect(first_run.locator("#exec-run")).to_be_enabled()
     first_run.locator("#exec-run").click()
     expect(first_run.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
     assert json.loads(first_run.locator("#exec-output").text_content())["response"]["body"] == {"amount":1500,"discount":150,"total":1350}
@@ -309,11 +322,17 @@ def exercise(page, workspace):
     expect(rect).to_have_attribute('width','176')
     expect(rect).to_have_attribute('height','64')
     expect(rect).to_have_attribute('rx','10')
+    # The advanced position fields are intentionally collapsed until requested.
+    expect(canvas.locator("#posX")).not_to_be_visible()
+    canvas.locator("#position-details > summary").click()
+    expect(canvas.locator("#posX")).to_be_visible()
     fields=canvas.locator('.field-pair').first.evaluate("""pair=>{
       const [a,b]=[...pair.querySelectorAll('input')].map(e=>e.getBoundingClientRect());
       return {sameTop:Math.abs(a.top-b.top)<1,sameWidth:Math.abs(a.width-b.width)<1,height:a.height};
     }""")
     assert fields["sameTop"] and fields["sameWidth"] and fields["height"]>=32, fields
+    canvas.locator("#position-details > summary").click()
+    expect(canvas.locator("#posX")).not_to_be_visible()
     # Switch twice in the same event turn, while the first host lookup is pending.
     stale_controls = select.evaluate("""(select, ids) => {
       for (const id of ids) {
