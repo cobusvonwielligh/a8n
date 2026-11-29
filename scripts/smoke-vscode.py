@@ -101,7 +101,11 @@ def exercise_prompt(page, sidebar, workspace):
         native_start = len(requests)
         prompt.fill("Send a WhatsApp message using SendInput")
         sidebar.locator("#roles").select_option("integrate")
-        sidebar.locator("#context-evidence > summary").click()
+        summary = sidebar.locator("#context-evidence > summary")
+        expect(summary).to_be_visible()
+        geometry = summary.evaluate("""el=>{const r=el.getBoundingClientRect(),s=el.querySelector('span').getBoundingClientRect();return {width:r.width,height:r.height,labelWidth:s.width,labelHeight:s.height};}""")
+        assert geometry["width"] > 100 and geometry["labelWidth"] > 70 and geometry["labelHeight"] < 64, geometry
+        summary.click()
         sidebar.locator("#inspect-context").click()
         expect(sidebar.locator("#evidence-files")).to_contain_text("src/whatsapp.service.ts", timeout=30000)
         expect(sidebar.locator("#evidence-files")).to_contain_text("sendMessage")
@@ -520,8 +524,9 @@ def exercise(page, workspace):
         page.screenshot(path=directory / "canvas.png")
     manifest = workspace / "generated/manifest.json"
     before = manifest.read_bytes() if manifest.exists() else None
-    expect(canvas.locator("#build")).not_to_be_visible()
-    canvas.locator("#canvas-more > summary").click()
+    expect(canvas.locator("#build")).to_be_visible()
+    expect(canvas.locator("#compareEdit")).to_be_visible()
+    expect(canvas.locator("#open")).to_be_visible()
     canvas.locator("#build").click()
     # Exact tab title: a substring match also accepts an earlier src/send.workflow.ts tab.
     expect(page.locator(".tab.active").filter(has_text=re.compile(r"(?<![\w.])workflow\.ts\b"))).to_be_visible(timeout=20000)
