@@ -115,3 +115,11 @@ test('paraphrase dev set: literal ranking vs lexicon expansion (tuning split)',a
  for(const [k,s] of Object.entries(sums))t.diagnostic(`paraphrase-dev ${k}: recall@5 ${fmt(s.recall/queries.length)}; MRR ${fmt(s.rr/queries.length)}`);
  assert.ok(sums.literal.recall/queries.length>=0.8,'paraphrase dev recall@5 with the default lexicon');
 });
+test('cross-framework held-out set (Fastify)',async t=>{
+ const {queries}=JSON.parse(await readFile(join(here,'fixtures/context-repos/queries-frameworks.json'),'utf8'));
+ const indexes=new Map();for(const repo of [...new Set(queries.map(q=>q.repo))])indexes.set(repo,await load(t,repo,join(here,'fixtures/context-repos',repo)));
+ let o=0,n=0,orr=0,nrr=0;
+ for(const q of queries){const index=indexes.get(q.repo);for(const p of q.relevant)assert.ok(index.files.some(f=>f.path===p),p);const a=measure(legacyRank(index.files,q.prompt).items,q),b=measure(rankRepository(index.files,q.prompt).items,q);o+=a.recall;n+=b.recall;orr+=a.rr;nrr+=b.rr;t.diagnostic(`framework ${q.repo} | recall@5 ${fmt(a.recall)} -> ${fmt(b.recall)} | RR ${fmt(a.rr)} -> ${fmt(b.rr)} | ${q.prompt}`);}
+ t.diagnostic(`framework (${queries.length}): recall@5 ${fmt(o/queries.length)} -> ${fmt(n/queries.length)}; MRR ${fmt(orr/queries.length)} -> ${fmt(nrr/queries.length)}`);
+ assert.equal(queries.length,6);
+});
