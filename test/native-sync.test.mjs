@@ -35,7 +35,7 @@ test('status reports in-sync, user-edited, missing and stale-plan with precise d
  const {root,p}=await applied(t);
  const record=JSON.parse(await readFile(join(root,'.a8n/integrations',(await import('node:crypto')).createHash('sha256').update(WF).digest('hex')+'.json'),'utf8'));
  assert.equal(record.revision,p.revision);assert.deepEqual(record.files.map(f=>[f.path,f.role]),[[WF,'workflow'],['src/orders/orders.module.ts','module'],[SPEC,'spec']]);assert.equal(record.files[0].content,p.files[0].after);assert.equal('appliedAt' in record,false);
- assert.deepEqual(await statusNative(root),{integrations:[{file:WF,revision:p.revision,state:'in-sync',files:[{path:WF,role:'workflow',state:'in-sync'},{path:'src/orders/orders.module.ts',role:'module',state:'tracked'},{path:SPEC,role:'spec',state:'in-sync'}],diagnostics:[],changes:[],stale:false}]});
+ assert.deepEqual(await statusNative(root),{integrations:[{file:WF,revision:p.revision,state:'in-sync',files:[{path:WF,role:'workflow',state:'in-sync'},{path:'src/orders/orders.module.ts',role:'module',state:'tracked'},{path:SPEC,role:'spec',state:'in-sync'}],diagnostics:[],changes:[],stale:false}],recovery:[]});
  const svc=join(root,'src/payments/payments.service.ts'),original=await readFile(svc,'utf8');
  await writeFile(svc,original.replace('async charge(amount: number,','async charge(amount: string,').replace("id: customerId + ':' + amount, amount,","id: customerId + ':' + amount, amount: Number(amount),"));
  const stale=(await statusNative(root)).integrations[0];
@@ -95,7 +95,7 @@ ${' '}
  assert.equal(await readFile(join(root,WF),'utf8'),userText);assert.equal((await statusNative(root)).integrations[0].revision,p.revision);
  // The original revision cannot be rolled back over the user's edit until the user reverts it.
  await assert.rejects(rollbackNative(root,p.revision),{code:'E2947'});
- await writeFile(join(root,WF),p.files[0].after);await rollbackNative(root,p.revision);assert.deepEqual(await statusNative(root),{integrations:[]});
+ await writeFile(join(root,WF),p.files[0].after);await rollbackNative(root,p.revision);assert.deepEqual(await statusNative(root),{integrations:[],recovery:[]});
 });
 
 test('overlapping user and plan edits conflict and are never written',async t=>{

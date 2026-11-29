@@ -4,7 +4,6 @@ import { resolve, relative, dirname, sep, isAbsolute, join } from 'node:path';
 import { hash, invariant, keys, writeAtomic, NexusError } from './util.mjs';
 import { indexProject, retrieveProject } from './project-index.mjs';
 import * as projectIndex from './project-index.mjs';
-import { withWorkflowLock } from './lock.mjs';
 import { formatArtifacts } from './project-format.mjs';
 import { loadConfig, createProject, projectDiagnostics, bindPlan } from './native-check.mjs';
 import { normalizePlan, v1View } from './native-plan.mjs';
@@ -14,7 +13,7 @@ import { emitFunction } from './native-emit-function.mjs';
 import { emitExpressHandler } from './native-emit-express.mjs';
 import { emitFastifyHandler } from './native-emit-fastify.mjs';
 import { emitNestSpec, runnerOf } from './native-emit-spec.mjs';
-import { unifiedDiff, registerProvider, safeTarget, writePatch, rollbackPatch, backupDir } from './native-patch.mjs';
+import { unifiedDiff, registerProvider, safeTarget, writePatch, rollbackPatch, backupDir, pendingPatches, withNativeLock } from './native-patch.mjs';
 import { readRecord, writeRecord, unwindRecord, merge3 } from './native-sync.mjs';
 import { planGraph } from './native-graph.mjs';
 const id=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!['constructor','prototype','__proto__','default','services','return','await','class','let','var','const','function','new','import','export','this'].includes(s);
@@ -65,6 +64,9 @@ const readOrNull=async p=>{try{return await readFile(p,'utf8');}catch(e){if(e.co
 async function previewV2(root,raw,{record=null}={}){
  const plan=normalizePlan(raw);
  if(!record){
+  // An interrupted apply must be recovered before the same files are planned again.
+  const interrupted=(await pendingPatches(root)).find(x=>x.files.some(f=>f.path===plan.file||f.path===plan.module?.file));
+  invariant(!interrupted,'E2943','An interrupted apply touches this integration; recover it with rollback first',interrupted&&{revision:interrupted.revision,state:interrupted.state});
   const applied=await readRecord(root,plan.file);
   if(applied){const base=applied.files.find(f=>f.role==='workflow')?.content??'',current=await readOrNull(resolve(root,plan.file));
    invariant(false,'E2943','An integration is already applied to this file; use updateNative',{file:plan.file,state:current===null?'missing':current===base?'in-sync':'user-edited',...(current!==null&&current!==base?{diff:unifiedDiff(plan.file,base,current)}:{})});}
@@ -114,10 +116,9 @@ export async function previewNative(root,plan){
  root=await realpath(root);
  return plan?.version===2?previewV2(root,plan):previewV1(root,plan);
 }
-const lockFile=async root=>{const dir=join(root,'.a8n');await mkdir(dir,{recursive:true,mode:0o700});invariant(await realpath(dir)===dir,'E2945','A8N state directory must not be redirected');return join(dir,'native-integration');};
 const verifyDisk=root=>async()=>projectDiagnostics(createProject(root,new Map(),{config:loadConfig(root)}),root);
 const recordFiles=(files,generated,previous)=>{const out=new Map((previous?.files??[]).map(f=>[f.path,f]));for(const f of files)out.set(f.path,{path:f.path,role:f.role,hash:f.role==='module'?f.hash.after:hash(generated.get(f.path)??f.after),content:generated.get(f.path)??f.after});return [...out.values()];};
-export async function applyNative(root,plan,revision,{onWritten}={}){
+export async function applyNative(root,plan,revision,{onWritten,onStage}={}){
  root=await realpath(root);
  if(plan?.version!==2){
   const preview=await previewNative(root,plan);
@@ -125,11 +126,11 @@ export async function applyNative(root,plan,revision,{onWritten}={}){
   await writeAtomic(await destination(root,plan),preview.code,{exclusive:true});
   return {file:plan.file,verification:preview.verification};
  }
- return withWorkflowLock(await lockFile(root),async()=>{
+ return withNativeLock(root,async()=>{
   const preview=await previewV2(root,plan);
   invariant(preview.revision===revision,'E2943','Project or plan changed since preview; regenerate and review',{revision:preview.revision});
   invariant(preview.verification.passed,'E2941','Preview did not pass verification');
-  const result=await writePatch(root,revision,preview.files,{onWritten,verify:verifyDisk(root)});
+  const result=await writePatch(root,revision,preview.files,{onWritten,onStage,verify:verifyDisk(root)});
   await writeRecord(root,{plan:preview.plan,revision,files:recordFiles(preview.files,new Map())},null);
   return {file:plan.file,files:preview.files.map(f=>({path:f.path,status:f.status,hash:f.hash})),revision,backup:result.backup,verification:result.verification};
  });
@@ -137,17 +138,17 @@ export async function applyNative(root,plan,revision,{onWritten}={}){
 // Re-plan an applied integration. Without a revision this previews a three-way
 // update; with the preview's revision it applies it. User edits are preserved,
 // and overlapping edits are conflicts that block apply. Nothing is overwritten.
-export async function updateNative(root,plan,revision,{onWritten}={}){
+export async function updateNative(root,plan,revision,{onWritten,onStage}={}){
  root=await realpath(root);invariant(plan?.version===2,'E2941','Updates require a version 2 plan');
  const record=await readRecord(root,plan.file);invariant(record,'E2943','No applied integration for this file; preview and apply it first',{file:plan.file});
  if(revision===undefined)return previewV2(root,plan,{record});
- return withWorkflowLock(await lockFile(root),async()=>{
+ return withNativeLock(root,async()=>{
   const current=await readRecord(root,plan.file),preview=await previewV2(root,plan,{record:current});
   invariant(preview.revision===revision,'E2943','Project, plan or files changed since preview; regenerate and review',{revision:preview.revision});
   invariant(!preview.conflicts.length,'E2946','Update conflicts with user edits; resolve them manually',{conflicts:preview.conflicts});
   invariant(preview.verification.passed,'E2941','Update preview did not pass verification');
   invariant(preview.files.length,'E2943','Integration is already up to date');
-  const result=await writePatch(root,revision,preview.files,{onWritten,verify:verifyDisk(root)});
+  const result=await writePatch(root,revision,preview.files,{onWritten,onStage,verify:verifyDisk(root)});
   await writeRecord(root,{plan:preview.plan,revision,files:recordFiles(preview.files,new Map(Object.entries(preview.generated)),current)},current);
   return {file:plan.file,files:preview.files.map(f=>({path:f.path,status:f.status,hash:f.hash,merged:!!f.merged})),revision,backup:result.backup,verification:result.verification};
  });
@@ -167,10 +168,10 @@ export async function statusNative(root){
   const states=files.map(f=>f.state),state=states.includes('missing')?'missing':states.includes('user-edited')?'user-edited':diagnostics.length||changes.length?'stale-plan':'in-sync';
   integrations.push({file:record.file,revision:record.revision,state,files,diagnostics,changes,stale:diagnostics.length>0||changes.length>0});
  }
- return {integrations};
+ return {integrations,recovery:await pendingPatches(root)};
 }
 // Undo an applied v2 revision from .a8n/backups/<revision>/.
-export async function rollbackNative(root,revision){root=await realpath(root);return withWorkflowLock(await lockFile(root),async()=>{const r=await rollbackPatch(root,revision);await unwindRecord(root,revision,[...r.restored,...r.removed]);return r;});}
+export async function rollbackNative(root,revision){root=await realpath(root);return withNativeLock(root,async()=>{const r=await rollbackPatch(root,revision);await unwindRecord(root,revision,[...r.restored,...r.removed]);return r;});}
 // Discarding a preview never touches the project; an applied revision must be rolled back instead.
 export async function discardNative(root,revision){
  root=await realpath(root);invariant(typeof revision==='string'&&/^[0-9a-f]{64}$/.test(revision),'E2943','Invalid revision');
