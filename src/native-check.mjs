@@ -62,7 +62,7 @@ const hidden=d=>!!d&&(ts.getCombinedModifierFlags(d)&(ts.ModifierFlags.Private|t
 export function bindPlan(program,root,plan){
  const checker=program.getTypeChecker(),diagnostics=[],show=t=>text(checker.typeToString(t,undefined,ts.TypeFormatFlags.NoTruncation));
  const diag=(code,extra={})=>{diagnostics.push({code,...extra});return null;};
- const facts={services:new Map(),steps:new Map(),scope:new Map()};
+ const facts={services:new Map(),steps:new Map(),scope:new Map()},failed=new Set();
  const typeRef=(ref,role)=>{const r=resolveExport(program,root,ref);if(r.missing)return diag(r.missing,{role,symbol:ref.symbol,file:ref.file});
   if(!(r.symbol.flags&(ts.SymbolFlags.Interface|ts.SymbolFlags.TypeAlias|ts.SymbolFlags.Class|ts.SymbolFlags.Enum)))return diag('NOT_A_TYPE',{role,symbol:ref.symbol});
   return checker.getDeclaredTypeOfSymbol(r.symbol);};
@@ -75,7 +75,7 @@ export function bindPlan(program,root,plan){
  }
  const valueOf=(arg,where)=>{
   if('literal' in arg){const v=arg.literal;return typeof v==='string'?checker.getStringLiteralType(v):typeof v==='number'?checker.getNumberLiteralType(v):v?checker.getTrueType():checker.getFalseType();}
-  const base=facts.scope.get(arg.ref);if(!base)return diag(facts.steps.has(arg.ref)?'OUT_OF_SCOPE':'UNKNOWN_REFERENCE',{...where,ref:arg.ref});
+  const base=facts.scope.get(arg.ref);if(!base&&failed.has(arg.ref))return null;if(!base)return diag(facts.steps.has(arg.ref)?'OUT_OF_SCOPE':'UNKNOWN_REFERENCE',{...where,ref:arg.ref});
   let t=base.type;
   for(const [i,seg] of arg.path.entries()){
    if(checker.getNonNullableType(t)!==t)return diag('OPTIONAL_PATH',{...where,ref:arg.ref,field:arg.path.slice(0,i).join('.'),actual:show(t)});
@@ -88,6 +88,7 @@ export function bindPlan(program,root,plan){
  const mismatch=(code,actual,expected,where)=>diag(checker.isTypeAssignableTo(checker.getNonNullableType(actual),expected)&&checker.getNonNullableType(actual)!==actual?'OPTIONAL_MISMATCH':code,{...where,expected:show(expected),actual:show(actual)});
  const call=(step,scope)=>{
   const service=facts.services.get(step.service),where={step:step.id};
+  failed.add(step.id);
   if(!service)return diag(plan.services.some(s=>s.name===step.service)?'UNRESOLVED_SERVICE':'UNKNOWN_SERVICE',where);
   const p=checker.getPropertyOfType(service.instance,step.method),d=p?.valueDeclaration;
   if(!p)return diag('UNKNOWN_METHOD',{...where,method:step.method});
@@ -103,6 +104,7 @@ export function bindPlan(program,root,plan){
   let ok=true;
   step.args.forEach((a,i)=>{const at={...where,param:i};const t=valueOf(a,at);if(!t){ok=false;return;}const pt=checker.getTypeOfSymbol(params[i]);if(!checker.isTypeAssignableTo(t,pt)){ok=false;mismatch('TYPE_MISMATCH',t,pt,at);}});
   const r=thenable(checker,checker.getReturnTypeOfSignature(sig));
+  failed.delete(step.id);
   facts.steps.set(step.id,{thenable:r.thenable,type:r.awaited,returns:show(r.awaited)});
   scope.set(step.id,{type:r.awaited});
   return ok;
