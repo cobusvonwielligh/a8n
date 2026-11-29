@@ -1,0 +1,14 @@
+{
+  "about": "Paraphrase DEV queries for tuning vocabulary bridging (doc evidence, query expansion, lexicon). Labelled by hand from fixture source and committed before any ranker was run on them. Uses only the standard fixtures, never nest-commerce or native-nest, which hold the held-out hard set.",
+  "queries": [
+    {"repo": "nest-orders", "prompt": "Give the shopper their money back when they call off a purchase", "relevant": ["src/orders/orders.service.ts", "src/payments/payments.service.ts"], "symbols": ["OrdersService.cancelOrder", "PaymentsService.refund"]},
+    {"repo": "nest-orders", "prompt": "Hold goods in the warehouse for a new purchase", "relevant": ["src/inventory/inventory.service.ts", "src/orders/dto/create-order.dto.ts"], "symbols": ["InventoryService.reserve"]},
+    {"repo": "nest-orders", "prompt": "Bill the buyer and record the purchase", "relevant": ["src/orders/orders.service.ts", "src/payments/payments.service.ts", "src/database/prisma.service.ts"], "symbols": ["OrdersService.placeOrder", "PaymentsService.charge"]},
+    {"repo": "express-billing", "prompt": "Send a bill to a client by mail", "relevant": ["src/services/invoice.service.ts", "src/lib/mailer.ts"], "symbols": ["InvoiceService.createInvoice", "Mailer.send"]},
+    {"repo": "express-billing", "prompt": "Settle an outstanding bill", "relevant": ["src/services/invoice.service.ts", "src/repositories/invoice.repository.ts"], "symbols": ["InvoiceService.markPaid"]},
+    {"repo": "express-billing", "prompt": "Sign up a new client", "relevant": ["src/services/customer.service.ts", "src/schemas/customer.schema.ts", "src/routes/customers.routes.ts"], "symbols": ["CustomerService.register"]},
+    {"repo": "react-shop", "prompt": "Put an item in the basket", "relevant": ["src/stores/cart.store.ts", "src/types/product.ts"], "symbols": ["useCartStore"]},
+    {"repo": "react-shop", "prompt": "Sign the shopper in", "relevant": ["src/stores/session.store.ts", "src/components/LoginForm.tsx"], "symbols": ["useSessionStore"]},
+    {"repo": "react-shop", "prompt": "Pay for everything in the basket", "relevant": ["src/api/checkout.api.ts", "src/stores/cart.store.ts"], "symbols": ["submitCheckout"]}
+  ]
+}

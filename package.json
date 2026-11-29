@@ -1,7 +1,7 @@
 {
   "name": "a8nexus",
-  "version": "0.1.10",
-  "description": "A8N \u2014 Agent to n8n to native code. Editable workflow bridge and deterministic compiler.",
+  "version": "0.3.0",
+  "description": "A8N — Agent to n8n to native code. Editable workflow bridge and deterministic compiler.",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -23,11 +23,11 @@
     "!examples/**/generated/**"
   ],
   "scripts": {
-    "test": "node --test",
+    "test": "node scripts/run-tests.mjs",
     "demo": "node bin/a8nexus.mjs build examples/discount/workflow.json --out examples/discount/generated",
     "check": "node bin/a8nexus.mjs check examples/discount/workflow.json",
     "typecheck:demo": "tsc --strict --noEmit --target ES2022 examples/discount/generated/workflow.ts",
-    "check:extension": "node --check extensions/vscode/studio-ui.cjs && node --check extensions/vscode/sidebar.cjs && node --check extensions/vscode/extension.cjs && node --check extensions/vscode/canvas.cjs && node --check extensions/vscode/preview.cjs",
+    "check:extension": "node --check extensions/vscode/studio-ui.cjs && node --check extensions/vscode/sidebar.cjs && node --check extensions/vscode/extension.cjs && node --check extensions/vscode/canvas.cjs && node --check extensions/vscode/native-canvas.cjs && node --check extensions/vscode/preview.cjs",
     "proof": "node scripts/proof.mjs"
   },
   "license": "MIT",
@@ -37,5 +37,8 @@
     "agent",
     "workflow",
     "code-generation"
-  ]
+  ],
+  "dependencies": {
+    "typescript": "5.8.3"
+  }
 }

@@ -16,6 +16,7 @@ jobs:
       - run: npm test
         env:
           A8N_REQUIRE_PRETTIER_TEST: '1'
+          A8N_REQUIRE_INDEX_TEST: '1'
       - run: npm run demo
       - run: npx --yes --package typescript@5.8.3 tsc --strict --noEmit --target ES2022 examples/discount/generated/workflow.ts
       - run: node bin/a8nexus.mjs build examples/discount/workflow.json --out examples/contextual/generated --contract examples/contextual/contract.json
@@ -32,6 +33,34 @@ jobs:
             dist/a8n.vsix
             dist/proof
           if-no-files-found: error
+  windows-offline:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm install --no-save --ignore-scripts --package-lock=false prettier@3.6.2
+      - run: npm test
+        env:
+          A8N_REQUIRE_PRETTIER_TEST: '1'
+          A8N_REQUIRE_INDEX_TEST: '1'
+      - run: npm run demo
+      - run: npm run check:extension
+      - run: node scripts/stage-extension.mjs
+      - run: npm exec --yes --package typescript@5.8.3 -- npm run proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-proof-node-${{ matrix.node }}
+          path: dist/proof
+          if-no-files-found: ignore
   canvas:
     needs: offline
     runs-on: ubuntu-latest
@@ -41,6 +70,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -70,6 +100,7 @@ jobs:
           VSCODE_VSIX: ${{ runner.temp }}/a8n-artifact/a8n.vsix
           A8N_CANVAS_EVIDENCE: ${{ runner.temp }}/canvas-evidence
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: installed-canvas-evidence
           path: ${{ runner.temp }}/canvas-evidence
@@ -82,8 +113,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
       - run: node scripts/live-discount.mjs > discount-reference.json
       - run: node scripts/live-model-replay.mjs > model-replay.json
+      - run: node scripts/live-control-flow.mjs > control-flow-reference.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: control-flow-reference
+          path: control-flow-reference.json
       - uses: actions/upload-artifact@v4
         with:
           name: model-n8n-replay
@@ -92,3 +129,54 @@ jobs:
         with:
           name: discount-reference
           path: discount-reference.json
+  live-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Download pinned local inference runtime and model
+        run: |
+          mkdir -p "$RUNNER_TEMP/a8n-model"
+          cd "$RUNNER_TEMP/a8n-model"
+          curl -fL --retry 3 -o llama.tgz https://github.com/ggml-org/llama.cpp/releases/download/b12839/llama-b12839-bin-ubuntu-x64.tar.gz
+          curl -fL --retry 3 -o qwen.gguf https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/41ba88dbac95fed2528c92514c131d73eb5a174b/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf
+          echo '96a623014e5c76f3e75b0527debcc054cfdeffaed0e64f88bf77745af3a66e8d  llama.tgz' | sha256sum --check
+          echo '6eb923e7d26e9cea28811e1a8e852009b21242fb157b26149d3b188f3a8c8653  qwen.gguf' | sha256sum --check
+          tar -xzf llama.tgz
+      - name: Measure held-out retrieval with actual local inference
+        run: |
+          runtime="$RUNNER_TEMP/a8n-model"
+          "$runtime/llama-b12839/llama-server" -m "$runtime/qwen.gguf" -a qwen-expand --host 127.0.0.1 --port 18084 -c 4096 -np 1 -t 2 -tb 2 --temp 0 --seed 42 -n 128 --grammar-file "$PWD/scripts/query-expansion.gbnf" > model-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 120); do
+            curl -fsS http://127.0.0.1:18084/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18084/health
+          A8N_MODEL_TIMEOUT_MS=120000 node scripts/live-retrieval-benchmark.mjs > live-retrieval.json
+          node -e 'const r=require("./live-retrieval.json"); console.log(JSON.stringify({model:r.model,queries:r.queries,liveResponses:r.liveResponses,baseline:r.baseline,expanded:r.expanded}))'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-model-retrieval
+          path: |
+            live-retrieval.json
+            model-server.log
+          if-no-files-found: error
+  native-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --test test/native-real-runtime.test.mjs
+        env:
+          A8N_REAL_RUNTIME: '1'

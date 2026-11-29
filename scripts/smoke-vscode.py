@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread, Event
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -48,7 +49,12 @@ def exercise_prompt(page, sidebar, workspace):
                 self.end_headers()
                 return
             release.wait(timeout=12)
-            result = json.dumps({"choices":[{"message":{"content":json.dumps(candidate)}}]}).encode()
+            if "Bind only exact indexed" in body["messages"][0]["content"]:
+                plan = {"version":1,"name":"sendWhatsApp","file":"src/send.workflow.ts","input":{"file":"src/input.ts","symbol":"SendInput"},"services":[{"name":"whatsapp","file":"src/whatsapp.service.ts","symbol":"WhatsAppService"}],"steps":[{"id":"sent","service":"whatsapp","method":"sendMessage","args":[{"ref":"input","path":["phoneNumber"]},{"ref":"input","path":["text"]}]}],"returns":{"ref":"sent","path":[]}}
+                output = plan
+            else:
+                output = candidate
+            result = json.dumps({"choices":[{"message":{"content":json.dumps(output)}}]}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(result)))
@@ -64,7 +70,7 @@ def exercise_prompt(page, sidebar, workspace):
         subprocess.run(["node", str(ROOT / "bin/a8nexus.mjs"), "workspace", "profile",
                         "--provider", "ollama", "--model", "a8n-smoke",
                         "--team-size", "1", "--rounds", "1"], cwd=workspace, check=True,
-                       capture_output=True)
+                       capture_output=False)
         prompt = sidebar.locator("#prompt")
         prompt.fill("Rename this workflow Installed extension first prompt.")
         sidebar.locator("#roles").select_option("generate")
@@ -89,6 +95,45 @@ def exercise_prompt(page, sidebar, workspace):
         if evidence:
             page.screenshot(path=Path(evidence) / "prompt-success.png")
         print("Installed VSIX: prompt sent without modal, authentication failure preserved draft, retry displayed activity and saved valid workflow.")
+        native_start = len(requests)
+        prompt.fill("Send a WhatsApp message using SendInput")
+        sidebar.locator("#roles").select_option("integrate")
+        sidebar.locator("#context-evidence > summary").click()
+        sidebar.locator("#inspect-context").click()
+        expect(sidebar.locator("#evidence-files")).to_contain_text("src/whatsapp.service.ts", timeout=30000)
+        expect(sidebar.locator("#evidence-files")).to_contain_text("sendMessage")
+        assert len(requests) == 2, "Local context inspection must not contact the model"
+        if evidence:
+            page.screenshot(path=Path(evidence) / "context-evidence.png")
+        sidebar.locator("#context-evidence > summary").click()
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=45000)
+        expect(sidebar.locator("#integration-steps")).to_contain_text("whatsapp.sendMessage")
+        expect(sidebar.locator("#integration-apply")).to_be_enabled()
+        assert len(requests) == native_start + 1, ("first native preview", len(requests) - native_start)
+        expect(sidebar.locator("#integration-files")).to_contain_text("New · src/send.workflow.ts")
+        assert not (workspace / "src/send.workflow.ts").exists()
+        if evidence:
+            page.screenshot(path=Path(evidence) / "integration-preview.png")
+        sidebar.locator("#integration-discard").click()
+        expect(sidebar.locator("#integration-review")).not_to_be_visible()
+        assert not (workspace / "src/send.workflow.ts").exists()
+        expect(prompt).to_have_value("Send a WhatsApp message using SendInput")
+        expect(sidebar.locator("#send")).to_be_enabled()
+        assert len(requests) == native_start + 1, ("discard must not submit", len(requests) - native_start)
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#integration-apply")).to_be_enabled(timeout=45000)
+        assert len(requests) == native_start + 2, ("second native preview", len(requests) - native_start)
+        sidebar.locator("#integration-apply").click()
+        expect(sidebar.locator("#result")).to_contain_text("Integration created:",timeout=45000)
+        assert "await services.whatsapp.sendMessage(input.phoneNumber, input.text)" in (workspace / "src/send.workflow.ts").read_text()
+        expect(prompt).to_have_value("")
+        native_requests = [b for _,b in requests[native_start:]]
+        assert len(native_requests) == 2, ("apply must not submit", len(native_requests))
+        assert all("Bind only exact indexed" in b["messages"][0]["content"] for b in native_requests)
+        assert all("src/whatsapp.service.ts" in b["messages"][1]["content"] for b in native_requests)
+        sidebar.locator("#roles").select_option("generate")
+        print("Installed VSIX: repository-grounded integration preview, discard and apply verified.")
     finally:
         release.set()
         server.shutdown()
@@ -108,6 +153,9 @@ def exercise(page, workspace):
     expect(sidebar.locator('#model-label')).to_have_text('Model setup')
     expect(sidebar.locator('#target-mode')).to_be_enabled(timeout=30000)
     expect(sidebar.locator('#target-mode')).to_have_value('auto')
+    expect(sidebar.locator('#index-status')).to_contain_text('3 files')
+    expect(sidebar.locator('#pattern-list')).to_contain_text('pinia:defineStore')
+    expect(sidebar.locator('#n8n-status')).to_have_text('Not connected')
     sidebar.locator('.target-disclosure > summary').click()
     sidebar.locator('#target-language').select_option('typescript')
     expect(sidebar.locator('#target-save')).to_be_enabled()
@@ -342,11 +390,22 @@ def exercise(page, workspace):
         canvas.locator("#fit").click()
         expect(canvas.locator("#fit")).to_have_attribute("aria-pressed", "true")
         page.screenshot(path=directory / "canvas.png")
+    manifest = workspace / "generated/manifest.json"
+    before = manifest.read_bytes() if manifest.exists() else None
     canvas.locator("#build").click()
-    expect(page.locator(".tab.active").filter(has_text="workflow.ts")).to_be_visible(timeout=20000)
+    # Exact tab title: a substring match also accepts an earlier src/send.workflow.ts tab.
+    expect(page.locator(".tab.active").filter(has_text=re.compile(r"(?<![\w.])workflow\.ts\b"))).to_be_visible(timeout=20000)
 
     # Run the exact module produced by the button, in the temporary project.
     generated = workspace / "generated/workflow.mjs"
+    deadline = time.monotonic() + 20
+    while True:
+        current = manifest.read_bytes() if manifest.exists() else None
+        if current is not None and current != before and generated.exists():
+            if json.loads(current)["artifacts"]["workflow.mjs"] == hashlib.sha256(generated.read_bytes()).hexdigest():
+                break
+        assert time.monotonic() < deadline, "Build did not write a manifest matching generated/workflow.mjs"
+        time.sleep(0.1)
     runner = """import { runWorkflow } from './generated/workflow.mjs';
 console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount}}))));"""
     output = subprocess.check_output(["node", "--input-type=module", "-e", runner],
@@ -367,6 +426,99 @@ console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount
     print("The canvas-compiled module returned totals 1200 and 1350 for inputs 1200 and 1500.")
 
 
+def exercise_native_graph(page, workspace):
+    # Run after the n8n canvas assertions: adding NestJS must not alter their target selection.
+    shutil.copytree(ROOT / "fixtures/native-nest", workspace, dirs_exist_ok=True)
+    config = workspace / "tsconfig.json"
+    tsconfig = json.loads(config.read_text())
+    tsconfig["exclude"] = ["src/orders.store.ts"]
+    config.write_text(json.dumps(tsconfig))
+    module = workspace / "src/orders/orders.module.ts"
+    workflow = workspace / "src/orders/order.workflow.ts"
+    spec = workspace / "src/orders/order.workflow.spec.ts"
+    original = module.read_bytes()
+    plan = {
+        "version": 2, "target": "nestjs-provider", "name": "OrderWorkflow",
+        "file": "src/orders/order.workflow.ts",
+        "input": {"file": "src/orders/dto/create-order.dto.ts", "symbol": "CreateOrderDto"},
+        "output": {"file": "src/orders/order.entity.ts", "symbol": "Order"},
+        "services": [
+            {"name": "orders", "file": "src/orders/orders.service.ts", "symbol": "OrdersService"},
+            {"name": "payments", "file": "src/payments/payments.service.ts", "symbol": "PaymentsService"},
+        ],
+        "steps": [
+            {"id": "validated", "service": "orders", "method": "validate", "args": [{"ref": "input", "path": []}]},
+            {"id": "priced", "service": "orders", "method": "applyDiscount", "args": [{"ref": "validated", "path": []}, {"ref": "input", "path": ["couponCode"]}]},
+            {"id": "payment", "service": "payments", "method": "charge", "args": [{"ref": "priced", "path": ["total"]}, {"ref": "input", "path": ["currency"]}, {"ref": "input", "path": ["customerId"]}]},
+            {"id": "completed", "service": "orders", "method": "complete", "args": [{"ref": "priced", "path": []}, {"ref": "payment", "path": []}]},
+        ],
+        "returns": {"ref": "completed", "path": []},
+        "module": {"file": "src/orders/orders.module.ts", "symbol": "OrdersModule"},
+    }
+    requests = []
+    class Model(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            result = json.dumps({"choices": [{"message": {"content": json.dumps(plan)}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(result)))
+            self.end_headers()
+            self.wfile.write(result)
+        def log_message(self, *_):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 11434), Model)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        sidebar = webview(page, "#prompt")
+        sidebar.locator("#prompt").fill("Create an order workflow using OrdersService and PaymentsService")
+        sidebar.locator("#roles").select_option("integrate")
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=60000)
+        expect(sidebar.locator("#integration-files li")).to_have_count(3)
+        expect(sidebar.locator("#integration-graph")).to_be_enabled()
+        sidebar.locator("#integration-graph").click()
+        canvas = webview(page, "#native-graph")
+        expect(canvas.locator("#title")).to_have_text("OrderWorkflow")
+        expect(canvas.locator(".node")).to_have_count(6)
+        canvas.locator("#nodes").select_option("priced")
+        method = canvas.get_by_label("Method", exact=True)
+        method.fill("nonexistentMethod")
+        method.press("Tab")
+        canvas.locator("#validate").click()
+        expect(canvas.locator("#status")).to_contain_text("UNKNOWN_METHOD", timeout=60000)
+        assert module.read_bytes() == original and not workflow.exists() and not spec.exists()
+        method.fill("applyDiscount")
+        method.press("Tab")
+        arg = canvas.get_by_label("arg:1", exact=True)
+        arg.fill('{"literal":"SPRING"}')
+        arg.press("Tab")
+        canvas.locator("#validate").click()
+        expect(canvas.locator("#status")).to_contain_text("Verified.", timeout=60000)
+        assert module.read_bytes() == original and not workflow.exists() and not spec.exists()
+        assert len(requests) == 1, "Graph validation must not contact the model"
+        evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
+        if evidence:
+            page.screenshot(path=Path(evidence) / "native-graph.png")
+        sidebar = webview(page, "#prompt")
+        expect(sidebar.locator("#integration-apply")).to_be_enabled()
+        sidebar.locator("#integration-apply").click()
+        expect(sidebar.locator("#result")).to_contain_text("Integration applied: 3 reviewed files", timeout=60000)
+        assert "SPRING" in workflow.read_text() and spec.exists()
+        assert module.read_bytes() != original
+        expect(sidebar.locator("#integration-rollback")).to_be_enabled()
+        sidebar.locator("#integration-rollback").click()
+        expect(sidebar.locator("#result")).to_contain_text("Integration rolled back", timeout=60000)
+        assert module.read_bytes() == original and not workflow.exists() and not spec.exists()
+        assert len(requests) == 1
+        print("Installed VSIX: native graph rejection, edit, multi-file apply and byte-exact rollback passed.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def main():
     binary = os.environ["VSCODE_BINARY"]
     archive = os.environ.get("VSCODE_VSIX")
@@ -376,6 +528,12 @@ def main():
         temp = Path(directory)
         workspace = temp / "workspace"
         workspace.mkdir()
+        subprocess.run(['git','init','-q',str(workspace)],check=True)
+        (workspace / 'src').mkdir()
+        (workspace / 'src/input.ts').write_text('export interface SendInput { phoneNumber: string; text: string; }')
+        (workspace / 'src/whatsapp.service.ts').write_text('export class WhatsAppService { async sendMessage(phoneNumber:string,text:string):Promise<{id:string}>{return {id:phoneNumber+text};} }')
+        (workspace / 'src/orders.store.ts').write_text('import { defineStore } from "pinia"; export const useOrders = defineStore("orders", { actions: { completeOrder() {} } });')
+        (workspace / 'tsconfig.json').write_text(json.dumps({'compilerOptions':{'strict':True,'target':'ES2022','module':'NodeNext','moduleResolution':'NodeNext'},'include':['src/**/*.ts'],'exclude':['src/orders.store.ts']}))
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -416,6 +574,7 @@ exports.run = async () => {
                 page = browser.contexts[0].pages[0]
                 expect(page.locator(".monaco-workbench")).to_be_visible(timeout=30000)
                 exercise(page, workspace)
+                exercise_native_graph(page, workspace)
                 print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
             finally:
                 host.terminate()

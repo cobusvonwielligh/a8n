@@ -35,9 +35,9 @@ test('synthesis discards a late response and spends no further attempts after ca
 
 test('team cancellation reaches both parallel planning roles and prevents authoring', async () => {
   const controller = new AbortController();
-  const started = [];
+  const started = [], transports=[];
   const provider = { async complete(_system, _user, { signal }) {
-    assert.equal(signal, controller.signal);
+    transports.push(signal);
     return new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
@@ -45,8 +45,11 @@ test('team cancellation reaches both parallel planning roles and prevents author
   const pending = synthesizeTeam(provider, {
     prompt: 'discount', signal: controller.signal, onStage: stage => started.push(stage)
   });
+  await Promise.resolve();
+  assert.equal(transports.length,2);
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
+  assert.ok(transports.every(s=>s.aborted));
   assert.deepEqual(started, [
     { role: 'architect', state: 'running' },
     { role: 'test-designer', state: 'running' }

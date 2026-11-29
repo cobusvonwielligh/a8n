@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0
+
+- Consolidates the unreleased 0.2.x work into a single context-aware native workflow studio.
+- TypeChecker-backed repository indexing, symbol/dependency graphs, incremental invalidation, architecture evidence, ranked retrieval with checker feedback and opt-in model query expansion.
+- Typed service orchestration for NestJS (including token-based DI), plain functions, Express, Fastify, Hono and Next.js route factories. Multi-file preview, revision-checked apply/update, generated Nest specs, conflict handling and rollback.
+- Editable native graph with call/guard creation, deletion, argument rebinding, branch editing, validation and discard; import supported edits from tracked TypeScript through its AST and review the resulting update.
+- Deterministic compilation of No Operation v1, strict boolean conditions, bounded composite AND/OR conditions, remainder and allowlisted numeric Math operations.
+- Five- and ten-role AI orchestration with bounded repair, independent acceptance fixtures, request/concurrency limits, cancellation and usage reporting.
+- Canonical Windows paths and formatter compatibility, detached-webview regression coverage, Linux/Windows Node 22/24 CI, installed VSIX lifecycle, pinned real n8n and framework runtime gates, and a pinned live-model retrieval benchmark.
+- Preserves the existing Marketplace identity, earlier compiler migration checks, and explicit trust/approval boundaries. Native source import is deliberately restricted to representable tracked code; arbitrary code, n8n effects and hosted-model quality are not guaranteed.
+
+## 0.2.0 (unreleased development milestone)
+
+- Added repository declaration indexing, architecture evidence and dependency-aware retrieval using bundled TypeScript.
+- Added native service planning, bounded repair and typechecked review/apply with local evidence inspection.
+- Added optional n8n connection validation and saved-connection testing.
+- Added installed VS Code regression coverage for context inspection, native preview, discard and apply. Release pending successful combined CI.
+
 ## 0.1.10
 
 - Use the approved PNG directly throughout the extension and README. Replace the grey activity-bar badge with the raster-derived monochrome silhouette.

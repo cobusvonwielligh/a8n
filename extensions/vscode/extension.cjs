@@ -7,14 +7,17 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
+const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
+const { integrationFiles,previewSummary,reviewText,applySummary } = require('./integration-review.cjs');
 
 const { secretName, cliEnvironment, commandDiagnostic } = require('./cli-environment.cjs');
 
-const actions = ['start','installNode','configure','select','adopt','generate','team','team10','local','preview','canvas','profile','testProvider','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
+const actions = ['start','installNode','configure','select','adopt','generate','team','team10','local','preview','canvas','profile','testProvider','integrate','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
 function activate(context) {
   const log = vscode.window.createOutputChannel('A8N');
   context.subscriptions.push(log);
-  let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '';
+  let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '', n8nLabel='Not connected';
+  let nativePreview, lastApplied;
   let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false;
   function recordProgress(message){if(typeof message!=='string')return;progressText=message;runEvents=[...runEvents,message].slice(-40);log.appendLine('[activity] '+message);refresh();}
   function startRun(){runStarted=Date.now();runElapsed=0;runEvents=[];runCancelled=false;clearInterval(runTimer);runTimer=setInterval(refresh,1000);runTimer.unref?.();}
@@ -84,16 +87,27 @@ function activate(context) {
     else await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({language:'json',content:text}));
   }
   async function configure() {
-    const url=await vscode.window.showInputBox({prompt:'Dedicated n8n sandbox base URL',value:context.workspaceState.get('n8nUrl')??'http://localhost:5678'});
+    guard();
+    const previous=context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678';
+    const url=await vscode.window.showInputBox({prompt:'n8n instance base URL',value:previous,ignoreFocusOut:true});
     if(!url)return;
     const u=new URL(url);
-    if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))))throw new Error('Use HTTPS or loopback HTTP without credentials.');
-    const key=await vscode.window.showInputBox({prompt:'n8n API key (stored in VS Code SecretStorage)',password:true,ignoreFocusOut:true});
-    if(!key)return;
-    await context.secrets.store(secretName(root(),url),key);await context.workspaceState.update('n8nUrl',url);refresh();
+    if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))))throw new Error('Use HTTPS or local HTTP without credentials, query or fragment.');
+    const canonical=u.href.replace(/\/$/,'');
+    const existing=await context.secrets.get(secretName(root(),canonical));
+    const key=await vscode.window.showInputBox({prompt:'n8n API key (Settings → n8n API)'+(existing?' · empty reuses saved key':''),password:true,ignoreFocusOut:true,validateInput:v=>v.trim()||existing?undefined:'Enter an API key'});
+    if(key===undefined)return;
+    const actual=key.trim()||existing;n8nLabel='Testing…';refresh();
+    try{
+      const page=JSON.parse(await cli(['n8n','list','--url',canonical],{A8N_N8N_TEST_KEY:actual}));
+      if(!Array.isArray(page.workflows))throw new Error('Invalid n8n workflow list');
+      await context.secrets.store(secretName(root(),canonical),actual);await context.workspaceState.update('n8nUrl',canonical);
+      n8nLabel='Connected';result('n8n connected · '+page.workflows.length+(page.nextCursor?'+':'')+' accessible workflows.');
+    }catch(error){n8nLabel='Connection failed';throw error;}finally{refresh();}
   }
   async function adopt() {
-    const page=JSON.parse(await cli(['n8n','list']));
+    if(!context.workspaceState.get('n8nUrl')&&!process.env.N8N_URL){await configure();if(!context.workspaceState.get('n8nUrl'))return;}
+    const page=JSON.parse(await cli(['n8n','list']));n8nLabel='Connected';refresh();
     const choices=page.workflows.map(w=>({label:w.name,description:`${w.active?'Published':'Draft'} · ${w.id}`,id:w.id}));
     if(page.nextCursor)choices.push({label:'Enter workflow ID from a later page',id:null});
     const choice=await vscode.window.showQuickPick(choices,{placeHolder:'Adopt existing n8n workflow (read-only remote operation)'});
@@ -141,12 +155,88 @@ function activate(context) {
     const provider=p.provider,teamSize=size??p.teamSize;
     const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the workflow to create or revise'});if(!prompt)return;
     const auth=await credentials(provider);if(!auth)return;const extra={...auth,...timeoutEnvironment()};
-    // The sidebar Send button has an explicit inline data disclosure. Command palette invocations retain confirmation.
-    if(draft===undefined&&await vscode.window.showWarningMessage(`Send prompt, workflow, context and recent requirements to ${provider}? ${teamSize} AI role(s). Review for secrets. Validated changes save locally.`,'Send')!=='Send')return;
-    saved(f);startRun();recordProgress('Request approved. Preparing workflow and project context.');
+    // Explicit Send action; data disclosure is inline in the composer.
+    saved(f);startRun();recordProgress('Preparing workflow and project context.');
     const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Generating workflow',cancellable:true},
       (progress,token)=>cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt,{progress,token}));
     if(response!==undefined)recordProgress('Workflow passed validation and was saved locally.');return response !== undefined;
+  }
+  async function integrate(draft){
+    let p=JSON.parse(await cli(['workspace','status'])).profile;if(!p)p=await profile(1);if(!p)return;
+    const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the project-native integration'});if(!prompt)return;
+    if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before analysing the integration.');
+    const auth=await credentials(p.provider);if(!auth)return;
+    nativePreview=undefined;startRun();recordProgress('Analysing repository for native service bindings.');
+    const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Planning native integration',cancellable:true},(progress,token)=>cli(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model],{...auth,...timeoutEnvironment()},prompt,{progress,token}));
+    if(!response){result('Integration cancelled. No project files changed.');return;}
+    const preview=JSON.parse(response);
+    integrationFiles(preview);nativePreview={...preview,prompt:draft};
+    if(!preview.verification.passed){result('Native integration failed typechecking · '+preview.verification.total+' diagnostics. No files changed.');return;}
+    recordProgress('Native integration passed project typechecking.');
+    result('Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
+    if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus');
+  }
+  async function nativeCanvas(){
+    if(!nativePreview?.graph)return;
+    const panel=vscode.window.createWebviewPanel('a8nexus.nativeCanvas','A8N · Native Integration Graph',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
+    let snapshot=nativePreview,closed=false;
+    const workspace=root();
+    panel.webview.html=renderNativeCanvas();
+    const post=message=>closed?undefined:panel.webview.postMessage(message);
+    const sub=panel.webview.onDidReceiveMessage(async m=>{
+      if(!m||typeof m!=='object')return;
+      if(m.action==='ready'){await post({type:'graph',graph:snapshot.graph});return;}
+      if(m.action!=='preview')return;
+      if(busy||nativePreview!==snapshot||root()!==workspace){await post({type:'error',message:'Integration changed or another operation is running. Reopen the graph and try again.'});return;}
+      busy=true;refresh();
+      try{
+        guard();
+        if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before validating the graph.');
+        const graph=editedGraph(snapshot.graph,m.graph);
+        const response=JSON.parse(await cli(['integration',snapshot.update?'graph-update':'graph-preview','--stdin'],{},JSON.stringify(graph)));
+        if(!response.preview?.verification?.passed||!response.preview.graph){
+          await post({type:'invalid',diagnostics:response.diagnostics??[],verification:response.preview?.verification});return;
+        }
+        integrationFiles({...response.preview,update:snapshot.update});
+        if(closed||nativePreview!==snapshot||root()!==workspace)return;
+        snapshot=nativePreview={...response.preview,prompt:snapshot.prompt,update:snapshot.update};
+        result('Edited native graph verified · '+integrationFiles(snapshot).length+' files. Review code before applying.');
+        await post({type:'graph',graph:snapshot.graph,verified:true});
+      }catch(error){await post({type:'error',message:error.message});}
+      finally{busy=false;refresh();}
+    });
+    panel.onDidDispose(()=>{closed=true;sub.dispose();});
+  }
+  async function integrationAction(name){
+    if(name==='integrationStatus'){const state=JSON.parse(await cli(['integration','status']));const doc=await vscode.workspace.openTextDocument({language:'json',content:JSON.stringify(state,null,2)});await vscode.window.showTextDocument(doc,{preview:true});result('Integration status · '+state.integrations.length+' tracked integrations.');return;}
+    if(name==='integrationRollback'){
+      if(!lastApplied)return;
+      if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before rollback.');
+      const receipt=lastApplied;
+      const rolled=JSON.parse(await cli(['integration','rollback','--stdin','--yes'],{},JSON.stringify({revision:receipt.revision})));
+      lastApplied=undefined;result('Integration rolled back · '+rolled.restored.length+' restored · '+rolled.removed.length+' removed.');return;
+    }
+    if(name==='integrationSourceGraph'){
+      if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before importing the native graph.');
+      const state=JSON.parse(await cli(['integration','status']));
+      const choice=await vscode.window.showQuickPick(state.integrations.map(i=>({label:i.file,description:i.state})),{placeHolder:'Select an applied native integration'});if(!choice)return;
+      const response=JSON.parse(await cli(['integration','source-graph','--stdin'],{},JSON.stringify({file:choice.label})));
+      if(!response.preview?.verification?.passed)throw new Error('Source cannot be synchronized: '+JSON.stringify(response.diagnostics??response.verification));
+      nativePreview={...response.preview,update:true};await nativeCanvas();result('Native source graph loaded. Validate edits and review changes before applying.');return;
+    }
+    if(!nativePreview)return;
+    if(name==='integrationGraph'){await nativeCanvas();return;}
+    if(name==='integrationDiscard'){if(nativePreview.plan.version===2&&!nativePreview.update)await cli(['integration','discard','--stdin'],{},JSON.stringify({revision:nativePreview.revision}));nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
+    if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument(reviewText(nativePreview));await vscode.window.showTextDocument(doc,{preview:true});return;}
+    if(name!=='integrationApply'||!nativePreview.verification.passed||(nativePreview.update&&!nativePreview.files.length))return;
+    if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before applying the integration.');
+    const preview=nativePreview;
+    const applied=JSON.parse(await cli(['integration',preview.update?'update':'apply','--stdin','--yes'],{},JSON.stringify({plan:preview.plan,revision:preview.revision})));
+    nativePreview=undefined;result(applySummary(applied,preview));
+    if(applied.rolledBack===true)return;
+    if(preview.plan.version===2&&applied.backup&&/^[0-9a-f]{64}$/.test(applied.revision??''))lastApplied={revision:applied.revision,count:integrationFiles(preview).length};
+    if(preview.prompt!==undefined)await view?.webview.postMessage({type:'sent',prompt:preview.prompt});
+    const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await vscode.window.showTextDocument(vscode.Uri.file(first));
   }
   async function compileSelected(f){
     const target=JSON.parse(await cli(['workspace','target']));
@@ -225,7 +315,10 @@ function activate(context) {
         result('Starter workflow ready. Open workflow canvas to edit, or Compile TypeScript to build. No AI key or n8n connection required.');
         return;
       }
+      if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback','integrationSourceGraph'].includes(name)){await integrationAction(name);return;}
+      if(name==='integrate'){await integrate(draft);return;}
       if(name==='configure'){await configure();return;}
+      if(name==='testN8n'){n8nLabel='Testing…';refresh();try{const page=JSON.parse(await cli(['n8n','list']));if(!Array.isArray(page.workflows))throw new Error('Invalid workflow list');n8nLabel='Connected';result('n8n connection verified · '+page.workflows.length+(page.nextCursor?'+':'')+' accessible workflows.');}catch(error){n8nLabel='Connection failed';throw error;}return;}
       if(name==='select'){await select();return;}
       if(name==='adopt'){await adopt();return;}
       if(name==='profile'){await profile();return;}
@@ -282,11 +375,11 @@ function activate(context) {
         const fixture=await contained(fixtures[0].fsPath);const out=await cli(['verify',f,'--fixtures',fixture]);await showResult(out);return;
       }
       if(name!=='open')vscode.window.showInformationMessage(`A8N: ${name} completed`);
-    }catch(e){errorText=e.message;vscode.window.showErrorMessage(e.message);log.appendLine(e.message);}finally{busy=false;progressText='';finishRun();refresh();}
+    }catch(e){errorText=e.message;if(!view?.visible)vscode.window.showErrorMessage(e.message);log.appendLine(e.message);}finally{busy=false;progressText='';finishRun();refresh();}
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,nativePreview:nativePreview?{...previewSummary(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;
@@ -296,7 +389,7 @@ function activate(context) {
     v.webview.onDidReceiveMessage(async m=>{
       if(!m || typeof m!=='object')return;
       if(m.action==='ready'){
-        refresh();
+        n8nLabel=context.workspaceState.get('n8nUrl')||process.env.N8N_URL?'Configured · not tested':'Not connected';refresh();
         try {
           const state=JSON.parse(await cli(['workspace','status']));
           if(!busy&&view===v){setModelLabel(state.profile);refresh();}
@@ -309,13 +402,24 @@ function activate(context) {
         return;
       }
       if(m.action==='cancelRun'){runCancel?.();return;}
+      if(m.action==='inspectContext'){
+        if(busy||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000||!Number.isSafeInteger(m.requestId))return;
+        busy=true;refresh();
+        try{
+          const evidence=JSON.parse(await cli(['workspace','evidence','--stdin'],{},m.prompt));
+          if(view===v)await v.webview.postMessage({type:'contextEvidence',requestId:m.requestId,evidence});
+        }catch(error){if(view===v)await v.webview.postMessage({type:'contextEvidenceError',requestId:m.requestId,message:error.message});}
+        finally{busy=false;refresh();}
+        return;
+      }
       if(m.action==='targetLoad'||m.action==='targetSave'){
         if(busy)return;
         if(m.action==='targetSave'&&(!m.target||typeof m.target!=='object'||JSON.stringify(m.target).length>64000))return;
         busy=true;refresh();try{await sendTarget(v,m.action==='targetSave'?m.target:undefined);}finally{busy=false;refresh();}return;
       }
+      if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback','integrationSourceGraph','testN8n'].includes(m.action)){await action(m.action);return;}
       if(!actions.includes(m.action))return;
-      if(m.prompt!==undefined&&(!['generate','team','team10'].includes(m.action)||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000))return;
+      if(m.prompt!==undefined&&(!['generate','team','team10','integrate'].includes(m.action)||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000))return;
       await action(m.action,m.prompt);
     },undefined,context.subscriptions);
   }}));

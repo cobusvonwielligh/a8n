@@ -21,3 +21,11 @@ export { detectTechnologies, effectiveTarget, technologyCatalog, validateTarget 
 export { emitFrameworkAdapter, adapterFrameworks } from './framework-target.mjs';
 
 export { executeLocal, executionList, executionDetails, stopExecution, triggerLinked } from './execution.mjs';
+
+export { indexProject, retrieveProject, retrieveProjectExpanded, suggestPlacement } from './project-index.mjs';
+export { buildSymbolGraph, dependencyClosure } from './symbol-graph.mjs';
+export { expandQuery, lexiconTerms } from './context-expansion.mjs';
+export { requireSupportedIntent } from './intent.mjs';
+
+export { emitNativePlan, previewNative, applyNative, planNative, rollbackNative, discardNative, updateNative, statusNative, sourceGraphNative } from './native-integration.mjs';
+export { planGraph, graphToPlan } from './native-graph.mjs';

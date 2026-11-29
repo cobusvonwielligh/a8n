@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,7 +38,7 @@ test('fresh CLI processes reuse validated output and isolate workspace, endpoint
   await generate();
   await generate();
   assert.equal(calls, 1);
-  const bucket = join(cache, 'a8nexus', 'model-v1', hash(first));
+  const bucket = join(cache, 'a8nexus', 'model-v1', hash(await realpath(first)));
   const [slot] = await readdir(bucket);
   const file = join(bucket, slot);
   const raw = await readFile(file, 'utf8');
@@ -96,7 +96,7 @@ test('the workspace cache bounds record size and retained slots', async t => {
   const root = await mkdtemp(join(tmpdir(), 'a8n-cache-bounds-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const cache = modelCache({ A8N_MODEL_CACHE: 'on', XDG_CACHE_HOME: root }, root);
-  const bucket = join(root, 'a8nexus', 'model-v1', hash(root));
+  const bucket = join(root, 'a8nexus', 'model-v1', hash(await realpath(root)));
   const oversized = await cache({ request: 'large' });
   await oversized.write('x'.repeat(128 * 1024));
   assert.equal(await oversized.read(), null);

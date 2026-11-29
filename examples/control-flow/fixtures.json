@@ -1,0 +1,62 @@
+[
+  {
+    "name": "eligible-small",
+    "body": {
+      "amount": 100,
+      "eligible": true
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 100,
+        "discount": 10,
+        "total": 90
+      }
+    }
+  },
+  {
+    "name": "ineligible-large",
+    "body": {
+      "amount": 1500,
+      "eligible": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 1500,
+        "discount": 0,
+        "total": 1500
+      }
+    }
+  },
+  {
+    "name": "eligible-large",
+    "body": {
+      "amount": 1500,
+      "eligible": true
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 1500,
+        "discount": 150,
+        "total": 1350
+      }
+    }
+  },
+  {
+    "name": "ineligible-zero",
+    "body": {
+      "amount": 0,
+      "eligible": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "amount": 0,
+        "discount": 0,
+        "total": 0
+      }
+    }
+  }
+]

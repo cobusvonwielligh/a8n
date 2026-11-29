@@ -1,20 +1,36 @@
 import { createRequire } from 'node:module';
 import { realpath, stat } from 'node:fs/promises';
-import { resolve, relative, isAbsolute, sep, dirname, join } from 'node:path';
+import { resolve, relative, isAbsolute, sep, dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { invariant, NexusError, hash } from './util.mjs';
 
 function contained(root,path){const rel=relative(root,path);return !isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);}
-async function existingDirectory(path){for(;;){try{if((await stat(path)).isDirectory())return await realpath(path);}catch(e){if(e.code!=='ENOENT'&&e.code!=='ENOTDIR')throw e;}const next=dirname(path);if(next===path)throw new NexusError('E2910','Formatting directory not found');path=next;}}
+async function outputDirectory(path){
+ const suffix=[];
+ for(;;){
+  try{
+   const info=await stat(path);
+   invariant(info.isDirectory(),'E2910','Formatting output must be a directory');
+   const anchor=await realpath(path);
+   return {anchor,output:join(anchor,...suffix.reverse())};
+  }catch(e){if(e.code!=='ENOENT'&&e.code!=='ENOTDIR')throw e;}
+  const next=dirname(path);if(next===path)throw new NexusError('E2910','Formatting directory not found');
+  suffix.push(basename(path));path=next;
+ }
+}
 async function localPrettier(root,out){
- const base=await realpath(root), anchor=await existingDirectory(out);
- invariant(contained(base,anchor)&&contained(base,resolve(out)),'E2910','Formatting requires output within the project');
+ const lexicalRoot=resolve(root),lexicalOut=resolve(out),base=await realpath(root);
+ const {anchor,output}=await outputDirectory(lexicalOut);
+ // Windows 8.3 names, directory junctions and canonical output paths can
+ // refer to the same project. Check lexical scope and real ancestor scope
+ // separately, then give the worker a canonical target (including missing suffix).
+ invariant((contained(lexicalRoot,lexicalOut)||contained(base,lexicalOut))&&contained(base,anchor)&&contained(base,output),'E2910','Formatting requires output within the project');
  const require=createRequire(join(anchor,'package.json'));
  let resolved;
  try{resolved=await realpath(require.resolve('prettier'));}catch(e){if(e.code==='MODULE_NOT_FOUND')return null;throw e;}
  if(!contained(base,resolved))return null;
- return resolved;
+ return {local:resolved,root:base,out:output};
 }
 function worker(payload){
  return new Promise((resolve,reject)=>{
@@ -46,11 +62,11 @@ function stripMarkers(code,mappings,key){
 export async function formatArtifacts(files,manifest,{mode='none',root=process.cwd(),out}){
  invariant(['none','auto','prettier'].includes(mode),'E2910','Unknown format mode');
  if(mode==='none')return;
- const local=await localPrettier(root,out);
- if(!local){invariant(mode==='auto','E2910','Install Prettier locally in this project first');return;}
+ const location=await localPrettier(root,out);
+ if(!location){invariant(mode==='auto','E2910','Install Prettier locally in this project first');return;}
  const prepared={...files};const mappings=manifest.sourceMap.map(m=>({...m}));
  for(const [name,key] of [['workflow.ts','tsLine'],['workflow.mjs','jsLine']])prepared[name]=annotate(prepared[name],mappings,key);
- const result=await worker({root:await realpath(root),out,local,files:prepared});
+ const result=await worker({...location,files:prepared});
  invariant(result&&typeof result.version==='string'&&Object.keys(files).every(name=>typeof result.files?.[name]==='string'),'E2910','Invalid formatter output');
  for(const [name,key] of [['workflow.ts','tsLine'],['workflow.mjs','jsLine']])result.files[name]=stripMarkers(result.files[name],mappings,key);
  for(const name of Object.keys(files)){files[name]=result.files[name];manifest.artifacts[name]=hash(files[name]);}

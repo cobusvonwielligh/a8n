@@ -1,6 +1,7 @@
 import { realpath, stat, lstat, mkdir, open, rm } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep, join } from 'node:path';
 import { invariant, readJson, writeJson, isObject, hash } from './util.mjs';
+import { indexProject } from './project-index.mjs';
 import { providerNames } from './providers.mjs';
 import { defaultTarget, validateTarget, detectTechnologies, effectiveTarget, technologyCatalog } from './repo-target.mjs';
 
@@ -109,11 +110,12 @@ export class Workspace {
       return {recorded:true,count:next.length};
     });
   }
-  async target(settings){
+  async target(settings,{includeIndex=true}={}){
     if(settings!==undefined)await this.update(s=>{s.target=validateTarget(settings);return s.target;});
     const config=validateTarget((await this.read()).target??defaultTarget());
     const detected=await detectTechnologies(this.root);
-    return {config,detected,effective:effectiveTarget(config,detected),catalog:technologyCatalog.map(({id,label,category})=>({id,label,category}))};
+    const index=includeIndex?await indexProject(this.root):null;
+    return {config,detected,index:index?.stats??null,effective:effectiveTarget(config,detected),catalog:technologyCatalog.map(({id,label,category})=>({id,label,category}))};
   }
   async status(){
     const s = await this.read();

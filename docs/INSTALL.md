@@ -13,7 +13,7 @@ The extension bundles its own engine; no npm install is required. Node.js is sti
 
 ## CLI
 
-Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.10.tgz`. Check `a8n --version` and run `a8n start` in your project.
+Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.3.0.tgz`. Check `a8n --version` and run `a8n start` in your project.
 
 ## Optional connections
 
@@ -50,3 +50,11 @@ In a trusted VS Code workspace A8N uses the installed project-local Prettier (if
 ## Execution console
 
 Open Execute in the workflow canvas. Local native code evaluates the current compiler-compatible graph against JSON input with no model or n8n connection. Linked n8n mode triggers a reviewed, published, static unauthenticated POST webhook in a dedicated sandbox; no automatic deployment or publication. Enable Live monitoring to refresh recent execution metadata every four seconds. Select an execution ID and Inspect to view available node states and output. Stop requests the public cancellation endpoint only for running/waiting executions owned by the linked workflow; a compatible server version and permissions are required. Refresh to confirm cancellation; completed side effects are not undone. No destructive deletion fallback. Local deterministic runs are synchronous and normally complete immediately.
+
+## Context intelligence
+
+Open A8N in a trusted Git workspace. The project index records exported declarations and architecture evidence. The composer can inspect relevant files locally before submission. Use Native project integration to generate a typed service orchestration preview. Review code, Apply or Discard. The v1 engine creates a single file; v2 supports multi-file previews, revision-checked apply/update, rollback and typed graph editing. Open applied native graph imports representable tracked TypeScript edits. No source is replaced without review. Actual delivery, payment or persistence depends on real project service implementations, not on a payload or a successful typecheck. See [Context research](CONTEXT-RESEARCH.md).
+
+### Native integration lifecycle
+
+`a8n integration status` lists tracked v2 integrations. `a8n integration update --stdin` accepts `{plan}` and previews changes; with `--yes`, supply `{plan,revision}` from that preview. `a8n integration rollback --stdin --yes` accepts `{revision}` and refuses files changed since apply. `a8n integration discard --stdin` accepts an unapplied revision. In VS Code, Integration status opens the tracked state and the last successful v2 application exposes an explicit rollback button for that session. Native planning is cancellable; no model request is necessary to inspect status or roll back. Pending combined verification.

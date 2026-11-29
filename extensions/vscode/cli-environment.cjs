@@ -11,7 +11,9 @@ function secretName(workspace, url) {
 async function cliEnvironment(command, workspace, configuredUrl, secrets, inherited, extra) {
   const env = { ...inherited, ...extra };
   delete env.N8N_API_KEY;
+  delete env.A8N_N8N_TEST_KEY;
   if (command !== 'n8n') return env;
+  if(typeof extra?.A8N_N8N_TEST_KEY==='string'&&extra.A8N_N8N_TEST_KEY){env.N8N_API_KEY=extra.A8N_N8N_TEST_KEY;return env;}
   const url = canonicalUrl(configuredUrl || inherited.N8N_URL);
   if (!url) return env;
   env.N8N_URL = url;
@@ -34,6 +36,15 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2402: 'This workflow is local only. Push or adopt it before opening the full n8n editor. AI generation and compilation do not require n8n.',
     E2403: 'The operation requires confirmation before sending data or changing files.',
     E2801: 'The local workspace profile or history is invalid. Review .a8n/workspace.json; do not delete workflow files.',
+    E2941: 'Integration verification failed. Review the current plan and project type errors.',
+    E2943: 'Integration revision changed or no longer exists. Inspect status and regenerate the preview.',
+    E2944: 'Native integration binding could not be verified. Review the selected service methods and argument types.',
+    E2945: 'Integration path or backup failed containment validation.',
+    E2946: 'Integration update conflicts with user edits. Resolve conflicts before applying.',
+    E2947: 'Rollback refused because an applied file or backup changed. Your current edits were not intentionally overwritten.',
+    E2940: 'Native integration could not be verified. Check indexed declarations, target path and TypeScript project errors. No existing files were overwritten.',
+    E2930: 'Project index unavailable. Check workspace access and local Git/TypeScript installation.',
+    E2931: 'The requested action needs an actual external integration, which this native compiler does not yet support. No workflow was replaced. Preparing a payload is not equivalent to performing the action.',
     E2920: 'Enter a valid JSON object up to 256 KiB.',
     E2921: 'Input did not match the compiled workflow contract.',
     E2922: 'Select a running or waiting execution belonging to this workflow. Refresh history to confirm its current status.',
@@ -54,6 +65,8 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2204: 'The model connected but could not pass the bundled example acceptance checks. Try another model or single-role generation.',
     E2202: 'The model could not produce a supported graph. Try a single POST webhook with scalar mappings and JSON responses, or select another model.',
     E2500: 'AI role returned an invalid plan, review or fixture format. Try single-role mode or a different model.',
+    E2948: 'Source edits cannot be represented by the native graph. Keep the source and revise the tracked plan explicitly.',
+    E2502: 'AI request or concurrency budget exceeded. Review the budget before retrying.',
     E2501: 'The candidate failed team review or acceptance. Your existing workflow was not replaced.',
     E2800: 'Open a trusted local workspace and create or select a workflow JSON.',
     E2802: 'Workspace state is locked. Finish the other A8N operation before retrying.',
@@ -76,7 +89,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
   let hint = code && Object.hasOwn(hints, code) ? hints[code] : '';
   if (code === 'E2000') {
     const status = diagnostic.details?.status;
-    hint = status === 401 || status === 403 ? 'Check API credentials and permissions. Open AI provider setup to replace the key, then Test.'
+    hint = status === 401 || status === 403 ? (command==='n8n'?'Check the n8n API key and permissions. Connect again, then Test saved.':'Check API credentials and permissions. Open AI provider setup to replace the key, then Test.')
       : status === 429 ? 'Rate limit or quota reached. Try again later.'
       : status === 404 ? 'Model or endpoint not found. Select an exact model ID available to your API account, then Test.'
       : Number.isInteger(status) && status >= 500 && status <= 599 ? 'Remote service unavailable. Check service status.'

@@ -39,6 +39,8 @@ jobs:
           gh run view "$CI_RUN_ID" --json headSha,headBranch,conclusion,workflowName | jq -e --arg sha "$GITHUB_SHA" '.headSha == $sha and .headBranch == "main" and .conclusion == "success" and .workflowName == "A8N CI"'
           gh run download "$CI_RUN_ID" -n a8n-build-node-22 -D build
           gh run download "$CI_RUN_ID" -n installed-canvas-evidence -D evidence
+          gh run download "$CI_RUN_ID" -n live-model-retrieval -D model-evidence
+          gh run download "$CI_RUN_ID" -n control-flow-reference -D reference-evidence
       - name: Validate release artifacts
         run: |
           set -euo pipefail
@@ -63,7 +65,8 @@ jobs:
           mkdir release
           cp build/a8n.vsix "build/proof/a8nexus-$version.tgz" release/
           cp evidence/onboarding.png evidence/sidebar.png evidence/canvas.png release/
-          (cd release && sha256sum a8n.vsix *.tgz *.png > SHA256SUMS)
+          cp model-evidence/live-retrieval.json reference-evidence/control-flow-reference.json release/
+          (cd release && sha256sum a8n.vsix *.tgz *.png *.json > SHA256SUMS)
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Publish tested release assets
         run: |

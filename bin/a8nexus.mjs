@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { planNative, previewNative, applyNative, rollbackNative, discardNative, updateNative, statusNative, sourceGraphNative, indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { graphToPlan } from '../src/native-graph.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -20,7 +21,7 @@ Create and revise
   a8n init [workflow.json]                  Create an editable starter workflow
   a8n shell                                 Open the interactive command prompt
   a8n prompt --prompt TEXT --yes             Revise the selected workflow using its profile
-  a8n generate FILE --prompt TEXT --provider NAME --model ID [--team --rounds N --fixtures FILE]
+  a8n generate FILE --prompt TEXT --provider NAME --model ID [--team --rounds N --fixtures FILE --max-requests N --max-concurrency N]
 
 Inspect and deliver
   a8n check FILE                            Check compiler compatibility
@@ -29,10 +30,23 @@ Inspect and deliver
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
+  a8n integrate --stdin --yes [--expand-query]               AI plan and typecheck native service integration
+  a8n integration preview --stdin           Preview declarative integration plan
+  a8n integration graph-preview --stdin     Validate edited native graph and preview patches
+  a8n integration graph-update --stdin      Validate graph edits for an applied integration
+  a8n integration source-graph --stdin       Recover a tracked integration graph from TypeScript
+  a8n integration apply --stdin --yes       Apply verified plan and revision from preview
+  a8n integration status                    Inspect applied native integrations
+  a8n integration update --stdin            Preview a v2 update plan
+  a8n integration update --stdin --yes      Apply an update with its reviewed revision
+  a8n integration rollback --stdin --yes    Roll back an applied revision
+  a8n integration discard --stdin           Discard an unapplied revision
   a8n capabilities                          Show supported node versions
 
 Workspace and editor
   a8n workspace select FILE                 Select a workflow for CLI and VS Code
+  a8n workspace index                       Refresh local architecture index
+  a8n workspace evidence --stdin             Inspect relevant repository context locally
   a8n workspace status                      Show profile and current workflow
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
   a8n workspace cache-clear                 Clear local provider responses
@@ -91,8 +105,8 @@ function printError(e, json) {
 }
 function parse(args) {
   const pos = [], opts = {};
-  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test']);
-  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format']);
+  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test', 'expand-query']);
+  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format', 'max-requests', 'max-concurrency']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith('--')) { pos.push(a); continue; }
@@ -173,6 +187,15 @@ async function run(args, promptOverride, sessionContext) {
   if(cmd==='workspace'){
     const ws=new Workspace();const [action,file]=rest;
     if(action==='select'){invariant(file,'E2400','Workflow file required');print(await ws.select(file));return;}
+    if(action==='index'){const index=await indexProject();print(index.stats);return;}
+    if(action==='evidence'){
+      invariant(opts.stdin,'E2400','Use workspace evidence --stdin');
+      const prompt=await stdinText(400000,generation.signal);
+      invariant(prompt.trim()&&prompt.length<=100000,'E2400','Supply a nonempty prompt up to 100000 characters');
+      const index=await indexProject();generation.signal.throwIfAborted();
+      const evidence=retrieveProject(index,prompt);
+      print({stats:index.stats,engine:evidence.engine,bytes:evidence.bytes,items:evidence.items});return;
+    }
     if(action==='status'){print(await ws.status());return;}
     if(action==='target'){invariant(!opts.stdin||opts.yes,'E2403','Use --stdin --yes to save context settings');print(await ws.target(opts.stdin?JSON.parse(await stdinText(64000)):undefined));return;}
     if (action === 'cache-clear') {
@@ -206,10 +229,37 @@ async function run(args, promptOverride, sessionContext) {
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
     const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
-    const target=await ws.target();
+    requireSupportedIntent(prompt);
+    reportGeneration('Refreshing local repository symbol index');
+    const target=await ws.target(undefined,{includeIndex:false});
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
-    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{...memory,target});
+    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[]),...(opts['max-requests']?['--max-requests',opts['max-requests']]:[]),...(opts['max-concurrency']?['--max-concurrency',opts['max-concurrency']]:[])],prompt,{...memory,target});
     try{await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});}catch{reportGeneration('Workflow saved, but local prompt history could not be recorded. Check workspace permissions.');}return;
+  }
+  if(cmd==='integrate'){
+    invariant(opts.stdin&&opts.yes,'E2403','Use --stdin --yes to submit integration requirements');
+    const profile=(await new Workspace().read()).profile??{};
+    const prompt=await stdinText(400000,generation.signal);
+    const provider=createProvider({provider:opts.provider??profile.provider??process.env.A8N_PROVIDER,model:opts.model??profile.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],onProgress:reportGeneration});
+    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration,expand:opts['expand-query']===true}));return;
+  }
+  if(cmd==='integration'){
+    if(rest[0]==='status'){print(await statusNative(process.cwd()));return;}
+    invariant(opts.stdin,'E2400','Supply a JSON plan or revision on stdin');
+    const data=JSON.parse(await stdinText(400000));
+    if(rest[0]==='rollback'){invariant(opts.yes,'E2403','Review rollback before applying');print(await rollbackNative(process.cwd(),data.revision));return;}
+    if(rest[0]==='discard'){print(await discardNative(process.cwd(),data.revision));return;}
+    if(rest[0]==='update'){if(opts.yes){invariant(typeof data.revision==='string','E2403','A reviewed update revision is required');print(await updateNative(process.cwd(),data.plan,data.revision));}else{invariant(data.revision===undefined,'E2403','Use --yes to apply a reviewed revision');print(await updateNative(process.cwd(),data.plan));}return;}
+    if(rest[0]==='source-graph'){print(await sourceGraphNative(process.cwd(),data.file));return;}
+    if(rest[0]==='graph-preview'||rest[0]==='graph-update'){
+      const {plan,diagnostics}=await graphToPlan(data,process.cwd());
+      if(!plan||diagnostics.length){print({diagnostics,preview:null});return;}
+      const preview=rest[0]==='graph-update'?await updateNative(process.cwd(),plan):await previewNative(process.cwd(),plan);
+      print({diagnostics:preview.diagnostics??[],preview});return;
+    }
+    if(rest[0]==='preview'){print(await previewNative(process.cwd(),data));return;}
+    if(rest[0]==='apply'){invariant(opts.yes,'E2403','Review the verified integration before applying');print(await applyNative(process.cwd(),data.plan,data.revision));return;}
+    invariant(false,'E2400','Choose integration preview, graph-preview, graph-update, source-graph, apply, status, update, rollback or discard');
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }
@@ -221,6 +271,7 @@ async function run(args, promptOverride, sessionContext) {
       try { await writeJson(file, await readJson(examplePath), { exclusive: true }); }
       catch (e) { if (e.code==='EEXIST') invariant(false,'E2401','workflow.json already exists; select it with a8n workspace select workflow.json'); throw e; }
     });
+    await indexProject();
     print(await ws.select(file));
     return;
   }
@@ -230,7 +281,7 @@ async function run(args, promptOverride, sessionContext) {
     const [action, file] = rest;
     if (action === 'open') { invariant(file, 'E2400', 'Workflow file required'); const state = await getSyncState(file); invariant(state, 'E2402', 'Push or adopt first'); print(state.editor); return; }
     const bridge = new N8nBridge({ url: opts.url ?? process.env.N8N_URL, apiKey: process.env.N8N_API_KEY });
-    if (action === 'list') { const page = await bridge.list(opts.cursor); print({ workflows: (page.data ?? []).map(w => ({ id: w.id, name: w.name, active: w.active, updatedAt: w.updatedAt, editor: bridge.editor(w.id) })), nextCursor: page.nextCursor ?? null }); return; }
+    if (action === 'list') { const page = await bridge.list(opts.cursor); invariant(Array.isArray(page.data),'E2101','Invalid workflow list');print({ workflows: page.data.map(w => ({ id: w.id, name: w.name, active: w.active, updatedAt: w.updatedAt, editor: bridge.editor(w.id) })), nextCursor: page.nextCursor ?? null }); return; }
     invariant(file, 'E2400', 'Workflow file required');
     const sync = new WorkflowSync(bridge, file);
     if(action==='executions'){print(await executionList(bridge,file,opts.cursor));return;}
@@ -252,6 +303,7 @@ async function run(args, promptOverride, sessionContext) {
     invariant([opts.prompt!==undefined,opts['prompt-file']!==undefined,!!opts.stdin,promptOverride!==undefined].filter(Boolean).length===1,'E2400','Choose one prompt source');
     const prompt = promptOverride??(opts.stdin?await stdinText(400000, generation.signal):opts['prompt-file'] ? await readFile(opts['prompt-file'], 'utf8') : opts.prompt);
     invariant(prompt.trim().length > 0 && prompt.length <= 100000, 'E2400', 'Prompt must be 1–100000 characters');
+    requireSupportedIntent(prompt);
     const existing = await optionalJson(f);
     invariant(!existing || opts.yes, 'E2403', 'File exists; use --yes to approve replacement and provider submission');
     if (existing) analyse(existing);
@@ -261,7 +313,9 @@ async function run(args, promptOverride, sessionContext) {
       onProgress: message => reportGeneration(message),
     };
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history} : opts.context ? (await new Workspace(opts.context).target()).effective : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
+    const repository=opts.context?retrieveProject(await indexProject(opts.context),prompt):undefined;
+    if(repository)reportGeneration('Retrieved '+repository.items.length+' relevant repository files ('+repository.engine+')');
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history,repository} : opts.context ? {...(await new Workspace(opts.context).target(undefined,{includeIndex:false})).effective,repository} : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
@@ -274,7 +328,7 @@ async function run(args, promptOverride, sessionContext) {
           providers[role] = createProvider({ ...profile, ...cacheOptions });
         }
       }
-      const report = await synthesizeTeam(provider, { ...input, providers, teamSize: Number(opts['team-size']??5), rounds: opts.rounds === undefined ? 1 : Number(opts.rounds), acceptanceFixtures: opts.fixtures ? await readJson(opts.fixtures) : undefined, onStage: s => reportGeneration(`${s.role}: ${s.state}`) });
+      const report = await synthesizeTeam(provider, { ...input, providers, teamSize: Number(opts['team-size']??5), rounds: opts.rounds === undefined ? 1 : Number(opts.rounds), acceptanceFixtures: opts.fixtures ? await readJson(opts.fixtures) : undefined, maxRequests:opts['max-requests']===undefined?undefined:Number(opts['max-requests']), maxConcurrency:opts['max-concurrency']===undefined?undefined:Number(opts['max-concurrency']), onStage: s => reportGeneration(`${s.role}: ${s.state}`) });
       generation.signal.throwIfAborted();
       await writeJson(reportFile, report);
       invariant(report.passed, 'E2501', `Team review or acceptance failed. Candidate not installed. Review ${reportFile}`);
@@ -319,7 +373,7 @@ async function run(args, promptOverride, sessionContext) {
     if (!report.passed) process.exitCode = 1; return; }
   throw new Error(`Unknown command: ${cmd}`);
 }
-const cancellable = ['prompt','generate','provider-test'].includes(process.argv[2]);
+const cancellable = ['prompt','generate','provider-test','integrate'].includes(process.argv[2]);
 const cancel = () => generation.abort(new Error('Generation cancelled'));
 const receive = message => { if (message?.type === 'cancel') cancel(); };
 if (cancellable) {

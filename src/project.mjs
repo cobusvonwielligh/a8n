@@ -139,18 +139,22 @@ async function buildOutput(output, result, { functionName, contract, preset, fra
     files['manifest.json'] = JSON.stringify(result.manifest, null, 2) + '\n';
     const changes = [], snapshots = new Map();
     for (const [name, data] of Object.entries(files)) {
-        const old = name === 'manifest.json' ? originalManifest : await readArtifact(output, name);
-        snapshots.set(name, old);
+        const raw = name === 'manifest.json' ? originalManifest : await readArtifact(output, name);
+        snapshots.set(name, raw);
+        // Generated artifacts are LF. Git with core.autocrlf (the Windows default)
+        // rewrites applied patches as CRLF; a line-ending-only difference is not a
+        // hand edit. Comparisons use LF; the raw bytes are kept for rechecks.
+        const old = raw === null ? null : raw.replace(/\r\n/g, '\n');
         if (old !== null) {
             if (old === data) continue;
             if (name === 'manifest.json') {
-                invariant(['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9', pkg.version].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
+                invariant(['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9', '0.1.10', '0.2.0', pkg.version].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
                     'E2300', 'Refusing to replace unrelated or changed manifest');
             } else {
                 invariant(previous?.artifacts?.[name] === hash(old), 'E2300', `Refusing to overwrite modified or non-generated ${name}`);
             }
         }
-        changes.push({name,old,data});
+        changes.push({name,old:raw,data});
     }
     if (diff) return { output, manifest:result.manifest, patch:await generatedPatch(changes) };
     await installChanges(output, changes, snapshots);
