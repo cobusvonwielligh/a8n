@@ -350,3 +350,25 @@ test('module-level router registrations and private helpers produce file-level c
  const links=index.files.find(f=>f.path==='src/routes/invoices.routes.ts').links.map(l=>[l.from??'(file)',l.kind,l.to].join(' '));
  for(const e of ['(file) construct InvoiceService','(file) call InvoiceService.markPaid','(file) call InvoiceService.create'])assert.ok(links.includes(e),e+' in '+links.join('; '));
 });
+test('tsconfig extends: in-repo bases supply baseUrl/paths; package and outside-root bases are refused',async t=>{
+ const outside=await mkdtemp(join(tmpdir(),'a8n-tsbase-'));t.after(()=>rm(outside,{recursive:true,force:true}));
+ await writeFile(join(outside,'evil.json'),JSON.stringify({compilerOptions:{baseUrl:'.',paths:{'@evil/*':['x/*']}}}));
+ const root=await repo(t,{
+  'config/tsconfig.base.json':JSON.stringify({compilerOptions:{baseUrl:'..',paths:{'@shared/*':['packages/shared/*']}}}),
+  'tsconfig.json':JSON.stringify({extends:['./config/tsconfig.base','@tsconfig/node20/tsconfig.json','../'+'x'.repeat(3)+'/evil.json'],compilerOptions:{strict:true}}),
+  'packages/shared/money.ts':'export interface Money { cents: number }',
+  'apps/api/pay.ts':`import type { Money } from '@shared/money';\nexport function pay(m: Money): number { return m.cents; }`
+ });
+ const index=await indexProject(root);
+ assert.deepEqual(index.options,{baseUrl:'',paths:{'@shared/*':['packages/shared/*']}});
+ assert.deepEqual(index.stats.tsconfig.files,['tsconfig.json','config/tsconfig.base.json']);
+ assert.equal(index.stats.tsconfig.refused,2,'package-name base and outside-root base');
+ assert.equal(sym(index,'apps/api/pay.ts','pay').parameters[0].typeFile,'packages/shared/money.ts');
+ assert.doesNotMatch(JSON.stringify(index.options),/evil/);
+ // Child options override the base; a cycle terminates.
+ await writeFile(join(root,'config/tsconfig.base.json'),JSON.stringify({extends:'../tsconfig.json',compilerOptions:{baseUrl:'..',paths:{'@shared/*':['packages/shared/*']}}}));
+ await writeFile(join(root,'tsconfig.json'),JSON.stringify({extends:'./config/tsconfig.base.json',compilerOptions:{paths:{'@lib/*':['packages/shared/*']}}}));
+ const cyc=await indexProject(root);
+ assert.deepEqual(cyc.options,{baseUrl:'',paths:{'@lib/*':['packages/shared/*']}});
+ assert.equal(cyc.stats.tsconfig.refused,1,'the cycle back to tsconfig.json');
+});

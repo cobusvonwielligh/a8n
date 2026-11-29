@@ -40,7 +40,7 @@ import { buildSymbolGraph } from './symbol-graph.mjs';
 import { expandQuery } from './context-expansion.mjs';
 import { readdir, realpath, lstat, open, mkdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { join, relative, sep, isAbsolute, dirname } from 'node:path';
+import { join, relative, sep, isAbsolute, dirname, posix } from 'node:path';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
@@ -91,9 +91,39 @@ function syntax(ts,text,file,aliases){
  if(ast.parseDiagnostics?.length)return {architecture:{roles:[],imports:[],stores:[]},broken:true};
  return {architecture:architectureOf(ts,ast,file,{aliases}),...(ts.isExternalModule(ast)?{}:{script:true})};
 }
+// tsconfig.json with `extends` (string or array) followed only to relative
+// JSON files inside the repository: depth <= 5, no cycles, bounded size, read
+// with the same no-symlink, inside-root reader. Package-name bases
+// (node_modules) and anything resolving outside the root are refused and
+// counted. TypeScript semantics: child options override the base; `baseUrl` is
+// relative to the config that sets it; without a baseUrl, `paths` are relative
+// to the config that sets them.
+const safeTarget=p=>typeof p==='string'&&p.length<=200&&/^[A-Za-z0-9_./*@-]*$/.test(p)&&!p.startsWith('/')&&!p.split('/').includes('..')&&!/^[A-Za-z]:/.test(p);
+const relDir=p=>{const d=posix.dirname(p);return d==='.'?'':d;};
+const inside=p=>!!p||p==='';
 async function compilerOptions(root,ts){
- try{const raw=await boundedFile(root,join(root,'tsconfig.json'),128*1024);if(raw){const c=ts.parseConfigFileTextToJson('tsconfig.json',raw).config?.compilerOptions??{};const safe=p=>typeof p==='string'&&p.length<=200&&/^[A-Za-z0-9_./*@-]*$/.test(p)&&!p.startsWith('/')&&!p.split('/').includes('..')&&!/^[A-Za-z]:/.test(p);return {baseUrl:safe(c.baseUrl)?c.baseUrl.replace(/^\.\/?/,'').replace(/\/$/,''):'',paths:Object.fromEntries(Object.entries(c.paths&&typeof c.paths==='object'?c.paths:{}).filter(([k,v])=>/^[A-Za-z0-9_@~/*.-]+$/.test(k)&&Array.isArray(v)&&v.length<=10&&v.every(safe)).sort(([a],[b])=>a<b?-1:a>b?1:0).slice(0,100))};}}catch{}
- return {baseUrl:'',paths:{}};
+ const info={files:[],refused:0};const seen=new Set();let baseUrl,paths,pathsDir;
+ async function load(rel,depth){
+  if(depth>5||seen.has(rel)||seen.size>=10){info.refused++;return;}
+  seen.add(rel);
+  let raw;try{raw=await boundedFile(root,join(root,...rel.split('/')),128*1024);}catch{raw=null;}
+  if(!raw){if(depth)info.refused++;return;}
+  const cfg=ts.parseConfigFileTextToJson(rel,raw).config;if(!cfg||typeof cfg!=='object')return;
+  info.files.push(rel);const dir=relDir(rel);
+  const bases=typeof cfg.extends==='string'?[cfg.extends]:Array.isArray(cfg.extends)?cfg.extends.slice(0,5):[];
+  for(const e of bases){
+   if(typeof e!=='string'||!/^\.\.?\//.test(e)){info.refused++;continue;}
+   let target=posix.normalize(posix.join(dir||'.',e));if(!/\.json$/i.test(target))target+='.json';
+   if(target==='..'||target.startsWith('../')||posix.isAbsolute(target)||!/^[A-Za-z0-9_./@-]+$/.test(target)){info.refused++;continue;}
+   await load(target,depth+1);
+  }
+  const c=cfg.compilerOptions&&typeof cfg.compilerOptions==='object'?cfg.compilerOptions:{};
+  if(typeof c.baseUrl==='string'){let b=posix.normalize(posix.join(dir||'.',c.baseUrl)).replace(/\/+$/,'');if(b==='.')b='';baseUrl=b===''||safeTarget(b)?b:undefined;}
+  if(c.paths&&typeof c.paths==='object'){paths=c.paths;pathsDir=dir;}
+ }
+ try{await load('tsconfig.json',0);}catch{}
+ const base=baseUrl??pathsDir??'';
+ return {options:{baseUrl:inside(base)?base:'',paths:Object.fromEntries(Object.entries(paths??{}).filter(([k,v])=>/^[A-Za-z0-9_@~/*.-]+$/.test(k)&&Array.isArray(v)&&v.length<=10&&v.every(safeTarget)).sort(([a],[b])=>a<b?-1:a>b?1:0).slice(0,100))},info};
 }
 // Strongly connected components of the import graph in dependency-first
 // order (Tarjan, iterative). Cycles share one component.
@@ -125,7 +155,7 @@ export async function indexProject(root=process.cwd()){
  let clock=performance.now();const timings={};const lap=k=>{const n=performance.now();timings[k]=Math.round(n-clock);clock=n;};
  root=await realpath(root);const dir=join(root,'.a8n'),cache=join(dir,'project-index.json');await mkdir(dir,{recursive:true,mode:0o700});invariant(await realpath(dir)===dir,'E2930','Index directory must not be redirected');
  const ts=await parser(root),engine=ts?'typescript:'+ts.version:'paths-only',listing=await candidates(root);
- const live=new Set(listing.paths),options=await compilerOptions(root,ts),aliases=Object.keys(options.paths);
+ const live=new Set(listing.paths),{options,info:tsconfig}=await compilerOptions(root,ts),aliases=Object.keys(options.paths);
  // Any compiler option change discards the whole cache (conservative).
  let old=new Map(),trusted=false;const memo0=processMemo.get(root);try{const raw=await boundedFile(root,cache,16*1024*1024);if(raw&&memo0&&memo0.rawHash===hash(raw)&&memo0.optionsKey===JSON.stringify(options)){old=memo0.records;trusted=true;}else if(raw){const previous=JSON.parse(raw);if(previous?.version===VERSION&&previous.engine===engine&&previous.scope===listing.scope&&JSON.stringify(previous.options)===JSON.stringify(options)&&Array.isArray(previous.files))for(const f of previous.files.slice(0,MAX_FILES))if(typeof f?.path==='string'&&live.has(f.path)&&!old.has(f.path))old.set(f.path,f);}}catch{old=new Map();}
  lap('list');
@@ -162,7 +192,7 @@ export async function indexProject(root=process.cwd()){
  const result={version:VERSION,engine,scope:listing.scope,options,conventions:discoverConventions(out,{specs:listing.specs,testRunner:await testRunner(root)}),files:out,limited};const text=JSON.stringify(result,null,2)+'\n';await writeAtomic(cache,text);
  lap('write');
  processMemo.delete(root);processMemo.set(root,{ctx:ctx??memo?.ctx??null,rawHash:hash(text),optionsKey:JSON.stringify(options),records:new Map(out.map(f=>[f.path,f]))});while(processMemo.size>MEMO_ROOTS)processMemo.delete(processMemo.keys().next().value);
- return {...result,stats:{files:out.length,symbols:out.reduce((n,f)=>n+f.symbols.length,0),reused,parsed,limited,engine,scope:listing.scope,patternRules:patternRuleCount,patterns:[...new Set(out.flatMap(f=>f.architecture.roles.map(r=>r.pattern)))].sort(),dependencies:out.reduce((n,f)=>n+f.dependencies.length,0),graph:graph.stats,timings}};
+ return {...result,stats:{files:out.length,symbols:out.reduce((n,f)=>n+f.symbols.length,0),reused,parsed,limited,engine,scope:listing.scope,patternRules:patternRuleCount,patterns:[...new Set(out.flatMap(f=>f.architecture.roles.map(r=>r.pattern)))].sort(),dependencies:out.reduce((n,f)=>n+f.dependencies.length,0),graph:graph.stats,tsconfig,timings}};
 }
 // Drops per-process reuse, e.g. to measure a fresh CLI process.
 export function resetIndexMemo(){processMemo.clear();}
