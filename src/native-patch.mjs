@@ -5,7 +5,8 @@
 // - Revision-checked apply with backups, exclusive new files, atomic edits,
 //   post-apply typecheck with full rollback, and explicit rollback from backup.
 import ts from 'typescript';
-import { readFile, writeFile, lstat, realpath, mkdir, unlink, stat, rm } from 'node:fs/promises';
+import { readFile, writeFile, lstat, realpath, mkdir, unlink, stat, rm, readdir, open } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { resolve, relative, dirname, join, sep, isAbsolute } from 'node:path';
 import { hash, invariant, writeAtomic as writeOnce, NexusError } from './util.mjs';
 // Windows can briefly lock a just-written file (indexers, antivirus); retry the rename a bounded number of times.
@@ -142,58 +143,112 @@ export const backupDir=(root,revision)=>join(root,'.a8n','backups',revision);
 const readOrNull=async p=>{try{return await readFile(p,'utf8');}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 
 // files: [{path,status,before?,after}] from a verified preview.
-export async function writePatch(root,revision,files,{verify,onWritten}){
+// onStage(stage) is a test hook called at crash-relevant points:
+// 'manifest', 'file:<i>' (after file i is written), 'written', 'undo:<i>' (before undo step i).
+const saveManifest=(dir,manifest)=>writeAtomic(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+export async function writePatch(root,revision,files,{verify,onWritten,onStage}){
  invariant(/^[0-9a-f]{64}$/.test(revision),'E2943','Invalid revision');
  const targets=[];for(const f of files)targets.push({...f,dest:await safeTarget(root,f.path,{exists:f.status==='modified'})});
  for(const f of targets)if(f.status==='modified')invariant(hash(await readFile(f.dest,'utf8'))===hash(f.before),'E2943','File changed since preview; regenerate and review',{file:f.path});
  const base=await a8nDir(root,'backups');const dir=join(base,revision);
  try{await mkdir(dir,{mode:0o700});}catch(e){if(e.code!=='EEXIST')throw e;
-  // A fully rolled-back revision may be applied again; anything else is refused.
-  let state=null;try{state=JSON.parse(await readFile(join(dir,'manifest.json'),'utf8')).state;}catch{}
-  invariant(state==='rolled-back','E2943','This revision was already applied; roll it back first',{revision});
+  // Reuse is safe only after a complete rollback, or when no manifest was written
+  // (the process stopped before any project file was touched).
+  let state=null;try{state=JSON.parse(await readFile(join(dir,'manifest.json'),'utf8')).state;}catch(e){if(e.code==='ENOENT')state='none';}
+  invariant(state==='rolled-back'||state==='none','E2943',state==='pending'||state==='rollback-incomplete'?'A previous apply of this revision was interrupted; recover it with rollback first':'This revision was already applied; roll it back first',{revision,state});
   await rm(dir,{recursive:true});await mkdir(dir,{mode:0o700});}
  const manifest={version:1,revision,state:'pending',files:targets.map(f=>({path:f.path,status:f.status,before:f.status==='modified'?hash(f.before):null,after:hash(f.after)}))};
  for(const f of targets)if(f.status==='modified')await writeAtomic(join(dir,'files',f.path),f.before,{exclusive:true});
  await writeFile(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n',{flag:'wx',mode:0o600});
+ await onStage?.('manifest');
  const written=[];
- const undo=async()=>{const failed=[];for(const f of written.reverse()){try{const now=await readOrNull(f.dest);if(now!==null&&hash(now)!==hash(f.after)){failed.push(f.path);continue;}if(f.status==='new'){if(now!==null)await unlink(f.dest);}else await writeAtomic(f.dest,f.before);}catch{failed.push(f.path);}}return failed;};
+ const undo=async()=>{const failed=[];let i=0;for(const f of [...written].reverse()){await onStage?.('undo:'+(i++));try{const now=await readOrNull(f.dest);if(now!==null&&hash(now)!==hash(f.after)){failed.push(f.path);continue;}if(f.status==='new'){if(now!==null)await unlink(f.dest);}else await writeAtomic(f.dest,f.before);}catch{failed.push(f.path);}}return failed;};
  try{
-  for(const f of targets){
+  for(const [i,f] of targets.entries()){
    if(f.status==='new')await writeAtomic(f.dest,f.after,{exclusive:true});
    else{invariant(hash(await readFile(f.dest,'utf8'))===hash(f.before),'E2943','File changed during apply',{file:f.path});await writeAtomic(f.dest,f.after);}
-   written.push(f);
+   written.push(f);await onStage?.('file:'+i);
   }
+  await onStage?.('written');
   await onWritten?.();
   const verification=await verify();
-  if(!verification.passed){const failed=await undo();manifest.state=failed.length?'rollback-incomplete':'rolled-back';await writeAtomic(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');throw new NexusError('E2944','Post-apply typecheck failed; changes were rolled back',{verification,rolledBack:!failed.length,conflicts:failed,backup:relative(root,dir).split(sep).join('/')});}
-  manifest.state='applied';await writeAtomic(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
+  if(!verification.passed){const failed=await undo();manifest.state=failed.length?'rollback-incomplete':'rolled-back';await saveManifest(dir,manifest);throw new NexusError('E2944','Post-apply typecheck failed; changes were rolled back',{verification,rolledBack:!failed.length,conflicts:failed,backup:relative(root,dir).split(sep).join('/')});}
+  manifest.state='applied';await saveManifest(dir,manifest);
   return {verification,backup:relative(root,dir).split(sep).join('/')};
  }catch(error){
   if(error.code==='E2944')throw error;
-  const failed=await undo();manifest.state=failed.length?'rollback-incomplete':'rolled-back';await writeAtomic(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n').catch(()=>{});
+  const failed=await undo();manifest.state=failed.length?'rollback-incomplete':'rolled-back';await saveManifest(dir,manifest).catch(()=>{});
   if(error instanceof NexusError){error.details={...error.details,rolledBack:!failed.length,conflicts:failed};}
   throw error;
  }
 }
-// Restores modified files from backup and removes created files, only if every
-// touched file still matches what A8N wrote. Never overwrites later user edits.
-export async function rollbackPatch(root,revision){
+export async function readManifest(root,revision){
  invariant(typeof revision==='string'&&/^[0-9a-f]{64}$/.test(revision),'E2943','Invalid revision');
- const dir=backupDir(root,revision);let manifest;
- try{invariant((await realpath(dir))===dir,'E2945','Backup directory must not be redirected');manifest=JSON.parse(await readFile(join(dir,'manifest.json'),'utf8'));}catch(e){if(e instanceof NexusError)throw e;invariant(false,'E2943','No backup exists for this revision',{revision});}
- invariant(manifest.revision===revision&&manifest.state==='applied','E2943','Revision is not in an applied state',{state:manifest.state});
- const plan=[];
+ const dir=backupDir(root,revision);
+ try{invariant((await realpath(dir))===dir,'E2945','Backup directory must not be redirected');}catch(e){if(e instanceof NexusError)throw e;invariant(false,'E2943','No backup exists for this revision',{revision});}
+ let manifest;try{manifest=JSON.parse(await readFile(join(dir,'manifest.json'),'utf8'));}catch(e){if(e.code==='ENOENT')return {dir,manifest:null};throw e;}
+ invariant(manifest?.revision===revision&&Array.isArray(manifest.files)&&manifest.files.every(f=>typeof f.path==='string'&&!f.path.split('/').some(s=>!s||s==='..'||s==='.')&&['new','modified'].includes(f.status)),'E2945','Invalid backup manifest');
+ return {dir,manifest};
+}
+async function current(root,f){
+ const dest=resolve(root,f.path);let info;try{info=await lstat(dest);}catch(e){if(e.code!=='ENOENT')throw e;}
+ // Unsafe targets (symlinked, read-only, redirected) keep their E2945 reason.
+ if(!info){await safeTarget(root,f.path,{exists:false});return {dest,now:null};}
+ await safeTarget(root,f.path,{exists:true});return {dest,now:await readFile(dest,'utf8')};
+}
+// Rollback (state 'applied'): all-or-nothing; any later edit aborts before changes (E2947).
+// Recovery (state 'pending' or 'rollback-incomplete', i.e. an interrupted apply or undo):
+// per file, A8N output is restored, files already in their original state are skipped,
+// and anything else is reported as a conflict and left untouched.
+export async function rollbackPatch(root,revision){
+ const {dir,manifest}=await readManifest(root,revision),backup=relative(root,dir).split(sep).join('/');
+ if(!manifest){await rm(dir,{recursive:true});return {revision,state:'rolled-back',restored:[],removed:[],skipped:[],conflicts:[],backup};}
+ const recovering=['pending','rollback-incomplete'].includes(manifest.state);
+ invariant(recovering||manifest.state==='applied','E2943','Revision is not in an applied or interrupted state',{state:manifest.state});
+ const steps=[];
  for(const f of manifest.files){
-  invariant(typeof f.path==='string'&&!f.path.split('/').includes('..'),'E2945','Invalid backup manifest');
-  const dest=await safeTarget(root,f.path,{exists:true}).catch(()=>null),now=dest&&await readOrNull(dest);
-  invariant(now!==null&&hash(now)===f.after,'E2947','File changed after apply; resolve manually',{file:f.path});
+  const {dest,now}=await current(root,f),h=now===null?null:hash(now);
   const before=f.status==='modified'?await readFile(join(dir,'files',f.path),'utf8'):null;
   if(before!==null)invariant(hash(before)===f.before,'E2947','Backup does not match its manifest',{file:f.path});
-  plan.push({...f,dest,before});
+  if(h===f.after)steps.push({...f,dest,before,action:f.status==='new'?'remove':'restore'});
+  else if(recovering&&(f.status==='new'?now===null:h===f.before))steps.push({...f,action:'skip'});
+  else if(recovering)steps.push({...f,action:'conflict'});
+  else invariant(false,'E2947','File changed after apply; resolve manually',{file:f.path});
  }
- for(const f of plan){if(f.status==='new')await unlink(f.dest);else await writeAtomic(f.dest,f.before);}
- manifest.state='rolled-back';await writeAtomic(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
- return {revision,restored:plan.filter(f=>f.status==='modified').map(f=>f.path),removed:plan.filter(f=>f.status==='new').map(f=>f.path),backup:relative(root,dir).split(sep).join('/')};
+ for(const f of steps){if(f.action==='remove')await unlink(f.dest);else if(f.action==='restore')await writeAtomic(f.dest,f.before);}
+ const pick=a=>steps.filter(f=>f.action===a).map(f=>f.path),conflicts=pick('conflict');
+ manifest.state=conflicts.length?'rollback-incomplete':'rolled-back';await saveManifest(dir,manifest);
+ const result={revision,state:manifest.state,restored:pick('restore'),removed:pick('remove'),skipped:pick('skip'),conflicts,backup};
+ if(conflicts.length)throw new NexusError('E2947','Some files changed after the interrupted apply; they were left untouched. Resolve them, then run rollback again',result);
+ return result;
+}
+// Interrupted or incomplete operations for statusNative.
+export async function pendingPatches(root){
+ let names=[];try{names=(await readdir(join(root,'.a8n','backups'))).filter(n=>/^[0-9a-f]{64}$/.test(n)).sort();}catch(e){if(e.code!=='ENOENT')throw e;}
+ const out=[];for(const revision of names){try{const {manifest}=await readManifest(root,revision);const state=manifest?.state??'pending';if(state==='pending'||state==='rollback-incomplete')out.push({revision,state,files:(manifest?.files??[]).map(f=>({path:f.path,status:f.status}))});}catch{out.push({revision,state:'invalid',files:[]});}}
+ return out;
+}
+
+// Exclusive native-integration lock under .a8n. It records the holder's pid and host.
+// A lock is cleared only when its holder is provably gone: same host and a pid
+// that no longer exists (ESRCH). This lets crash recovery proceed. A live, remote
+// or unreadable holder is never broken (E2811).
+export async function withNativeLock(root,task){
+ const dir=await a8nDir(root),path=join(dir,'native-integration.a8n-edit.lock');
+ let handle;
+ for(let attempt=0;attempt<2&&!handle;attempt++){
+  try{handle=await open(path,'wx',0o600);}
+  catch(e){
+   if(e.code!=='EEXIST')throw e;
+   let holder=null;try{holder=JSON.parse(await readFile(path,'utf8'));}catch{}
+   let dead=false;
+   if(attempt===0&&Number.isInteger(holder?.pid)&&holder.pid>0&&holder.host===hostname()&&holder.pid!==process.pid){try{process.kill(holder.pid,0);}catch(k){dead=k.code==='ESRCH';}}
+   invariant(dead,'E2811','Native integration is locked by another A8N operation; retry after it finishes',{lock:'.a8n/native-integration.a8n-edit.lock'});
+   await unlink(path).catch(x=>{if(x.code!=='ENOENT')throw x;});
+  }
+ }
+ try{await handle.writeFile(JSON.stringify({pid:process.pid,host:hostname()}));return await task();}
+ finally{await handle.close();await rm(path,{force:true});}
 }
 // Line helpers shared with the three-way merge in native-sync.mjs.
 export const splitLines=lines,diffLines=myers;
