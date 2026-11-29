@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { readFile, realpath, lstat, mkdir } from 'node:fs/promises';
+import { readFile, realpath, lstat, mkdir, readdir } from 'node:fs/promises';
 import { resolve, relative, dirname, sep, isAbsolute, join } from 'node:path';
 import { hash, invariant, keys, writeAtomic, NexusError } from './util.mjs';
 import { indexProject, retrieveProject } from './project-index.mjs';
@@ -15,6 +15,7 @@ import { emitExpressHandler } from './native-emit-express.mjs';
 import { emitFastifyHandler } from './native-emit-fastify.mjs';
 import { emitNestSpec, runnerOf } from './native-emit-spec.mjs';
 import { unifiedDiff, registerProvider, safeTarget, writePatch, rollbackPatch, backupDir } from './native-patch.mjs';
+import { readRecord, writeRecord, unwindRecord, merge3 } from './native-sync.mjs';
 const id=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!['constructor','prototype','__proto__','default','services','return','await','class','let','var','const','function','new','import','export','this'].includes(s);
 const fileName=s=>typeof s==='string'&&/^[A-Za-z0-9_@./()-]+\.ts$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
 const modulePath=(from,to)=>{let p=relative(dirname(from),to).split(sep).join('/').replace(/\.ts$/,'.js');return p.startsWith('.')?p:'./'+p;};
@@ -57,39 +58,64 @@ async function format(root,dest,code){
 const featureOf=file=>{const parts=file.split('/');return parts.length>1?parts[parts.length-2].replace(/([a-z0-9])([A-Z])/g,'$1-$2').toLowerCase():undefined;};
 // Claude A's convention evidence (advisory only; explicit plan paths always win).
 const placement=(index,query)=>{try{return typeof projectIndex.suggestPlacement==='function'?projectIndex.suggestPlacement(index,query):null;}catch{return null;}};
-async function previewV2(root,raw){
- const plan=normalizePlan(raw),index=await indexProject(root),config=loadConfig(root),ext=importExtension(config.options);
- const base=createProject(root,new Map(),{config}),{diagnostics,facts}=bindPlan(base,root,plan),review=[];
- const revision=files=>hash({version:2,plan,files:files.map(f=>({path:f.path,status:f.status,before:f.hash?.before??null,after:f.hash.after})),config:config.configText,index:index.files.map(f=>[f.path,f.hash]),typescript:ts.version});
- const failed=()=>({plan:raw,code:'',files:[],diagnostics,review,verification:{passed:false,errors:[],total:diagnostics.length,binding:diagnostics},revision:revision([])});
+const readOrNull=async p=>{try{return await readFile(p,'utf8');}catch(e){if(e.code==='ENOENT')return null;throw e;}};
+// record: an applied-integration record (update mode). Generated files then merge
+// three ways: base = recorded A8N output, ours = file on disk, theirs = new emit.
+async function previewV2(root,raw,{record=null}={}){
+ const plan=normalizePlan(raw);
+ if(!record){
+  const applied=await readRecord(root,plan.file);
+  if(applied){const base=applied.files.find(f=>f.role==='workflow')?.content??'',current=await readOrNull(resolve(root,plan.file));
+   invariant(false,'E2943','An integration is already applied to this file; use updateNative',{file:plan.file,state:current===null?'missing':current===base?'in-sync':'user-edited',...(current!==null&&current!==base?{diff:unifiedDiff(plan.file,base,current)}:{})});}
+ }
+ const index=await indexProject(root),config=loadConfig(root),ext=importExtension(config.options);
+ const base=createProject(root,new Map(),{config}),{diagnostics,facts}=bindPlan(base,root,plan),review=[],conflicts=[],generated=new Map();
+ const revision=files=>hash({version:2,plan,files:files.map(f=>({path:f.path,status:f.status,before:f.hash?.before??null,after:f.hash.after})),config:config.configText,index:index.files.map(f=>[f.path,f.hash]),typescript:ts.version,...(record?{update:record.revision,base:record.files.map(f=>[f.path,f.hash])}:{})});
+ const failed=()=>({plan:raw,code:'',files:[],diagnostics,review,...(record?{conflicts}:{}),verification:{passed:false,errors:[],total:diagnostics.length,binding:diagnostics},revision:revision([])});
  if(diagnostics.length)return failed();
- const dest=await safeTarget(root,plan.file,{exists:false}),formatter=[];
+ const target=async path=>{const current=record?await readOrNull(resolve(root,path)):null;return {dest:await safeTarget(root,path,{exists:current!==null}),current};};
+ const entry=(path,role,current,code,extra)=>{
+  generated.set(path,code);if(current===null)return fileEntry(path,null,code,{role,...extra});
+  const base=record.files.find(f=>f.path===path)?.content;let after=code;
+  if(base===undefined){conflicts.push({path,reason:'NO_BASE'});after=current;}
+  else if(current!==base){const m=merge3(base,current,code);if(m.conflicts.length){conflicts.push(...m.conflicts.map(c=>({path,...c})));after=current;}else after=m.text;}
+  return after===current?null:fileEntry(path,current,after,{role,merged:current!==base,...extra});
+ };
+ const main=await target(plan.file),formatter=[];
  const emitted=plan.target==='nestjs-provider'?emitNestProvider(plan,facts,{ext}):plan.target==='function'?emitFunction(plan,facts,{ext}):plan.target==='fastify-handler'?emitFastifyHandler(plan,facts,{ext}):emitExpressHandler(plan,facts,{ext});
- const main=await format(root,dest,emitted);if(main.formatter)formatter.push(main.formatter);
- const files=[fileEntry(plan.file,null,main.code,{role:'workflow',placement:placement(index,{kind:'workflow',feature:featureOf(plan.file)})})];
+ const mainCode=await format(root,main.dest,emitted);if(mainCode.formatter)formatter.push(mainCode.formatter);
+ const files=[entry(plan.file,'workflow',main.current,mainCode.code,{placement:placement(index,{kind:'workflow',feature:featureOf(plan.file)})})];
  if(plan.module){
   const services=plan.services.map(s=>({name:s.name,className:s.symbol,symbol:facts.services.get(s.name).symbol}));
-  const r=registerProvider(base,root,{module:plan.module,provider:{name:plan.name,file:plan.file},services,ext});
+  const r=registerProvider(base,root,{module:plan.module,provider:{name:plan.name,file:plan.file},services,ext,update:!!record});
   diagnostics.push(...r.diagnostics);
-  if(r.after!==undefined){await safeTarget(root,plan.module.file,{exists:true});const before=base.getSourceFile(resolve(root,plan.module.file)).text;invariant(before===await readFile(resolve(root,plan.module.file),'utf8'),'E2943','Module changed while previewing');files.push(fileEntry(plan.module.file,before,r.after,{role:'module',review:r.review}));review.push(...r.review);}
+  const before=base.getSourceFile(resolve(root,plan.module.file))?.text;
+  if(r.after!==undefined&&r.after!==before){await safeTarget(root,plan.module.file,{exists:true});invariant(before===await readFile(resolve(root,plan.module.file),'utf8'),'E2943','Module changed while previewing');files.push(fileEntry(plan.module.file,before,r.after,{role:'module',review:r.review}));review.push(...r.review);}
  }
  if(plan.spec&&plan.target==='nestjs-provider'){
   let pkg=null;try{pkg=JSON.parse(await readFile(join(root,'package.json'),'utf8'));}catch{}
-  const runner=runnerOf(pkg),suggested=placement(index,{kind:'spec',target:plan.module?.file??plan.services[0].file});
+  const runner=runnerOf(pkg),suggested=placement(index,{kind:'spec',target:plan.module?.file??plan.services[0].file}),path=plan.file.replace(/\.ts$/,'.spec.ts');
   if(!runner)review.push({code:'NO_TEST_RUNNER',reason:'No Jest or Vitest dependency found; no spec generated.'});
   else if(plan.steps.some(s=>s.when))review.push({code:'SPEC_CONDITIONAL',reason:'Conditional plans are verified by the fake-run harness, not a generated spec.'});
-  else{const path=plan.file.replace(/\.ts$/,'.spec.ts'),specDest=await safeTarget(root,path,{exists:false});const spec=await format(root,specDest,emitNestSpec(plan,facts,{ext,runner,file:path}));files.push(fileEntry(path,null,spec.code,{role:'spec',runner,placement:suggested}));}
+  else{const t=await target(path);
+   if(record&&t.current===null&&record.files.some(f=>f.path===path))review.push({code:'SPEC_REMOVED_BY_USER',file:path,reason:'The generated spec was deleted after apply; it is not recreated.'});
+   else{const spec=await format(root,t.dest,emitNestSpec(plan,facts,{ext,runner,file:path}));files.push(entry(path,'spec',t.current,spec.code,{runner,placement:suggested}));}}
  }
- if(diagnostics.length)return failed();
- const overlay=new Map(files.map(f=>[resolve(root,f.path),f.after]));
+ diagnostics.push(...conflicts.map(c=>({code:'MERGE_CONFLICT',file:c.path,...(c.base?{base:c.base}:{reason:c.reason})})));
+ if(diagnostics.length&&!conflicts.length)return failed();
+ const changed=files.filter(Boolean);
+ const overlay=new Map(changed.map(f=>[resolve(root,f.path),f.after]));
  const checked=projectDiagnostics(createProject(root,overlay,{config,oldProgram:base}),root);
- return {plan:raw,code:files[0].after,files,diagnostics,review,...(formatter.length?{formatter:formatter[0]}:{}),verification:{...checked,binding:[]},revision:revision(files)};
+ const code=changed.find(f=>f.role==='workflow')?.after??main.current??generated.get(plan.file);
+ return {plan:raw,code,files:changed,diagnostics,review,...(record?{conflicts,generated:Object.fromEntries(generated)}:{}),...(formatter.length?{formatter:formatter[0]}:{}),verification:{...checked,passed:checked.passed&&!conflicts.length,binding:[]},revision:revision(changed)};
 }
 export async function previewNative(root,plan){
  root=await realpath(root);
  return plan?.version===2?previewV2(root,plan):previewV1(root,plan);
 }
 const lockFile=async root=>{const dir=join(root,'.a8n');await mkdir(dir,{recursive:true,mode:0o700});invariant(await realpath(dir)===dir,'E2945','A8N state directory must not be redirected');return join(dir,'native-integration');};
+const verifyDisk=root=>async()=>projectDiagnostics(createProject(root,new Map(),{config:loadConfig(root)}),root);
+const recordFiles=(files,generated,previous)=>{const out=new Map((previous?.files??[]).map(f=>[f.path,f]));for(const f of files)out.set(f.path,{path:f.path,role:f.role,hash:f.role==='module'?f.hash.after:hash(generated.get(f.path)??f.after),content:generated.get(f.path)??f.after});return [...out.values()];};
 export async function applyNative(root,plan,revision,{onWritten}={}){
  root=await realpath(root);
  if(plan?.version!==2){
@@ -102,14 +128,48 @@ export async function applyNative(root,plan,revision,{onWritten}={}){
   const preview=await previewV2(root,plan);
   invariant(preview.revision===revision,'E2943','Project or plan changed since preview; regenerate and review',{revision:preview.revision});
   invariant(preview.verification.passed,'E2941','Preview did not pass verification');
-  const config=loadConfig(root);
-  const result=await writePatch(root,revision,preview.files,{onWritten,verify:async()=>projectDiagnostics(createProject(root,new Map(),{config:loadConfig(root)}),root)});
-  void config;
+  const result=await writePatch(root,revision,preview.files,{onWritten,verify:verifyDisk(root)});
+  await writeRecord(root,{plan:preview.plan,revision,files:recordFiles(preview.files,new Map())},null);
   return {file:plan.file,files:preview.files.map(f=>({path:f.path,status:f.status,hash:f.hash})),revision,backup:result.backup,verification:result.verification};
  });
 }
+// Re-plan an applied integration. Without a revision this previews a three-way
+// update; with the preview's revision it applies it. User edits are preserved,
+// and overlapping edits are conflicts that block apply. Nothing is overwritten.
+export async function updateNative(root,plan,revision,{onWritten}={}){
+ root=await realpath(root);invariant(plan?.version===2,'E2941','Updates require a version 2 plan');
+ const record=await readRecord(root,plan.file);invariant(record,'E2943','No applied integration for this file; preview and apply it first',{file:plan.file});
+ if(revision===undefined)return previewV2(root,plan,{record});
+ return withWorkflowLock(await lockFile(root),async()=>{
+  const current=await readRecord(root,plan.file),preview=await previewV2(root,plan,{record:current});
+  invariant(preview.revision===revision,'E2943','Project, plan or files changed since preview; regenerate and review',{revision:preview.revision});
+  invariant(!preview.conflicts.length,'E2946','Update conflicts with user edits; resolve them manually',{conflicts:preview.conflicts});
+  invariant(preview.verification.passed,'E2941','Update preview did not pass verification');
+  invariant(preview.files.length,'E2943','Integration is already up to date');
+  const result=await writePatch(root,revision,preview.files,{onWritten,verify:verifyDisk(root)});
+  await writeRecord(root,{plan:preview.plan,revision,files:recordFiles(preview.files,new Map(Object.entries(preview.generated)),current)},current);
+  return {file:plan.file,files:preview.files.map(f=>({path:f.path,status:f.status,hash:f.hash,merged:!!f.merged})),revision,backup:result.backup,verification:result.verification};
+ });
+}
+// Reports each applied integration: in-sync, user-edited, missing or stale-plan.
+// stale-plan re-runs checker binding and emission against the current project.
+export async function statusNative(root){
+ root=await realpath(root);let names=[];
+ try{names=(await readdir(join(root,'.a8n','integrations'))).filter(n=>/^[0-9a-f]{64}\.json$/.test(n)).sort();}catch(e){if(e.code!=='ENOENT')throw e;}
+ const integrations=[];
+ for(const name of names){
+  const record=JSON.parse(await readFile(join(root,'.a8n','integrations',name),'utf8'));
+  const files=[];for(const f of record.files){if(f.role==='module'){files.push({path:f.path,role:f.role,state:'tracked'});continue;}const now=await readOrNull(resolve(root,f.path));files.push({path:f.path,role:f.role,state:now===null?'missing':hash(now)===f.hash?'in-sync':'user-edited'});}
+  let diagnostics=[],changes=[];
+  try{const p=await previewV2(root,record.plan,{record});diagnostics=p.diagnostics.filter(d=>d.code!=='MERGE_CONFLICT');changes=p.files.filter(f=>f.role!=='workflow'||files.find(x=>x.path===f.path)?.state!=='missing').map(f=>f.path);}
+  catch(e){diagnostics=[{code:e.code??'E2941',...(e.details?.code?{detail:e.details.code}:{})}];}
+  const states=files.map(f=>f.state),state=states.includes('missing')?'missing':states.includes('user-edited')?'user-edited':diagnostics.length||changes.length?'stale-plan':'in-sync';
+  integrations.push({file:record.file,revision:record.revision,state,files,diagnostics,changes,stale:diagnostics.length>0||changes.length>0});
+ }
+ return {integrations};
+}
 // Undo an applied v2 revision from .a8n/backups/<revision>/.
-export async function rollbackNative(root,revision){root=await realpath(root);return withWorkflowLock(await lockFile(root),()=>rollbackPatch(root,revision));}
+export async function rollbackNative(root,revision){root=await realpath(root);return withWorkflowLock(await lockFile(root),async()=>{const r=await rollbackPatch(root,revision);await unwindRecord(root,revision,[...r.restored,...r.removed]);return r;});}
 // Discarding a preview never touches the project; an applied revision must be rolled back instead.
 export async function discardNative(root,revision){
  root=await realpath(root);invariant(typeof revision==='string'&&/^[0-9a-f]{64}$/.test(revision),'E2943','Invalid revision');
