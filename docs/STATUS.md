@@ -98,3 +98,16 @@ Includes Claude's baseline retrieval test correction unchanged and stacked UI ch
 ### Explicit test entrypoints
 
 The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursively under test/, excluding fixture applications and generated directories. Tests still explicitly load and compile fixtures. This prevents Node from treating NestJS application decorators and parameter properties as standalone tests and avoids platform-dependent shell globbing. Pending combined CI.
+
+### v0.2.1 Semantic Intelligence (index, symbol graph, retrieval): development candidate
+
+- The project index (v4) uses an in-memory TypeScript program and checker to extract decorators, constructor DI parameters, typed method signatures, DTO class fields, `@Module` metadata and re-exports. It also records call/inject/type/module links, counted conventions and `suggestPlacement`. Cached records are revalidated as untrusted input. A dependency change re-extracts its dependents (Merkle keys over import SCCs).
+- Retrieval is symbol-granular with DI closure, `explain` and optional `feedback` re-ranking. Numbers and weaknesses are in [CONTEXT-RESEARCH.md](CONTEXT-RESEARCH.md#v021-semantic-intelligence-index-symbol-graph-and-retrieval).
+- **Unverified / limits:**
+  - Types from `node_modules` are not resolved: they are printed by name and get no `typeFile`.
+  - Only tsconfig `paths`/`baseUrl` are honoured; `extends`, `references` and other compiler options are ignored.
+  - Diagnostic-code emphasis in `feedback` is not yet driven by the native planner's real repair loop. That wiring belongs to the Native Integration workstream.
+  - The benchmark is small and self-authored, and paraphrase retrieval is weak.
+  - The secret-name filter drops legitimate identifiers containing words such as `token`.
+  - Performance is only sanity-bounded on synthetic files.
+  - On Windows, 17 pre-existing tests outside this workstream fail at 508d554 (path-separator and process issues). Linux CI is the authority.
