@@ -30,3 +30,10 @@ test('inflected and base forms share a stem (cached/cache, priced/price)',()=>{
  assert.equal(rankRepository(files,'cached priced').items[0]?.path,'src/cache.ts');
  assert.equal(rankRepository(files,'caching').items[0]?.path,'src/cache.ts');
 });
+test('test-support files are damped below equally matching source files',()=>{
+ const files=[file('tests/setup/user-request.helper.ts',[fn('createUserRequest')]),file('src/users/create-user.controller.ts',[fn('createUserRequest')])];
+ assert.deepEqual(rankRepository(files,'create user request').items.map(i=>i.path),['src/users/create-user.controller.ts','tests/setup/user-request.helper.ts']);
+ // Damping only lowers the lexical seed; an explicit boost still raises the file.
+ const score=o=>rankRepository(files,'create user request',o).items.find(i=>i.path==='tests/setup/user-request.helper.ts').explain.score;
+ assert.ok(score({boost:['tests/setup/user-request.helper.ts']})>score({}));
+});
