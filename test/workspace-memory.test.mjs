@@ -79,3 +79,25 @@ test('locked writes can be retried and conflicting migration data survives intac
   assert.deepEqual(await readFile(path), successful);
   assert.deepEqual(await revision(ws.file), metadata);
 });
+
+test('explicit output intent survives the bounded history and remains isolated per workflow',async t=>{
+ const ws=await setup(t);
+ await ws.record('a.json',{prompt:'Build for React using JavaScript'});
+ for(let i=0;i<22;i++)await ws.record('a.json',{prompt:'Improve the validation step '+i});
+ const first=await ws.target(undefined,{file:'a.json',includeIndex:false});
+ assert.equal(first.effective.adapter,'react');assert.equal(first.effective.language,'javascript');
+ assert.equal((await ws.history('a.json')).length,20);
+ assert.equal((await ws.target(undefined,{file:'b.json',includeIndex:false})).effective.requestedAdapter,undefined);
+ await ws.record('a.json',{prompt:'Build for Vue'});
+ const second=await ws.target(undefined,{file:'a.json',includeIndex:false});
+ assert.equal(second.effective.adapter,'vue');assert.equal(second.effective.language,'javascript');
+ await ws.record('a.json',{prompt:'Use plain TypeScript'});
+ const third=await ws.target(undefined,{file:'a.json',includeIndex:false});
+ assert.equal(third.effective.adapter,null);assert.equal(third.effective.language,'typescript');
+});
+test('historical ambiguous requests do not block a new explicit output choice',async t=>{
+ const ws=await setup(t);
+ await writeJson(ws.historyFile(hash('a.json')),[{prompt:'Build for React and Vue'}]);
+ await ws.record('a.json',{prompt:'Build for Hono using TypeScript'});
+ assert.equal((await ws.target(undefined,{file:'a.json',includeIndex:false})).effective.adapter,'hono');
+});

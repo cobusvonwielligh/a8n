@@ -233,7 +233,7 @@ async function run(args, promptOverride, sessionContext) {
     const memory = promptHistory(entries, prompt, process.env.A8N_HISTORY_BYTES);
     requireSupportedIntent(prompt);
     reportGeneration('Refreshing local repository symbol index');
-    const target=await ws.target(undefined,{includeIndex:false,prompts:[...entries.map(e=>e.prompt),prompt]});
+    const target=await ws.target(undefined,{includeIndex:false,prompts:[...entries,prompt]});
     reportGeneration('Output target: '+(target.effective.adapter??'core library')+' · '+(target.effective.language??'TypeScript default'));
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
     await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[]),...(opts['max-requests']?['--max-requests',opts['max-requests']]:[]),...(opts['max-concurrency']?['--max-concurrency',opts['max-concurrency']]:[])],prompt,{...memory,target});
@@ -378,7 +378,7 @@ async function run(args, promptOverride, sessionContext) {
       else{
         const entries=await ws.history(f).catch(e=>{if(e.code==='E2800')return [];throw e;});
         if(entries.length){
-          const target=(await ws.target(undefined,{includeIndex:false,prompts:entries.map(e=>e.prompt)})).effective;
+          const target=(await ws.target(undefined,{includeIndex:false,prompts:entries})).effective;
           if(target.requestedAdapter!==undefined)framework=target.adapter??undefined;
         }
       }

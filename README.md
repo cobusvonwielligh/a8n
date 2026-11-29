@@ -32,7 +32,7 @@ CI downloads require a GitHub account. Extract the `a8n-build-node-22` ZIP first
 2. Click **Create starter workflow**, or select your own workflow JSON.
 3. Open the workflow canvas, edit a node and click **Compile**.
 
-Choose detected or manual project context, a native framework adapter and an optional custom system prompt. Configure an AI provider and use Test before sending your first prompt. Connect a dedicated n8n sandbox when needed. Secrets are stored in VS Code SecretStorage.
+Choose detected or manual project context, a framework adapter and an optional custom system prompt. Explicit prompt requirements such as `in the context of React using TypeScript` take precedence for that workflow. The standalone compiler supports Express, Fastify, Next.js, Hono, React, Vue and Svelte adapters in JS/TS; frontend adapters use caller-provided transport and do not generate full UI components. Native repository integration still requires verified TypeScript declarations. Configure an AI provider and use Test before sending your first prompt. Connect a dedicated n8n sandbox when needed. Secrets are stored in VS Code SecretStorage.
 
 ### Terminal
 

@@ -46,6 +46,13 @@ try{
     .replace('interface OrderInput','interface Error').replace('interface OrderQuote','interface Array'));
   run('context-globals-build',node,[cli,'build',example,'--out',join(ctx,'collision'),'--contract',join(ctx,'collision.json')]);
   run('context-globals-typecheck',tsc,['--strict','--noEmit','--module','NodeNext','--target','ES2022',join(ctx,'collision','context.ts')]);
+  // Offline proof intentionally uses a minimal React declaration fixture.
+  // The installed-VSIX browser proof separately uses pinned real React and @types/react.
+  const reactTypes=join(ctx,'node_modules','react');
+  mkdirSync(reactTypes,{recursive:true});
+  writeFileSync(join(reactTypes,'package.json'),'{"name":"react","type":"module","exports":{".":{"types":"./index.d.ts"}}}');
+  writeFileSync(join(reactTypes,'index.d.ts'),'export declare function useCallback<T extends (...args: never[]) => unknown>(callback:T,deps:readonly unknown[]):T;');
+  report.reactTypecheck='offline signature fixture; real declarations and runtime verified separately by canvas CI';
   for(const framework of adapterFrameworks){
     const dir=join(ctx,framework);
     run('framework-'+framework+'-build',node,[cli,'build',example,'--out',dir,'--framework',framework]);

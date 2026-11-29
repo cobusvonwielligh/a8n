@@ -222,10 +222,16 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
                                 cwd=workspace, check=True, timeout=60, capture_output=True, text=True)
         manifest = json.loads(result.stdout)["manifest"]
         assert manifest["framework"] == tech, manifest
+        # Check against the actual framework dependencies installed above, rather
+        # than the offline signature fixture used in the packaging proof.
+        subprocess.run(["node", str(engine / "node_modules/typescript/bin/tsc"),
+                        "--strict", "--noEmit", "--skipLibCheck", "--target", "ES2022",
+                        "--module", "NodeNext", "--moduleResolution", "NodeNext",
+                        str(output / "integration.ts")], cwd=workspace, check=True, timeout=60)
         case = next(x for x in report["cases"] if x["framework"].lower() == tech)
         case["standalone"] = {"typescript": hashlib.sha256((output / "integration.ts").read_bytes()).hexdigest(),
                               "javascript": hashlib.sha256((output / "integration.mjs").read_bytes()).hexdigest(),
-                              "browser": False}
+                              "realFrameworkTypecheck": True, "browser": False}
     save()
     # Compile a real Svelte component with the installed Svelte compiler.
     subprocess.run(["node", "--input-type=module", "-e",

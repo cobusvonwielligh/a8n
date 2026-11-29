@@ -3,7 +3,7 @@ import { resolve, relative, isAbsolute, sep, join } from 'node:path';
 import { invariant, readJson, writeJson, isObject, hash } from './util.mjs';
 import { indexProject } from './project-index.mjs';
 import { providerNames } from './providers.mjs';
-import { defaultTarget, validateTarget, detectTechnologies, resolvePromptTarget, technologyCatalog } from './repo-target.mjs';
+import { defaultTarget, validateTarget, detectTechnologies, collectPromptIntent, resolvePromptTarget, technologyCatalog } from './repo-target.mjs';
 
 export async function workspaceFile(root, file) {
   const base = await realpath(root), candidate = await realpath(resolve(base, file));
@@ -105,7 +105,9 @@ export class Workspace {
         delete feature.prompts;
         await writeJson(this.file, state);
       }
-      const next = [...entries, {prompt,workflowHash,provider,model,teamSize,at:new Date().toISOString()}].slice(-20);
+      const outputIntent=collectPromptIntent([...entries,prompt]);
+      const explicit=outputIntent.adapter!==undefined||outputIntent.language!==undefined;
+      const next = [...entries, {prompt,workflowHash,provider,model,teamSize,at:new Date().toISOString(),...(explicit?{outputIntent}:{})}].slice(-20);
       await writeJson(path, next);
       return {recorded:true,count:next.length};
     });
@@ -115,7 +117,7 @@ export class Workspace {
     const config=validateTarget((await this.read()).target??defaultTarget());
     const detected=await detectTechnologies(this.root);
     const index=includeIndex?await indexProject(this.root):null;
-    const requirements=prompts??(file?await this.history(file).then(entries=>entries.map(e=>e.prompt)).catch(e=>{if(e.code==='E2800')return [];throw e;}):[]);
+    const requirements=prompts??(file?await this.history(file).catch(e=>{if(e.code==='E2800')return [];throw e;}):[]);
     return {config,detected,index:index?.stats??null,effective:resolvePromptTarget(config,detected,requirements),catalog:technologyCatalog.map(({id,label,category})=>({id,label,category}))};
   }
   async status(){

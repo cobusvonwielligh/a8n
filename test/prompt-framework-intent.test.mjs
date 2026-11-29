@@ -86,6 +86,17 @@ test('all standalone frameworks emit parseable JS and strictly typechecked TS ac
     const callback=make(async input=>({status:200,body:input}));
     assert.deepEqual(await callback(body),{status:200,body});
     await assert.rejects(make(async()=>{throw Error('transport failed');})(body),/transport failed/);
+   }else{
+    const module=await import(pathToFileURL(join(out,'integration.mjs')).href);
+    const invoke=async body=>{
+     if(framework==='express')return module.handleWorkflow({body},{status:status=>({json:value=>({status,body:value})})});
+     if(framework==='fastify')return module.handleWorkflow({body},{code:status=>({send:value=>({status,body:value})})});
+     const response=await (framework==='next'?module.POST(new Request('http://localhost/',{method:'POST',body:JSON.stringify(body)})):module.handleWorkflow({req:{json:async()=>body}}));
+     return {status:response.status,body:await response.json()};
+    };
+    assert.deepEqual(await invoke({amount:1500}),{status:200,body:{amount:1500,discount:150,total:1350}});
+    assert.equal((await invoke(null)).status,400);
+    assert.equal((await invoke({amount:'bad'})).status,422);
    }
   }
  }

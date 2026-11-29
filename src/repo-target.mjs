@@ -144,14 +144,33 @@ export function promptTargetIntent(prompt){
  invariant(!languages.some(l=>l==='tsx'||l==='jsx'),'E2820','Component JSX/TSX output is not supported; request a React hook in JavaScript or TypeScript',{reason:'unsupported-component'});
  return {adapter:adapters[0],language:languages[0]};
 }
-export function resolvePromptTarget(settings,detected,prompts=[]){
- const effective=effectiveTarget(settings,detected);
+// Each new history entry carries forward resolved explicit choices so trimming
+// the bounded prompt log cannot erase the framework/language. Historical entries
+// from older releases are advisory: skip ambiguous/unsupported legacy requests.
+export function collectPromptIntent(prompts=[]){
  let adapter,language;
  for(const prompt of [...prompts].reverse()){
   if(adapter!==undefined&&language!==undefined)break;
-  const requested=promptTargetIntent(prompt);
+  let requested;
+  if(typeof prompt==='string')requested=promptTargetIntent(prompt);
+  else if(isObject(prompt)){
+   if(isObject(prompt.outputIntent)){
+    requested=prompt.outputIntent;
+   }else{
+    try{requested=promptTargetIntent(prompt.prompt);}catch(error){if(error.code==='E2820')continue;throw error;}
+   }
+   requested={
+    adapter:requested.adapter==='none'||adapterFrameworks.includes(requested.adapter)?requested.adapter:undefined,
+    language:['javascript','typescript'].includes(requested.language)?requested.language:undefined
+   };
+  }else continue;
   adapter??=requested.adapter;language??=requested.language;
  }
+ return {adapter,language};
+}
+export function resolvePromptTarget(settings,detected,prompts=[]){
+ const effective=effectiveTarget(settings,detected);
+ const {adapter,language}=collectPromptIntent(prompts);
  if(adapter!==undefined){
   invariant(adapter==='none'||adapterFrameworks.includes(adapter),'E2821','Requested framework has no standalone adapter; choose a supported target or use project-native integration',{reason:'unsupported-framework'});
   effective.adapter=adapter==='none'?null:adapter;
