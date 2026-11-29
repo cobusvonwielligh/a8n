@@ -26,7 +26,7 @@ Create and revise
 Inspect and deliver
   a8n check FILE                            Check compiler compatibility
   a8n inspect FILE                          Inspect graph and compatibility
-  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono] [--format auto|prettier|none] [--diff]
+  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono|react|vue|svelte] [--format auto|prettier|none] [--diff]
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
@@ -197,7 +197,7 @@ async function run(args, promptOverride, sessionContext) {
       print({stats:index.stats,engine:evidence.engine,bytes:evidence.bytes,items:evidence.items});return;
     }
     if(action==='status'){print(await ws.status());return;}
-    if(action==='target'){invariant(!opts.stdin||opts.yes,'E2403','Use --stdin --yes to save context settings');print(await ws.target(opts.stdin?JSON.parse(await stdinText(64000)):undefined));return;}
+    if(action==='target'){invariant(!opts.stdin||opts.yes,'E2403','Use --stdin --yes to save context settings');print(await ws.target(opts.stdin?JSON.parse(await stdinText(64000)):undefined,{file}));return;}
     if (action === 'cache-clear') {
       await modelCache({ ...process.env, A8N_MODEL_CACHE: 'clear' }, process.cwd())(null);
       print({ cleared: true });
@@ -228,10 +228,11 @@ async function run(args, promptOverride, sessionContext) {
     const provider=opts.provider??profile.provider??process.env.A8N_PROVIDER, model=opts.model??profile.model??process.env.A8N_MODEL;
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
-    const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
+    const entries=await ws.history(selected.relative);
+    const memory = promptHistory(entries, prompt, process.env.A8N_HISTORY_BYTES);
     requireSupportedIntent(prompt);
     reportGeneration('Refreshing local repository symbol index');
-    const target=await ws.target(undefined,{includeIndex:false});
+    const target=await ws.target(undefined,{includeIndex:false,prompts:[...entries.map(e=>e.prompt),prompt]});
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
     await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[]),...(opts['max-requests']?['--max-requests',opts['max-requests']]:[]),...(opts['max-concurrency']?['--max-concurrency',opts['max-concurrency']]:[])],prompt,{...memory,target});
     try{await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});}catch{reportGeneration('Workflow saved, but local prompt history could not be recorded. Check workspace permissions.');}return;
@@ -358,7 +359,7 @@ async function run(args, promptOverride, sessionContext) {
   if (cmd === 'check') { const ir = analyse(await readJson(f)); if (human) summary('Compatible', ir.name + ' · POST /' + ir.graph.path);
     else print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
   if (cmd === 'build') {
-    const framework=opts.framework==='auto'?(await new Workspace().target()).effective.adapter??undefined:opts.framework;
+    const framework=opts.framework==='auto'?(await new Workspace().target(undefined,{includeIndex:false,file:f})).effective.adapter??undefined:opts.framework;
     const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', framework, format:opts.format??'none', diff:opts.diff });
     if (opts.diff) process.stdout.write(build.patch);
     else if (human) summary('Built', Object.keys(build.manifest.artifacts).length + ' artifacts → ' + build.output);

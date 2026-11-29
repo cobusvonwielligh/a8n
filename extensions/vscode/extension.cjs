@@ -260,7 +260,7 @@ function activate(context) {
     const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await vscode.window.showTextDocument(vscode.Uri.file(first));
   }
   async function compileSelected(f){
-    const target=JSON.parse(await cli(['workspace','target']));
+    const target=JSON.parse(await cli(['workspace','target',f]));
     const format=vscode.workspace.getConfiguration('a8nexus').get('formatWithProjectPrettier',true)?'auto':'none';
     const file=await contained(f);
     const args=['build',file,'--format',format,...(target.effective.adapter?['--framework',target.effective.adapter]:[])];

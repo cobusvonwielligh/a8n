@@ -3,7 +3,7 @@ import { resolve, relative, isAbsolute, sep, join } from 'node:path';
 import { invariant, readJson, writeJson, isObject, hash } from './util.mjs';
 import { indexProject } from './project-index.mjs';
 import { providerNames } from './providers.mjs';
-import { defaultTarget, validateTarget, detectTechnologies, effectiveTarget, technologyCatalog } from './repo-target.mjs';
+import { defaultTarget, validateTarget, detectTechnologies, resolvePromptTarget, technologyCatalog } from './repo-target.mjs';
 
 export async function workspaceFile(root, file) {
   const base = await realpath(root), candidate = await realpath(resolve(base, file));
@@ -110,12 +110,13 @@ export class Workspace {
       return {recorded:true,count:next.length};
     });
   }
-  async target(settings,{includeIndex=true}={}){
+  async target(settings,{includeIndex=true,file,prompts}={}){
     if(settings!==undefined)await this.update(s=>{s.target=validateTarget(settings);return s.target;});
     const config=validateTarget((await this.read()).target??defaultTarget());
     const detected=await detectTechnologies(this.root);
     const index=includeIndex?await indexProject(this.root):null;
-    return {config,detected,index:index?.stats??null,effective:effectiveTarget(config,detected),catalog:technologyCatalog.map(({id,label,category})=>({id,label,category}))};
+    const requirements=prompts??(file?await this.history(file).then(entries=>entries.map(e=>e.prompt)).catch(e=>{if(e.code==='E2800')return [];throw e;}):[]);
+    return {config,detected,index:index?.stats??null,effective:resolvePromptTarget(config,detected,requirements),catalog:technologyCatalog.map(({id,label,category})=>({id,label,category}))};
   }
   async status(){
     const s = await this.read();

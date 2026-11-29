@@ -76,3 +76,20 @@ for(const good of [true,false])test('Anthropic-shaped example generation test '+
  if(good){assert.equal(result.code,0,result.stderr);assert.equal(JSON.parse(result.stdout).exampleVerified,true);}
  else{assert.notEqual(result.code,0);assert.match(result.stderr,/E2204/);}
 });
+
+test('actual prompt request and subsequent auto build honor React and JavaScript over repository defaults',async t=>{
+ const dir=await project(t),file=join(dir,'workflow.json'),ws=new Workspace(dir);await writeFile(file,example);await ws.select(file);
+ await ws.target({mode:'manual',language:'typescript',adapter:'express',technologies:['express'],systemPrompt:''});
+ const draft=JSON.parse(example);draft.name='React workflow';let requests=[];
+ const server=createServer(async(req,res)=>{let body='';for await(const chunk of req)body+=chunk;requests.push(JSON.parse(body));res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(draft)}}]}));});
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>{server.closeAllConnections();server.close();});
+ const result=await run(dir,['prompt','--yes','--prompt','Generate a discount workflow in the context of React using JavaScript','--provider','ollama','--model','test-model','--team-size','1','--base-url','http://127.0.0.1:'+server.address().port],{A8N_MODEL_CACHE:'off'});
+ assert.equal(result.code,0,result.stderr);
+ const target=JSON.parse(requests[0].messages[1].content).context.project;
+ assert.equal(target.adapter,'react');assert.equal(target.language,'javascript');
+ const saved=await ws.target(undefined,{file,includeIndex:false});assert.equal(saved.effective.adapter,'react');assert.equal(saved.effective.language,'javascript');
+ const built=await run(dir,['build',file,'--framework','auto','--out',join(dir,'generated')]);assert.equal(built.code,0,built.stderr);
+ assert.equal(JSON.parse(built.stdout).manifest.framework,'react');
+ assert.match(await readFile(join(dir,'generated/integration.mjs'),'utf8'),/useCallback/);
+ assert.equal((await ws.target(undefined,{includeIndex:false})).effective.adapter,'express');
+});
