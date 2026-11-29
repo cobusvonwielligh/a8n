@@ -77,6 +77,7 @@ def exercise_prompt(page, sidebar, workspace):
         sidebar.locator("#roles").select_option("generate")
         sidebar.locator("#send").click()
         expect(sidebar.locator("#error")).to_contain_text("E2000", timeout=30000)
+        expect(sidebar.locator("#recovery-hint")).to_contain_text("credentials")
         expect(prompt).to_have_value("Rename this workflow Installed extension first prompt.")
         assert file.read_bytes() == original
         expect(sidebar.locator("#send")).to_be_enabled()
@@ -89,6 +90,7 @@ def exercise_prompt(page, sidebar, workspace):
             page.screenshot(path=Path(evidence) / "prompt-loading.png")
         release.set()
         expect(sidebar.locator("#result")).to_contain_text("Workflow updated.", timeout=30000)
+        expect(sidebar.locator("#recovery-hint")).to_be_hidden()
         expect(prompt).to_have_value("")
         assert json.loads(file.read_text())["name"] == candidate["name"]
         assert len(requests) == 2 and all(p == "/v1/chat/completions" for p, _ in requests)
@@ -218,6 +220,8 @@ def exercise(page, workspace):
     picker.get_by_text("Keep current AI setup", exact=True).click()
     expect(sidebar.locator("#result")).to_contain_text("Setup saved", timeout=30000)
     expect(sidebar.locator("#run-mode")).to_have_text("Local execution")
+    expect(sidebar.locator("#current-workflow")).to_be_visible()
+    expect(sidebar.locator("#workflow-hint")).to_contain_text("Local execution")
     sidebar.locator('button[data-action="run"]').click()
     canvas = webview(page, "#nodes")
     expect(canvas.locator("#execution-panel")).to_be_visible()

@@ -148,7 +148,7 @@ function activate(context) {
     const teamSize=size??1;if(![1,5,10].includes(teamSize))return;
     const rounds=teamSize===1?1:2;if(!rounds)return;
     const configured=JSON.parse(await cli(['workspace','profile','--provider',provider,'--model',model.trim(),'--team-size',String(teamSize),'--rounds',String(rounds)]));
-    setModelLabel(configured);result('AI profile saved. Use Test to check the model connection.');return configured;
+    setModelLabel(configured);result('AI profile saved. Use More actions → Model and prompts → Test AI connection to verify it.');return configured;
   }
   async function setup(){
     const settings=await setupWizard({window:vscode.window,current:context.workspaceState.get('executionDefaults'),configureModel:profile,configureRemote:configure});
@@ -322,7 +322,7 @@ function activate(context) {
         const created=JSON.parse(await cli(['start']));
         const file=await contained(path.resolve(root(),created.selected));
         await context.workspaceState.update('workflow',file);
-        result('Starter workflow ready. Open workflow canvas to edit, or Compile TypeScript to build. No AI key or n8n connection required.');
+        result('Starter workflow ready. Open Canvas to edit or Run workflow to test locally. No AI key or n8n connection required.');
         return;
       }
       if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback','integrationSourceGraph'].includes(name)){await integrationAction(name);return;}
