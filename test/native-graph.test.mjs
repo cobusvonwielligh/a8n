@@ -87,3 +87,40 @@ test('v2 previews carry the checker-annotated graph for the canvas',async t=>{
  assert.deepEqual(p.graph.nodes.map(n=>[n.id,n.typeText]),[['input',undefined],['validated','ValidatedOrder'],['check',undefined],['paid','PaymentReceipt'],['return','ValidatedOrder']]);
  assert.deepEqual((await graphToPlan(p.graph,root)).plan,normalizePlan({...small(),spec:false}));
 });
+
+// Canvas edits with independently written expected plans (not derived from planGraph output).
+const META={version:2,target:'nestjs-provider',name:'OrderWorkflow',file:'src/orders/order.workflow.ts',input:{file:'src/orders/dto/create-order.dto.ts',symbol:'CreateOrderDto'},services:svc,spec:true};
+test('graph mutation: adding a call node between steps yields the expected plan',async()=>{
+ const g=planGraph(small());
+ g.nodes.splice(2,0,{id:'audit',kind:'call',label:'payments.refund',service:'payments',method:'refund',arity:1,literals:[{port:'arg:0',value:'audit-trail'}]});
+ g.edges=g.edges.map(e=>e.port==='next'&&e.from==='validated'?{...e,to:'audit'}:e);g.edges.push({from:'audit',to:'check',port:'next'});
+ const r=await graphToPlan(g);assert.deepEqual(r.diagnostics,[]);
+ assert.deepEqual(r.plan,{...META,steps:[
+  {id:'validated',service:'orders',method:'validate',args:[{ref:'input',path:[]}]},
+  {id:'audit',service:'payments',method:'refund',args:[{literal:'audit-trail'}]},
+  {id:'check',when:{left:{ref:'validated',path:['subtotal']},op:'>',right:{literal:0}},then:[{id:'paid',service:'payments',method:'charge',args:[{ref:'validated',path:['subtotal']},{literal:'EUR'},{ref:'input',path:['customerId']}]}]}],
+  returns:{ref:'validated',path:[]}});
+});
+test('graph mutation: removing a guard and its branch, and replacing a data edge with a literal',async()=>{
+ const g=planGraph(small());
+ g.nodes=g.nodes.filter(n=>!['check','paid'].includes(n.id));g.edges=g.edges.filter(e=>![e.from,e.to].some(x=>['check','paid'].includes(x)));g.edges.push({from:'validated',to:'return',port:'next'});
+ const removed=await graphToPlan(g);assert.deepEqual(removed.diagnostics,[]);
+ assert.deepEqual(removed.plan,{...META,steps:[{id:'validated',service:'orders',method:'validate',args:[{ref:'input',path:[]}]}],returns:{ref:'validated',path:[]}});
+ const lit=planGraph(small());lit.edges=lit.edges.filter(e=>!(e.to==='paid'&&e.port==='arg:2'));lit.nodes.find(n=>n.id==='paid').literals.push({port:'arg:2',value:'walk-in'});
+ const r=await graphToPlan(lit);assert.deepEqual(r.diagnostics,[]);
+ assert.deepEqual(r.plan.steps[1].then[0],{id:'paid',service:'payments',method:'charge',args:[{ref:'validated',path:['subtotal']},{literal:'EUR'},{literal:'walk-in'}]});
+});
+test('graph mutation: reordering top-level steps and moving a call between branches',async()=>{
+ const base={...small(),steps:[small().steps[0],{id:'other',service:'orders',method:'validate',args:[{ref:'input',path:[]}]},small().steps[1]]};
+ const g=planGraph(base);
+ g.edges=g.edges.map(e=>e.port!=='next'?e:e.from==='input'?{...e,to:'other'}:e.from==='other'?{...e,to:'validated'}:e.from==='validated'?{...e,to:'check'}:e);
+ g.edges=g.edges.map(e=>e.port==='then'&&e.to==='paid'?{...e,port:'else'}:e);
+ const r=await graphToPlan(g);assert.deepEqual(r.diagnostics,[]);
+ assert.deepEqual(r.plan,{...META,steps:[
+  {id:'other',service:'orders',method:'validate',args:[{ref:'input',path:[]}]},
+  {id:'validated',service:'orders',method:'validate',args:[{ref:'input',path:[]}]},
+  {id:'check',when:{left:{ref:'validated',path:['subtotal']},op:'>',right:{literal:0}},then:[],else:[{id:'paid',service:'payments',method:'charge',args:[{ref:'validated',path:['subtotal']},{literal:'EUR'},{ref:'input',path:['customerId']}]}]}],
+  returns:{ref:'validated',path:[]}});
+ const back=structuredClone(g);back.edges=back.edges.map(e=>e.to==='other'&&e.port==='arg:0'?{...e,from:'validated'}:e);
+ assert.deepEqual((await graphToPlan(back)).diagnostics[0],{code:'CYCLE',node:'other',port:'arg:0',from:'validated'},'reordering below a dependency is a cycle');
+});
