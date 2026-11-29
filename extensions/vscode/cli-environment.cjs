@@ -46,7 +46,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2947: 'Rollback refused because an applied file or backup changed. Your current edits were not intentionally overwritten.',
     E2940: 'Native integration could not be verified. Check indexed declarations, target path and TypeScript project errors. No existing files were overwritten.',
     E2930: 'Project index unavailable. Check workspace access and local Git/TypeScript installation.',
-    E2931: 'The requested action needs an actual external integration, which this native compiler does not yet support. No workflow was replaced. Preparing a payload is not equivalent to performing the action.',
+    E2931: 'The standalone workflow compiler cannot perform external actions. Select Use my existing code to plan against your typed API, repository or store. No workflow was replaced. Preparing a payload is not equivalent to performing the action.',
     E2920: 'Enter a valid JSON object up to 256 KiB.',
     E2921: 'Input did not match the compiled workflow contract.',
     E2922: 'Select a running or waiting execution belonging to this workflow. Refresh history to confirm its current status.',
@@ -107,6 +107,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     'artifact-conflict':'An existing output file was modified or is not managed by A8N.'
   };
   const reason=diagnostic?.details?.reason;
+  if(code==='E2940'&&reason==='native-typescript-required')hint='Project-native integration requires TypeScript declarations. Native JavaScript integration is not supported yet; select a TypeScript project with typed API and store bindings.';
   const targetHints={'ambiguous-framework':'Specify one output framework in the prompt.', 'ambiguous-language':'Specify JavaScript or TypeScript, not both.', 'unsupported-component':'JSX and TSX component output is not supported. Request a React hook in JavaScript or TypeScript.', 'unsupported-framework':'This framework has no standalone adapter. Choose a supported framework or use project-native integration.'};
   if(['E2820','E2821'].includes(code)&&typeof reason==='string'&&Object.hasOwn(targetHints,reason))hint=targetHints[reason];
   const recoverable=command==='build'&&['E2300','E2600','E2821'].includes(code)&&typeof reason==='string'&&Object.hasOwn(recoveryReasons,reason);

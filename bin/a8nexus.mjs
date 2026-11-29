@@ -9,6 +9,8 @@ import { planNative, previewNative, applyNative, rollbackNative, discardNative, 
 import { graphToPlan } from '../src/native-graph.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
+import { promptRoute } from '../src/intent.mjs';
+import { detectTechnologies } from '../src/repo-target.mjs';
 import { defaultTarget, promptTargetIntent, resolvePromptTarget } from '../src/repo-target.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
 import { readJson, writeJson, invariant, hash } from '../src/util.mjs';
@@ -48,6 +50,7 @@ Workspace and editor
   a8n workspace select FILE                 Select a workflow for CLI and VS Code
   a8n workspace index                       Refresh local architecture index
   a8n workspace evidence --stdin             Inspect relevant repository context locally
+  a8n workspace prompt-route --stdin         Select a generation mode locally
   a8n workspace status                      Show profile and current workflow
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
   a8n workspace cache-clear                 Clear local provider responses
@@ -189,6 +192,13 @@ async function run(args, promptOverride, sessionContext) {
     const ws=new Workspace();const [action,file]=rest;
     if(action==='select'){invariant(file,'E2400','Workflow file required');print(await ws.select(file));return;}
     if(action==='index'){const index=await indexProject();print(index.stats);return;}
+    if(action==='prompt-route'){
+      invariant(opts.stdin,'E2400','Use workspace prompt-route --stdin');
+      const prompt=await stdinText(400000,generation.signal);
+      invariant(prompt.trim()&&prompt.length<=100000,'E2400','Supply a nonempty prompt up to 100000 characters');
+      const state=await ws.read();
+      print(promptRoute(prompt,state.target??defaultTarget(),await detectTechnologies()));return;
+    }
     if(action==='evidence'){
       invariant(opts.stdin,'E2400','Use workspace evidence --stdin');
       const prompt=await stdinText(400000,generation.signal);
@@ -245,7 +255,7 @@ async function run(args, promptOverride, sessionContext) {
     const profile=state.profile??{};
     const prompt=await stdinText(400000,generation.signal);
     const provider=createProvider({provider:opts.provider??profile.provider??process.env.A8N_PROVIDER,model:opts.model??profile.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],onProgress:reportGeneration});
-    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration,expand:opts['expand-query']===true,target:state.target}));return;
+    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration,expand:opts['expand-query']===true,target:state.target,requiredFramework:opts.framework}));return;
   }
   if(cmd==='integration'){
     if(rest[0]==='status'){print(await statusNative(process.cwd()));return;}

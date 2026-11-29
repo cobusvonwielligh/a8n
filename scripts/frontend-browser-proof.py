@@ -162,8 +162,13 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             p = plans[tech]
             file = workspace / p["file"]
             assert not file.exists()
-            sidebar.locator("#roles").select_option("integrate")
-            sidebar.locator("#prompt").fill("Frontend proof " + tech + ": checkout using CheckoutInput and CheckoutApi")
+            # React exercises automatic routing through the normal composer;
+            # Vue and Svelte retain explicit integration-mode coverage.
+            sidebar.locator("#roles").select_option("generate" if tech == "react" else "integrate")
+            requirement = "Frontend proof " + tech + ": checkout using CheckoutInput and CheckoutApi"
+            if tech == "react":
+                requirement += "; call the external API to submit the checkout"
+            sidebar.locator("#prompt").fill(requirement)
             count = len(requested)
             sidebar.locator("#send").click()
             expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=60000)
