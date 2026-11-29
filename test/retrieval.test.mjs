@@ -25,3 +25,8 @@ test('graph ranking is deterministic, handles cycles, and enforces context budge
  assert.deepEqual(a,rankRepository(files,'orders',{maxBytes:500}));
  assert.equal(rankRepository(files,'unmatched').items.length,0);
 });
+test('inflected and base forms share a stem (cached/cache, priced/price)',()=>{
+ const files=[file('src/cache.ts',[fn('cachePrice')]),file('src/other.ts',[fn('unrelated')])];
+ assert.equal(rankRepository(files,'cached priced').items[0]?.path,'src/cache.ts');
+ assert.equal(rankRepository(files,'caching').items[0]?.path,'src/cache.ts');
+});

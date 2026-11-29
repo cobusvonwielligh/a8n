@@ -18,7 +18,7 @@ const split=w=>w.replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').replace(/([a-z0-9])([A
 // camelCase/snake_case parts plus the joined compound, so 'WhatsApp' also matches 'whatsapp'.
 const terms=s=>(String(s??'').match(/[A-Za-z][A-Za-z0-9]*/g)??[]).flatMap(w=>{const p=split(w);return p.length>1&&w.length<=40?[...p,w.toLowerCase()]:p;});
 // Light stemming: plural, -ing, -ed, -ment/-ation are folded to a shared stem.
-const normalized=w=>{if(w.length>4&&w.endsWith('ies'))return w.slice(0,-3)+'y';if(w.length>5&&w.endsWith('ing'))w=w.slice(0,-3);else if(w.length>4&&w.endsWith('ed'))w=w.slice(0,-2);else if(w.length>4&&w.endsWith('s')&&!w.endsWith('ss'))w=w.slice(0,-1);if(w.length>6&&w.endsWith('ment'))w=w.slice(0,-4);else if(w.length>6&&w.endsWith('ation'))w=w.slice(0,-5);else if(w.length>5&&w.endsWith('e'))w=w.slice(0,-1);return w;};
+const normalized=w=>{if(w.length>4&&w.endsWith('ies'))return w.slice(0,-3)+'y';if(w.length>5&&w.endsWith('ing'))w=w.slice(0,-3);else if(w.length>4&&w.endsWith('ed'))w=w.slice(0,-2);else if(w.length>4&&w.endsWith('s')&&!w.endsWith('ss'))w=w.slice(0,-1);if(w.length>6&&w.endsWith('ment'))w=w.slice(0,-4);else if(w.length>6&&w.endsWith('ation'))w=w.slice(0,-5);else if(w.length>4&&w.endsWith('e'))w=w.slice(0,-1);return w;};
 const tokens=s=>terms(s).filter(w=>!stop.has(w)).map(normalized).filter(w=>w.length>1&&!stop.has(w));
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const params=ps=>(ps??[]).flatMap(p=>[p.name,p.type,p.typeText]);
@@ -31,7 +31,7 @@ const r4=x=>Math.round(x*1e4)/1e4;
 function documents(files){
  const docs=[];
  for(const f of files){
-  docs.push({id:f.path,file:f.path,kind:'file',words:[...tokens(f.path).flatMap(w=>[w,w,w]),...(f.architecture?.roles??[]).flatMap(r=>tokens(r.pattern+' '+(r.symbol??''))),...(f.architecture?.stores??[]).flatMap(s=>tokens(s.name+' '+s.fields.map(x=>x.name).join(' '))),...(f.reexports??[]).flatMap(r=>tokens(r.name)),...(f.symbols??[]).flatMap(s=>tokens(symbolText(s)))]});
+  docs.push({id:f.path,file:f.path,kind:'file',words:[...tokens(f.path).flatMap(w=>[w,w,w]),...(f.architecture?.roles??[]).flatMap(r=>tokens(r.pattern+' '+(r.symbol??''))),...(f.architecture?.stores??[]).flatMap(s=>tokens(s.name+' '+s.fields.map(x=>x.name).join(' '))),...(f.reexports??[]).flatMap(r=>tokens(r.name)),...(f.architecture?.routes??[]).flatMap(r=>tokens(r.path)),...(f.architecture?.hooks??[]).flatMap(tokens),...(f.architecture?.plugins??[]).flatMap(tokens),...(f.symbols??[]).flatMap(s=>tokens(symbolText(s)))]});
   for(const s of f.symbols??[]){
    const id=f.path+'#'+s.name;
    docs.push({id,file:f.path,kind:s.kind,name:s.name,module:!!s.module,words:[...tokens(s.name).flatMap(w=>[w,w,w]),...tokens(symbolText({...s,name:''})).flatMap(w=>[w])]});
