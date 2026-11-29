@@ -1,3 +1,4 @@
+import { requireSupportedIntent } from './intent.mjs';
 import { systemGuidance } from './repo-target.mjs';
 import { analyse, compile } from './compiler.mjs';
 import { synthesize } from './providers.mjs';
@@ -32,6 +33,7 @@ function validateRole(role, text) {
 // Five distinct role invocations, with two independent parallel stages. Model responses
 // are proposals, never commands. Neither role can execute tools or write files.
 export async function synthesizeTeam(provider, { prompt, example, existing, context, systemPrompt = '', signal, onStage = () => {}, providers = {}, rounds = 1, acceptanceFixtures, teamSize = 5 }) {
+  requireSupportedIntent(prompt);
   invariant(typeof prompt === 'string' && prompt.trim(), 'E2500', 'Requirements are required');
   invariant(Number.isInteger(rounds) && rounds >= 1 && rounds <= 5, 'E2500', 'Repair rounds must be 1–5');
   invariant([5,10].includes(teamSize), 'E2500', 'Team size must be 5 or 10');
@@ -65,7 +67,7 @@ export async function synthesizeTeam(provider, { prompt, example, existing, cont
   analyse(workflow);
   const [workflowReview, integrationReview, ...extraReviews] = await Promise.all([
     ask('workflow-reviewer', 'Review workflow correctness against requirements; return {approved:boolean, findings:string[]}. Reject material defects.', { ...brief, workflow, fixtures }),
-    ask('integration-reviewer', 'Review scope, architectural fit and unsafe assumptions. Context is metadata only; do not claim actual integration. Return {approved:boolean, findings:string[]}.', { ...brief, workflow, plan }),
+    ask('integration-reviewer', 'Review scope, architectural fit and unsafe assumptions. Check every requested effect. A payload is not an external action. Repository declarations are metadata, not verified service bindings; do not claim actual integration. Return {approved:boolean, findings:string[]}.', { ...brief, workflow, plan }),
     ...(teamSize===10?extraTeamRoles.map(role=>ask(role,extraInstructions[role]+' Return {approved:boolean, findings:string[]}.',{...brief,workflow,fixtures,plan})):[]),
   ]);
   const { js, manifest } = compile(workflow);

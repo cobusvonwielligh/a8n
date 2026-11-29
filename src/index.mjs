@@ -21,3 +21,6 @@ export { detectTechnologies, effectiveTarget, technologyCatalog, validateTarget 
 export { emitFrameworkAdapter, adapterFrameworks } from './framework-target.mjs';
 
 export { executeLocal, executionList, executionDetails, stopExecution, triggerLinked } from './execution.mjs';
+
+export { indexProject, retrieveProject } from './project-index.mjs';
+export { requireSupportedIntent } from './intent.mjs';

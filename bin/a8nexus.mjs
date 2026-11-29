@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -173,6 +173,7 @@ async function run(args, promptOverride, sessionContext) {
   if(cmd==='workspace'){
     const ws=new Workspace();const [action,file]=rest;
     if(action==='select'){invariant(file,'E2400','Workflow file required');print(await ws.select(file));return;}
+    if(action==='index'){const index=await indexProject();print(index.stats);return;}
     if(action==='status'){print(await ws.status());return;}
     if(action==='target'){invariant(!opts.stdin||opts.yes,'E2403','Use --stdin --yes to save context settings');print(await ws.target(opts.stdin?JSON.parse(await stdinText(64000)):undefined));return;}
     if (action === 'cache-clear') {
@@ -206,6 +207,8 @@ async function run(args, promptOverride, sessionContext) {
     const size=Number(opts['team-size']??profile.teamSize??5), rounds=Number(opts.rounds??profile.rounds??1);
     invariant([1,5,10].includes(size),'E2500','Use 1, 5 or 10 roles');
     const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
+    requireSupportedIntent(prompt);
+    reportGeneration('Refreshing local repository symbol index');
     const target=await ws.target();
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
     await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{...memory,target});
@@ -252,6 +255,7 @@ async function run(args, promptOverride, sessionContext) {
     invariant([opts.prompt!==undefined,opts['prompt-file']!==undefined,!!opts.stdin,promptOverride!==undefined].filter(Boolean).length===1,'E2400','Choose one prompt source');
     const prompt = promptOverride??(opts.stdin?await stdinText(400000, generation.signal):opts['prompt-file'] ? await readFile(opts['prompt-file'], 'utf8') : opts.prompt);
     invariant(prompt.trim().length > 0 && prompt.length <= 100000, 'E2400', 'Prompt must be 1–100000 characters');
+    requireSupportedIntent(prompt);
     const existing = await optionalJson(f);
     invariant(!existing || opts.yes, 'E2403', 'File exists; use --yes to approve replacement and provider submission');
     if (existing) analyse(existing);
@@ -261,7 +265,9 @@ async function run(args, promptOverride, sessionContext) {
       onProgress: message => reportGeneration(message),
     };
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history} : opts.context ? (await new Workspace(opts.context).target()).effective : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
+    const repository=opts.context?retrieveProject(await indexProject(opts.context),prompt):undefined;
+    if(repository)reportGeneration('Retrieved '+repository.items.length+' relevant repository files ('+repository.engine+')');
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history,repository} : opts.context ? {...(await new Workspace(opts.context).target()).effective,repository} : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
