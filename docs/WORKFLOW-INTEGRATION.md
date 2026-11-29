@@ -1,0 +1,22 @@
+# Context-aware workflow placement and application integration
+
+Next-release design; not a claim of completed automatic wiring.
+
+## Goal
+
+A8N should create a new workflow in a repository-appropriate workflows directory, then propose and connect real application consumers and providers after the user's review. A single prompt drives the flow. Do not replace a previously selected workflow.
+
+## Implemented first slice
+
+- Read-only local placement candidates from bounded retrieved declaration paths and verified nearest package roots.
+- Prefer existing workflows directories; otherwise recommend a package-root workflows directory. Ambiguous monorepo contexts require selection; do not create or modify anything during recommendation.
+- CLI: `a8n workspace workflow-placement --stdin` (provide the requirements on stdin). Native planner receives the same candidate metadata.
+- Unit tests cover root defaults, existing folders, monorepo isolation, occupied destinations, traversal, and symlinks.
+
+## Next implementation stages
+
+1. New vs revise intent and unique names. Use model structured output over an allowlisted set of folder IDs and indexed feature names. Offer a sensible default, show the exact paths and request selection only for ambiguity. Keep existing workflows in place and retain selection on failure/cancellation. Use stable human-readable names and exclusive writes.
+2. Plan connections using existing symbol/dependency graph. Ask the model for structured binding and call-site operations, never arbitrary text edits. Find entry points, existing routes, dependency registration, UI handlers, stores and typed client APIs. Distinguish framework-specific capabilities from neutral functions. Support both native and standalone workflow artifacts; keep n8n sync metadata separate and preserve editable graph/source correspondence.
+3. Preview the complete transaction: workflow definition or native plan, generated implementation, imports, registration, call sites and tests. Use AST-based edits and existing native transaction machinery; permit new validated workflow directories only as part of a reviewed transaction. Preserve comments, formatter and unrelated source. Verify typecheck, module resolution, client/server separation, no credentials, exact effect semantics, and no stale or duplicate wiring. Do not automatically execute side effects or publish to a remote n8n instance.
+4. Present one approval in VS Code with evidence, proposed file paths, connection graph and readable diff. After approval, create folders and apply all changes transactionally; recheck source revisions, roll back on failure, leave previous selection and data intact. No hidden writes or overwrite of unrelated files. Expose rollback and an actionable missing-contract flow.
+5. Acceptance: actual installed VSIX prompt-to-new-workflow and automatic wiring with real app execution (success, failure and recovery), React/Vue/Svelte and supported server adapters, typed neutral function fallback for other frameworks, JS standalone where supported, monorepo and fresh project, existing workflows, duplicate naming, symlinks, stale files, cancellation, failure rollback, Windows, no secrets. For any unsupported capability, disclose and block rather than fake completion. Require full exact-head CI before protected merge. Keep v0.4.3 release untouched.

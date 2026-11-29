@@ -10,6 +10,7 @@ import { graphToPlan } from '../src/native-graph.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { promptRoute } from '../src/intent.mjs';
+import { workflowPlacement } from '../src/workflow-placement.mjs';
 import { detectTechnologies } from '../src/repo-target.mjs';
 import { defaultTarget, promptTargetIntent, resolvePromptTarget } from '../src/repo-target.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -51,6 +52,7 @@ Workspace and editor
   a8n workspace index                       Refresh local architecture index
   a8n workspace evidence --stdin             Inspect relevant repository context locally
   a8n workspace prompt-route --stdin         Select a generation mode locally
+  a8n workspace workflow-placement --stdin   Recommend repository-relative workflow folders
   a8n workspace status                      Show profile and current workflow
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
   a8n workspace cache-clear                 Clear local provider responses
@@ -198,6 +200,13 @@ async function run(args, promptOverride, sessionContext) {
       invariant(prompt.trim()&&prompt.length<=100000,'E2400','Supply a nonempty prompt up to 100000 characters');
       const state=await ws.read();
       print(promptRoute(prompt,state.target??defaultTarget(),await detectTechnologies()));return;
+    }
+    if(action==='workflow-placement'){
+      invariant(opts.stdin,'E2400','Use workspace workflow-placement --stdin');
+      const prompt=await stdinText(400000,generation.signal);
+      invariant(prompt.trim()&&prompt.length<=100000,'E2400','Supply a nonempty prompt up to 100000 characters');
+      const index=await indexProject();generation.signal.throwIfAborted();
+      print(await workflowPlacement(process.cwd(),retrieveProject(index,prompt)));return;
     }
     if(action==='evidence'){
       invariant(opts.stdin,'E2400','Use workspace evidence --stdin');

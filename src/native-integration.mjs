@@ -21,6 +21,7 @@ import { readRecord, writeRecord, unwindRecord, merge3 } from './native-sync.mjs
 import { planGraph } from './native-graph.mjs';
 import { defaultTarget, validateTarget, detectTechnologies, nativeTargetPreferences, promptTargetIntent, technologyCatalog, systemGuidance, nativeFrameworkTargets } from './repo-target.mjs';
 import { nativeSpecPlacement, nativeStructureContext } from './context-conventions.mjs';
+import { workflowPlacement } from './workflow-placement.mjs';
 const id=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!['constructor','prototype','__proto__','default','services','return','await','class','let','var','const','function','new','import','export','this'].includes(s);
 const fileName=s=>typeof s==='string'&&/^[A-Za-z0-9_@./()-]+\.ts$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
 const modulePath=(from,to)=>{let p=relative(dirname(from),to).split(sep).join('/').replace(/\.ts$/,'.js');return p.startsWith('.')?p:'./'+p;};
@@ -257,7 +258,7 @@ export async function planNative(provider,root,prompt,{signal,onProgress=()=>{},
  const requery=(attempt,feedback)=>{if(attempt>=3||!feedback.diagnostics.length)return;const next=retrieve(index,prompt,{feedback,...expansion});if(next?.items?.length){context=next;for(const f of next.items)allowed.add(f.path);onProgress('Re-retrieved '+next.items.length+' files from checker feedback');}};
  for(let attempt=1;attempt<=3;attempt++){
   signal?.throwIfAborted();onProgress('Native integration attempt '+attempt+'/3');
-  const response=await provider.complete(system,JSON.stringify({requirements:prompt,project:{...project,structure:nativeStructureContext(index,context)},context,diagnostic}),{signal});
+  const response=await provider.complete(system,JSON.stringify({requirements:prompt,project:{...project,structure:nativeStructureContext(index,context),workflowPlacement:await workflowPlacement(root,context)},context,diagnostic}),{signal});
   signal?.throwIfAborted();let plan;
   try{plan=JSON.parse(response.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));}catch{diagnostic={code:'INVALID_JSON'};continue;}
   if(plan?.unsupported===true)throw new NexusError('E2940','No supported integration plan found');
