@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import review from '../extensions/vscode/integration-review.cjs';
+import env from '../extensions/vscode/cli-environment.cjs';
+const single={plan:{file:'src/workflow.ts',steps:[{service:'orders',method:'complete'}]},code:'export const x=1;',verification:{passed:true,total:0}};
+test('v1 preview compatibility and review code',()=>{assert.deepEqual(review.previewSummary(single).files,[{path:'src/workflow.ts',status:'new'}]);assert.equal(review.reviewText(single).language,'typescript');assert.equal(review.applySummary({file:'src/workflow.ts'},single),'Integration created: src/workflow.ts');});
+const multi={...single,files:[{path:'src/workflow.ts',status:'new',after:'new'},{path:'src/orders.module.ts',status:'modified',before:'old',after:'updated'}]};
+test('v2 review shows all modifications and old/new code',()=>{assert.equal(review.previewSummary(multi).files.length,2);assert.equal(review.reviewText(multi).language,'diff');assert.match(review.reviewText(multi).content,/-old\n\+updated/);assert.match(review.applySummary({backup:'receipt'},multi),/2 reviewed files.*backup/);assert.match(review.applySummary({rolledBack:true},multi),/rolled back/);});
+for(const path of ['../outside.ts','/absolute.ts','C:/absolute.ts','src\\other.ts','src/../outside.ts'])test('reject invalid review path '+path,()=>assert.throws(()=>review.integrationFiles({...single,files:[{path,status:'new',after:''}]})));
+test('reject duplicate paths and missing modified before content',()=>{assert.throws(()=>review.integrationFiles({...multi,files:[multi.files[0],multi.files[0]]}));assert.throws(()=>review.integrationFiles({...multi,files:[{path:'src/a.ts',status:'modified',after:'x'}]}));});
+test('n8n authentication errors direct users to n8n connection not AI setup',()=>{const diagnostic=JSON.stringify({error:'E2000',details:{status:401}});assert.match(env.commandDiagnostic('n8n',diagnostic).message,/n8n API key/);assert.match(env.commandDiagnostic('integrate',diagnostic).message,/AI provider/);});

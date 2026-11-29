@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Added repository declaration indexing, architecture evidence and dependency-aware retrieval using bundled TypeScript.
+- Added native service planning, bounded repair and typechecked review/apply with local evidence inspection.
+- Added optional n8n connection validation and saved-connection testing.
+- Added installed VS Code regression coverage for context inspection, native preview, discard and apply. Release pending successful combined CI.
+
 ## 0.1.10
 
 - Use the approved PNG directly throughout the extension and README. Replace the grey activity-bar badge with the raster-derived monochrome silhouette.

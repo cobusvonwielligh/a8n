@@ -1,0 +1,13 @@
+{
+  "name": "react-shop",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "zustand": "^4.5.0"
+  },
+  "devDependencies": {
+    "vitest": "^1.6.0"
+  }
+}
