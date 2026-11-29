@@ -90,19 +90,52 @@ export function bindPlan(program,root,plan){
    token=t.symbol;}
   facts.services.set(s.name,{symbol:r.symbol,instance:checker.getDeclaredTypeOfSymbol(r.symbol),typeOnly:port,...(token?{token}:{})});
  }
- const valueOf=(arg,where)=>{
+ const valueOf=(arg,where,quiet=false)=>{
   if('literal' in arg){const v=arg.literal;return typeof v==='string'?checker.getStringLiteralType(v):typeof v==='number'?checker.getNumberLiteralType(v):v?checker.getTrueType():checker.getFalseType();}
-  const base=facts.scope.get(arg.ref);if(!base&&failed.has(arg.ref))return null;if(!base)return diag(facts.steps.has(arg.ref)?'OUT_OF_SCOPE':'UNKNOWN_REFERENCE',{...where,ref:arg.ref});
+  const base=facts.scope.get(arg.ref);if(!base&&failed.has(arg.ref))return null;if(!base)return quiet?null:diag(facts.steps.has(arg.ref)?'OUT_OF_SCOPE':'UNKNOWN_REFERENCE',{...where,ref:arg.ref});
   let t=base.type;
   for(const [i,seg] of arg.path.entries()){
-   if(checker.getNonNullableType(t)!==t)return diag('OPTIONAL_PATH',{...where,ref:arg.ref,field:arg.path.slice(0,i).join('.'),actual:show(t)});
+   if(checker.getNonNullableType(t)!==t)return quiet?null:diag('OPTIONAL_PATH',{...where,ref:arg.ref,field:arg.path.slice(0,i).join('.'),actual:show(t)});
    const p=checker.getPropertyOfType(t,seg);
-   if(!p||hidden(p.valueDeclaration))return diag('UNKNOWN_FIELD',{...where,ref:arg.ref,field:arg.path.slice(0,i+1).join('.'),actual:show(t)});
+   if(!p||hidden(p.valueDeclaration))return quiet?null:diag('UNKNOWN_FIELD',{...where,ref:arg.ref,field:arg.path.slice(0,i+1).join('.'),actual:show(t)});
    t=checker.getTypeOfSymbol(p);
   }
   return t;
  };
  const mismatch=(code,actual,expected,where)=>diag(checker.isTypeAssignableTo(checker.getNonNullableType(actual),expected)&&checker.getNonNullableType(actual)!==actual?'OPTIONAL_MISMATCH':code,{...where,expected:show(expected),actual:show(actual)});
+ const outputUses=new Map(),addOutputUse=(id,path,types)=>{
+  if(!id||!types.length)return;
+  const uses=outputUses.get(id)??[];uses.push({path,types});outputUses.set(id,uses);
+ };
+ const plannedCalls=plan.steps.flatMap(s=>s.when?[...s.then,...(s.else??[])]:[s]);
+ const callIds=new Set(plannedCalls.map(s=>s.id));
+ if(output) addOutputUse(plan.returns.ref,plan.returns.path,[output]);
+ for(const consumer of plannedCalls){
+  const service=facts.services.get(consumer.service),property=service&&checker.getPropertyOfType(service.instance,consumer.method);
+  if(!property)continue;
+  const signatures=checker.getSignaturesOfType(checker.getTypeOfSymbol(property),ts.SignatureKind.Call);
+  const supported=signatures.filter(sig=>!sig.typeParameters?.length&&sig.getParameters().every(p=>{
+   const d=p.valueDeclaration;return d&&ts.isParameter(d)&&!d.dotDotDotToken;
+  }));
+  if(supported.length!==signatures.length)continue;
+  for(const [index,arg] of consumer.args.entries())if(callIds.has(arg.ref)){
+   const types=supported.flatMap(sig=>{const p=sig.getParameters()[index];return p?[checker.getTypeOfSymbol(p)]:[];});
+   addOutputUse(arg.ref,arg.path,types);
+  }
+ }
+ const projected=(type,path)=>{
+  for(const seg of path){
+   if(checker.getNonNullableType(type)!==type)return null;
+   const property=checker.getPropertyOfType(type,seg);
+   if(!property||hidden(property.valueDeclaration))return null;
+   type=checker.getTypeOfSymbol(property);
+  }
+  return type;
+ };
+ const outputApplicable=(step,type)=> (outputUses.get(step.id)??[]).every(use=>{
+  const value=projected(type,use.path);
+  return !value||use.types.some(expected=>checker.isTypeAssignableTo(value,expected));
+ });
  const call=(step,scope)=>{
   const service=facts.services.get(step.service),where={step:step.id};
   failed.add(step.id);
@@ -113,8 +146,22 @@ export function bindPlan(program,root,plan){
   const callableProperty=plan.version===2&&plan.target!=='nestjs-provider'&&d&&(ts.isPropertySignature(d)||ts.isPropertyDeclaration(d)||ts.isPropertyAssignment(d));
   if(!d||!(ts.isMethodDeclaration(d)||ts.isMethodSignature(d)||callableProperty)||(ts.getCombinedModifierFlags(d)&ts.ModifierFlags.Static))return diag('NOT_A_METHOD',{...where,method:step.method});
   const sigs=checker.getSignaturesOfType(checker.getTypeOfSymbol(p),ts.SignatureKind.Call);
-  if(sigs.length!==1)return diag('OVERLOADED_METHOD',{...where,method:step.method,count:sigs.length});
-  const sig=sigs[0];if(sig.typeParameters?.length)return diag('GENERIC_METHOD',{...where,method:step.method});
+  let sig;
+  if(sigs.length===1)sig=sigs[0];
+  else{
+   if(sigs.some(candidate=>candidate.typeParameters?.length||candidate.getParameters().some(x=>!x.valueDeclaration||!ts.isParameter(x.valueDeclaration)||x.valueDeclaration.dotDotDotToken)))return diag('OVERLOADED_METHOD',{...where,method:step.method,count:sigs.length});
+   const actuals=step.args.map((a,i)=>valueOf(a,{...where,param:i},true));
+   const candidates=sigs.filter(candidate=>{
+    const params=candidate.getParameters(),decls=params.map(x=>x.valueDeclaration);
+    const required=decls.filter(x=>!checker.isOptionalParameter(x)).length;
+    if(step.args.length<required||step.args.length>params.length||actuals.some(t=>!t))return false;
+    if(actuals.some((t,i)=>!checker.isTypeAssignableTo(t,checker.getTypeOfSymbol(params[i]))))return false;
+    return outputApplicable(step,thenable(checker,checker.getReturnTypeOfSignature(candidate)).awaited);
+   });
+   if(candidates.length!==1)return diag('OVERLOADED_METHOD',{...where,method:step.method,count:sigs.length});
+   sig=candidates[0];
+  }
+  if(sig.typeParameters?.length)return diag('GENERIC_METHOD',{...where,method:step.method});
   const params=sig.getParameters(),decls=params.map(x=>x.valueDeclaration);
   if(decls.some(x=>!x||!ts.isParameter(x)||x.dotDotDotToken))return diag('REST_PARAMETER',{...where,method:step.method});
   const required=decls.filter(x=>!checker.isOptionalParameter(x)).length;
