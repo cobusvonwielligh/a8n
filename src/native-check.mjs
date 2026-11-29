@@ -144,6 +144,9 @@ export function bindPlan(program,root,plan){
     facts.scope=local;for(const s of branch)call(s,local);facts.scope=scope;}}
   else call(step,facts.scope);
  }
+ // An injected service no step calls becomes an unused private member (TS6138 under noUnusedLocals).
+ const called=new Set(plan.steps.flatMap(s=>s.when?[...s.then,...(s.else??[])]:[s]).map(s=>s.service));
+ for(const s of plan.services)if(!called.has(s.name))diag('UNUSED_SERVICE',{service:s.name});
  const returned=valueOf(plan.returns,{step:'returns'});
  if(returned&&output&&!checker.isTypeAssignableTo(returned,output))mismatch('RETURN_MISMATCH',returned,output,{step:'returns'});
  if(returned)facts.returns=show(returned);
