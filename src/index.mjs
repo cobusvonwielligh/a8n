@@ -26,3 +26,4 @@ export { indexProject, retrieveProject } from './project-index.mjs';
 export { requireSupportedIntent } from './intent.mjs';
 
 export { emitNativePlan, previewNative, applyNative, planNative, rollbackNative, discardNative, updateNative, statusNative } from './native-integration.mjs';
+export { planGraph, graphToPlan } from './native-graph.mjs';

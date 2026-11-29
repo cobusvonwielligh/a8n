@@ -7,7 +7,9 @@
 import ts from 'typescript';
 import { readFile, writeFile, lstat, realpath, mkdir, unlink, stat, rm } from 'node:fs/promises';
 import { resolve, relative, dirname, join, sep, isAbsolute } from 'node:path';
-import { hash, invariant, writeAtomic, NexusError } from './util.mjs';
+import { hash, invariant, writeAtomic as writeOnce, NexusError } from './util.mjs';
+// Windows can briefly lock a just-written file (indexers, antivirus); retry the rename a bounded number of times.
+const writeAtomic=async(file,text,options)=>{for(let i=0;;i++){try{return await writeOnce(file,text,options);}catch(e){if(process.platform!=='win32'||!['EPERM','EBUSY','EACCES'].includes(e.code)||i>=4||options?.exclusive)throw e;await new Promise(r=>setTimeout(r,25*(i+1)));}}};
 import { specifier } from './native-emit-common.mjs';
 
 // ---------- unified diff ----------

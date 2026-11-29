@@ -16,6 +16,7 @@ import { emitFastifyHandler } from './native-emit-fastify.mjs';
 import { emitNestSpec, runnerOf } from './native-emit-spec.mjs';
 import { unifiedDiff, registerProvider, safeTarget, writePatch, rollbackPatch, backupDir } from './native-patch.mjs';
 import { readRecord, writeRecord, unwindRecord, merge3 } from './native-sync.mjs';
+import { planGraph } from './native-graph.mjs';
 const id=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!['constructor','prototype','__proto__','default','services','return','await','class','let','var','const','function','new','import','export','this'].includes(s);
 const fileName=s=>typeof s==='string'&&/^[A-Za-z0-9_@./()-]+\.ts$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
 const modulePath=(from,to)=>{let p=relative(dirname(from),to).split(sep).join('/').replace(/\.ts$/,'.js');return p.startsWith('.')?p:'./'+p;};
@@ -107,7 +108,7 @@ async function previewV2(root,raw,{record=null}={}){
  const overlay=new Map(changed.map(f=>[resolve(root,f.path),f.after]));
  const checked=projectDiagnostics(createProject(root,overlay,{config,oldProgram:base}),root);
  const code=changed.find(f=>f.role==='workflow')?.after??main.current??generated.get(plan.file);
- return {plan:raw,code,files:changed,diagnostics,review,...(record?{conflicts,generated:Object.fromEntries(generated)}:{}),...(formatter.length?{formatter:formatter[0]}:{}),verification:{...checked,passed:checked.passed&&!conflicts.length,binding:[]},revision:revision(changed)};
+ return {plan:raw,code,files:changed,diagnostics,review,graph:planGraph(plan,{facts}),...(record?{conflicts,generated:Object.fromEntries(generated)}:{}),...(formatter.length?{formatter:formatter[0]}:{}),verification:{...checked,passed:checked.passed&&!conflicts.length,binding:[]},revision:revision(changed)};
 }
 export async function previewNative(root,plan){
  root=await realpath(root);
