@@ -26,6 +26,7 @@ const symbolText=s=>[s.name,s.doc,s.route,...(s.members??[]),...params(s.paramet
 // Edge weights [forward, reverse]. Dependencies are favoured over callers.
 const WEIGHT={import:[1,.4],contains:[1,.6],reexport:[.5,.5],inject:[1,.3],call:[1,.3],construct:[.8,.3],type:[.8,.3],extends:[.7,.3],implements:[.5,.2],'module-provider':[.7,.5],'module-import':[.5,.3],'module-controller':[.6,.4],'module-export':[.4,.3]};
 const FEEDBACK={UNKNOWN_METHOD:'members',PRIVATE_METHOD:'members',NOT_EXPORTED:'exports',UNRESOLVED_FILE:'exports',UNKNOWN_FIELD:'types',TYPE_MISMATCH:'types',OPTIONAL_MISMATCH:'types',PROVIDER_UNAVAILABLE:'modules',NOT_RETRIEVED:'exports',2339:'types',2551:'types',2345:'types',2322:'types',2741:'types',2554:'members',2555:'members',2341:'members',2305:'exports',2724:'exports',2459:'exports',2307:'exports',2304:'exports'};
+const TEST_PATH=/(?:^|\/)(?:tests?|__tests__|e2e|specs?|test-utils|testing|__mocks__)\//i,TEST_DAMP=.25;
 const CLOSURE_DECAY=.5,ANCHORS=5;
 const r4=x=>Math.round(x*1e4)/1e4;
 function documents(files){
@@ -74,7 +75,9 @@ export function rankRepository(files,prompt,{limit=12,maxBytes=16000,exclude=[],
   if(lexical[i]>0||extra[i]>0){if(emphasis.has('types')&&d.kind==='type')extra[i]+=.5*(lexSeed[i]+extra[i]);if(emphasis.has('modules')&&d.module)extra[i]+=top;}
  });
  if(emphasis.has('modules'))docs.forEach((d,i)=>{if(d.module)extra[i]+=.5*top;});
- const seedRaw=docs.map((_,i)=>lexSeed[i]+extra[i]),sum=seedRaw.reduce((a,b)=>a+b,0);
+ // Test support code (tests/, __tests__/, e2e/, test-utils/...) is rarely an
+ // integration target; its lexical seed is damped unless boosted or fed back.
+ const seedRaw=docs.map((d,i)=>(TEST_PATH.test(d.file)?TEST_DAMP:1)*lexSeed[i]+extra[i]),sum=seedRaw.reduce((a,b)=>a+b,0);
  if(!sum)return {items:[],bytes:0};
  const graph=buildSymbolGraph(list),links=docs.map(()=>[]);
  for(const e of graph.edges){const a=index.get(e.from),b=index.get(e.to),w=WEIGHT[e.kind];if(a===undefined||b===undefined||!w)continue;links[a].push([b,w[0]]);links[b].push([a,w[1]]);}
