@@ -22,7 +22,8 @@ export { emitFrameworkAdapter, adapterFrameworks } from './framework-target.mjs'
 
 export { executeLocal, executionList, executionDetails, stopExecution, triggerLinked } from './execution.mjs';
 
-export { indexProject, retrieveProject } from './project-index.mjs';
+export { indexProject, retrieveProject, suggestPlacement } from './project-index.mjs';
+export { buildSymbolGraph, dependencyClosure } from './symbol-graph.mjs';
 export { requireSupportedIntent } from './intent.mjs';
 
 export { emitNativePlan, previewNative, applyNative, planNative } from './native-integration.mjs';

@@ -1,0 +1,233 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, rm, rename, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { indexProject, suggestPlacement } from '../src/project-index.mjs';
+import { sanitizeType } from '../src/context-symbols.mjs';
+async function repo(t,files){
+ const root=await mkdtemp(join(tmpdir(),'a8n-index-'));t.after(()=>rm(root,{recursive:true,force:true}));execFileSync('git',['init','-q',root]);
+ for(const [p,text] of Object.entries(files)){await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),text);}
+ return root;
+}
+const write=async(root,p,text)=>{await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),text);};
+const sym=(index,path,name)=>index.files.find(f=>f.path===path)?.symbols.find(s=>s.name===name);
+const nest={
+ 'src/payments/payments.service.ts':`import { Injectable } from '@nestjs/common';
+export interface ChargeResult { id: string; status: 'pending' | 'paid'; }
+@Injectable()
+export class PaymentsService {
+  async charge(customerId: string, amountCents: number, currency?: string): Promise<ChargeResult> { return { id: customerId, status: 'paid' }; }
+  refund(chargeId: string): boolean { return chargeId.length > 0; }
+  private audit(): void {}
+}`,
+ 'src/orders/dto/create-order.dto.ts':`import { IsString, IsInt, Min } from 'class-validator';
+export class CreateOrderDto {
+  @IsString() customerId!: string;
+  @IsInt() @Min(1) amountCents!: number;
+  note?: string;
+  private internal = 1;
+}`,
+ 'src/orders/orders.service.ts':`import { Injectable, Inject } from '@nestjs/common';
+import { PaymentsService } from '../payments/payments.service.js';
+import { CreateOrderDto } from './dto/create-order.dto.js';
+import { ORDER_CLOCK, Clock } from './clock.js';
+@Injectable()
+export class OrdersService {
+  constructor(private readonly payments: PaymentsService, @Inject(ORDER_CLOCK) public clock: Clock, plain: number) {}
+  async create(dto: CreateOrderDto) { return this.payments.charge(dto.customerId, dto.amountCents); }
+  list(): CreateOrderDto[] { return []; }
+}`,
+ 'src/orders/clock.ts':`export const ORDER_CLOCK = 'clock';
+export interface Clock { now(): number }`,
+ 'src/orders/orders.module.ts':`import { Module } from '@nestjs/common';
+import { OrdersService } from './orders.service.js';
+import { PaymentsService } from '../payments/payments.service.js';
+import { PaymentsModule } from '../payments/payments.module.js';
+@Module({ imports: [PaymentsModule.forRoot()], providers: [OrdersService, { provide: PaymentsService, useClass: PaymentsService }], exports: [OrdersService] })
+export class OrdersModule {}`,
+ 'src/payments/payments.module.ts':`import { Module } from '@nestjs/common';
+@Module({})
+export class PaymentsModule { static forRoot() { return PaymentsModule; } }`,
+ 'src/index.ts':`export { OrdersService as Orders } from './orders/orders.service.js';
+export * from './payments/payments.service.js';`
+};
+test('checker-backed class declarations: decorators, DI constructor, typed methods, async from Promise',async t=>{
+ const index=await indexProject(await repo(t,nest));
+ const orders=sym(index,'src/orders/orders.service.ts','OrdersService');
+ assert.deepEqual(orders.decorators,['Injectable']);
+ assert.deepEqual(orders.constructorParams,[
+  {name:'payments',type:'PaymentsService',optional:false,typeText:'PaymentsService',typeFile:'src/payments/payments.service.ts',property:'private',readonly:true},
+  {name:'clock',type:'Clock',optional:false,typeText:'Clock',typeFile:'src/orders/clock.ts',property:'public',readonly:false,decorators:['Inject'],inject:'ORDER_CLOCK'},
+  {name:'plain',type:'number',optional:false,typeText:'number'}
+ ]);
+ const create=orders.methods.find(m=>m.name==='create');
+ assert.equal(create.async,true,'inferred Promise return is async');
+ assert.equal(create.returnsText,'Promise<ChargeResult>');
+ assert.equal(create.returnsFile,'src/payments/payments.service.ts');
+ assert.deepEqual(create.parameters,[{name:'dto',type:'CreateOrderDto',optional:false,typeText:'CreateOrderDto',typeFile:'src/orders/dto/create-order.dto.ts'}]);
+ const list=orders.methods.find(m=>m.name==='list');
+ assert.equal(list.async,false);assert.equal(list.returnsText,'CreateOrderDto[]');assert.equal(list.returnsFile,'src/orders/dto/create-order.dto.ts');
+ const payments=sym(index,'src/payments/payments.service.ts','PaymentsService');
+ assert.deepEqual(payments.methods.map(m=>m.name),['charge','refund'],'private methods are excluded');
+ assert.deepEqual(payments.methods[0].parameters.map(p=>[p.name,p.typeText,p.optional]),[['customerId','string',false],['amountCents','number',false],['currency','string | undefined',true]]);
+ assert.equal(payments.methods[0].async,true);assert.equal(payments.methods[1].async,false);
+});
+test('DTO classes expose public fields with validator decorators; interfaces include literal-free types',async t=>{
+ const index=await indexProject(await repo(t,nest));
+ const dto=sym(index,'src/orders/dto/create-order.dto.ts','CreateOrderDto');
+ assert.equal(dto.kind,'class');
+ assert.deepEqual(dto.fields,[
+  {name:'customerId',type:'string',optional:false,typeText:'string',decorators:['IsString']},
+  {name:'amountCents',type:'number',optional:false,typeText:'number',decorators:['IsInt','Min']},
+  {name:'note',type:'string',optional:true,typeText:'string | undefined'}
+ ]);
+ const charge=sym(index,'src/payments/payments.service.ts','ChargeResult');
+ assert.deepEqual(charge.fields.map(f=>[f.name,f.typeText]),[['id','string'],['status','string']]);
+ assert.doesNotMatch(JSON.stringify(index),/pending|paid/,'string literal contents never reach the index');
+});
+test('NestJS @Module identifiers and their declaring files',async t=>{
+ const index=await indexProject(await repo(t,nest));
+ const m=sym(index,'src/orders/orders.module.ts','OrdersModule');
+ assert.deepEqual(m.decorators,['Module']);
+ assert.deepEqual(m.module,{providers:['OrdersService','PaymentsService'],imports:['PaymentsModule'],controllers:[],exports:['OrdersService'],sources:{PaymentsModule:'src/payments/payments.module.ts',OrdersService:'src/orders/orders.service.ts',PaymentsService:'src/payments/payments.service.ts'}});
+});
+test('re-exports resolve to the declaring file and do not duplicate declarations',async t=>{
+ const index=await indexProject(await repo(t,nest));
+ const barrel=index.files.find(f=>f.path==='src/index.ts');
+ assert.deepEqual(barrel.symbols,[]);
+ assert.deepEqual(barrel.reexports,[
+  {name:'ChargeResult',file:'src/payments/payments.service.ts',symbol:'ChargeResult'},
+  {name:'Orders',file:'src/orders/orders.service.ts',symbol:'OrdersService'},
+  {name:'PaymentsService',file:'src/payments/payments.service.ts',symbol:'PaymentsService'}
+ ]);
+ assert.deepEqual(barrel.dependencies.sort(),['src/orders/orders.service.ts','src/payments/payments.service.ts']);
+});
+test('symbol links: injection, this.dep.method() calls, module providers and type references',async t=>{
+ const index=await indexProject(await repo(t,nest));
+ const links=index.files.find(f=>f.path==='src/orders/orders.service.ts').links.map(l=>[l.from,l.kind,l.file,l.to].join(' '));
+ for(const expected of ['OrdersService inject src/payments/payments.service.ts PaymentsService','OrdersService inject src/orders/clock.ts ORDER_CLOCK','OrdersService inject src/orders/clock.ts Clock','OrdersService.create call src/payments/payments.service.ts PaymentsService.charge','OrdersService.create type src/orders/dto/create-order.dto.ts CreateOrderDto'])assert.ok(links.includes(expected),expected+' in '+links.join('; '));
+ const module=index.files.find(f=>f.path==='src/orders/orders.module.ts').links.map(l=>[l.kind,l.to].join(' '));
+ assert.ok(module.includes('module-provider OrdersService')&&module.includes('module-import PaymentsModule')&&module.includes('module-export OrdersService'));
+ assert.equal(index.stats.graph.byKind.call>=1,true);
+});
+test('tsconfig paths and baseUrl resolve aliased types; traversal mappings are ignored',async t=>{
+ const root=await repo(t,{
+  'tsconfig.json':JSON.stringify({compilerOptions:{baseUrl:'.',paths:{'@app/*':['src/*'],'@evil/*':['../outside/*'],'@abs/*':['/etc/*']}}}),
+  'src/shared/money.ts':'export interface Money { cents: number }',
+  'src/billing.ts':`import type { Money } from '@app/shared/money';\nimport type { X } from '@evil/x';\nexport function bill(total: Money, other: X): Money { return total; }`
+ });
+ const index=await indexProject(root);
+ assert.deepEqual(index.options.paths,{'@app/*':['src/*']});
+ const bill=sym(index,'src/billing.ts','bill');
+ assert.deepEqual(bill.parameters[0],{name:'total',type:'Money',optional:false,typeText:'Money',typeFile:'src/shared/money.ts'});
+ assert.equal(bill.parameters[1].typeFile,undefined);
+ assert.deepEqual(index.files.find(f=>f.path==='src/billing.ts').dependencies,['src/shared/money.ts']);
+});
+test('type text is bounded and drops literals, module paths and secret-looking words',()=>{
+ assert.equal(sanitizeType('"sk-live-abc" | number'),'string | number');
+ assert.equal(sanitizeType('`prefix-${string}`'),'string');
+ assert.equal(sanitizeType('import("/workspace/src/a").Order'),'Order');
+ assert.equal(sanitizeType('{ apiKey: string }'),undefined);
+ assert.equal(sanitizeType('{ password: string }'),undefined);
+ assert.equal(sanitizeType('AKIA1234567890ABCDEF12'),undefined);
+ assert.equal(sanitizeType('A'.repeat(500)).length,200);
+ assert.equal(sanitizeType('Map<string, Order[]>'),'Map<string, Order[]>');
+ assert.equal(sanitizeType('a\\b'),undefined);
+});
+test('secret-looking identifiers and sensitive members never enter the index',async t=>{
+ const index=await indexProject(await repo(t,{'src/vault.ts':`export class Vault {\n  apiKey = 'k';\n  token(): string { return 'sk_live_0123456789abcdef'; }\n  read(secretName: string, id: string): string { return id; }\n}\nexport function sk_live_51H8x7Y2eZvKYlo2C0123(){}\nexport const config = { password: 'hunter2' };`}));
+ const text=JSON.stringify(index);
+ assert.doesNotMatch(text,/apiKey|hunter2|sk_live|secretName/i);
+ const vault=sym(index,'src/vault.ts','Vault');
+ assert.deepEqual(vault.methods.map(m=>m.name),['read']);
+ assert.deepEqual(vault.methods[0].parameters.map(p=>p.name),['destructured','id']);
+});
+test('parse errors yield no declarations without failing the index',async t=>{
+ const index=await indexProject(await repo(t,{'src/broken.ts':'export class { oops','src/ok.ts':'export function fine(n: number): number { return n; }'}));
+ assert.deepEqual(index.files.find(f=>f.path==='src/broken.ts').symbols,[]);
+ assert.equal(sym(index,'src/ok.ts','fine').returnsText,'number');
+});
+test('a dependency change refreshes checker data in dependents; unrelated files are reused',async t=>{
+ const root=await repo(t,{'src/money.ts':'export interface Money { cents: number }','src/pay.ts':`import type { Money } from './money.js';\nexport function pay(m: Money) { return m.cents; }`,'src/other.ts':'export function other(): string { return ""; }'});
+ const a=await indexProject(root);assert.equal(a.stats.parsed,3);
+ assert.equal(sym(a,'src/pay.ts','pay').returnsText,'number');
+ await write(root,'src/money.ts','export interface Money { cents: string }');
+ const b=await indexProject(root);
+ assert.equal(sym(b,'src/pay.ts','pay').returnsText,'string','dependent re-extracted');
+ assert.equal(b.stats.parsed,2);assert.equal(b.stats.reused,1);
+ // Rename: identical content at a new path invalidates the importer.
+ await rename(join(root,'src/money.ts'),join(root,'src/cash.ts'));
+ const c=await indexProject(root);
+ assert.equal(sym(c,'src/pay.ts','pay').parameters[0].typeFile,undefined);
+ assert.equal(sym(c,'src/pay.ts','pay').returnsText,'any');
+ await write(root,'src/pay.ts',`import type { Money } from './cash.js';\nexport function pay(m: Money) { return m.cents; }`);
+ const d=await indexProject(root);assert.equal(sym(d,'src/pay.ts','pay').parameters[0].typeFile,'src/cash.ts');
+ // Add a previously unresolved module: the importer is refreshed.
+ await write(root,'src/late.ts',`import { Later } from './later.js';\nexport function use(l: Later) { return l; }`);
+ const e=await indexProject(root);assert.equal(sym(e,'src/late.ts','use').parameters[0].typeFile,undefined);
+ await write(root,'src/later.ts','export interface Later { at: number }');
+ const f=await indexProject(root);assert.equal(sym(f,'src/late.ts','use').parameters[0].typeFile,'src/later.ts');
+ // Delete: the record disappears and the dependent loses the type.
+ await rm(join(root,'src/later.ts'));
+ const g=await indexProject(root);assert.ok(!g.files.some(x=>x.path==='src/later.ts'));assert.equal(sym(g,'src/late.ts','use').parameters[0].typeFile,undefined);
+});
+test('a poisoned cache is revalidated: forged paths, symbols and links are never trusted',async t=>{
+ const root=await repo(t,{'src/a.ts':'export function alpha(x: number): number { return x; }'});
+ const first=await indexProject(root);
+ const cache=join(root,'.a8n/project-index.json');
+ const poisoned=JSON.parse(await readFile(cache,'utf8'));
+ const rec=poisoned.files[0];
+ rec.symbols=[{name:'alpha',kind:'function',parameters:[{name:'x',type:'"leaked-secret"',optional:false}]}];
+ poisoned.files.push({...rec,path:'../../etc/passwd'},{...rec,path:'src/ghost.ts'},{...rec,path:'__proto__'});
+ rec.links=[{kind:'call',file:'../outside.ts',to:'x'}];
+ await writeFile(cache,JSON.stringify(poisoned));
+ const second=await indexProject(root);
+ assert.deepEqual(second.files.map(f=>f.path),['src/a.ts']);
+ assert.deepEqual(second.files[0].symbols,first.files[0].symbols);
+ assert.equal(second.stats.reused,0);
+ assert.doesNotMatch(JSON.stringify(second),/leaked-secret|passwd|ghost|outside/);
+ // A forged but well-formed record with a matching key is still bounded by cacheSafe.
+ const forged=JSON.parse(await readFile(cache,'utf8'));forged.files[0].symbols=[{name:'alpha',kind:'function',note:'x'.repeat(5000)}];await writeFile(cache,JSON.stringify(forged));
+ assert.deepEqual((await indexProject(root)).files[0].symbols,first.files[0].symbols);
+ for(const garbage of ['not json','null','[]','{"version":4,"files":"x"}','{"version":4,"engine":"typescript:5.8.3","scope":"git","files":[null,1,{"path":1}]}']){await writeFile(cache,garbage);assert.deepEqual((await indexProject(root)).files[0].symbols,first.files[0].symbols);}
+});
+test('symlinks escaping the root, oversized and sensitive files are not indexed',async t=>{
+ const outside=await mkdtemp(join(tmpdir(),'a8n-outside-'));t.after(()=>rm(outside,{recursive:true,force:true}));
+ await writeFile(join(outside,'leak.ts'),'export function leakedOutside(){}');
+ const root=await repo(t,{'src/ok.ts':'export function ok(){}','src/big.ts':'export function big(){}\n//'+'x'.repeat(200*1024),'src/secrets.ts':'export function s(){}','src/aws-credentials.ts':'export function c(){}','src/.env.ts':'export function e(){}'});
+ let linked=true;try{await symlink(join(outside,'leak.ts'),join(root,'src/link.ts'));}catch{linked=false;}
+ const index=await indexProject(root);
+ assert.deepEqual(index.files.map(f=>f.path),['src/ok.ts']);
+ assert.doesNotMatch(JSON.stringify(index),/leakedOutside/);
+ if(!linked)t.diagnostic('symlink creation not permitted on this host; escape case not exercised');
+});
+test('indexing is byte-identical across runs and cache states',async t=>{
+ const root=await repo(t,nest);
+ await indexProject(root);const one=await readFile(join(root,'.a8n/project-index.json'),'utf8');
+ await indexProject(root);const two=await readFile(join(root,'.a8n/project-index.json'),'utf8');
+ await rm(join(root,'.a8n'),{recursive:true});await indexProject(root);const three=await readFile(join(root,'.a8n/project-index.json'),'utf8');
+ assert.equal(one,two);assert.equal(one,three);
+});
+test('conventions are counted evidence and drive placement suggestions',async t=>{
+ const root=await repo(t,{...nest,'src/orders/orders.service.spec.ts':'test','src/payments/payments.service.spec.ts':'test','src/orders/orders.controller.ts':`import { Controller } from '@nestjs/common';\n@Controller('orders') export class OrdersController {}`,'package.json':JSON.stringify({devDependencies:{jest:'29'}})});
+ const index=await indexProject(root),c=index.conventions;
+ assert.equal(c.imports.relativeExtension.value,'.js');assert.equal(c.imports.relativeExtension.confidence,'high');
+ assert.equal(c.layout.value,'feature');assert.deepEqual(c.layout.featureDirs,['src/orders','src/payments']);
+ assert.equal(c.specs.suffix.value,'.spec');assert.equal(c.specs.placement.value,'colocated');assert.equal(c.specs.placement.count,2);assert.equal(c.specs.runner,'jest');
+ assert.equal(c.dto.value,'feature/dto');
+ assert.deepEqual(c.classSuffixes.counts.find(x=>x.suffix==='Service'),{suffix:'Service',count:2});
+ assert.deepEqual(c.naming.suffixes.find(s=>s.suffix==='service').count,2);
+ const w=suggestPlacement(index,{kind:'workflow',feature:'orders'});
+ assert.equal(w.path,'src/orders/orders.workflow.ts');assert.equal(w.exists,false);assert.ok(w.evidence.some(e=>e.includes('src/orders')));
+ assert.equal(suggestPlacement(index,{kind:'workflow',feature:'Refunds'}).path,'src/refunds/refunds.workflow.ts');
+ assert.equal(suggestPlacement(index,{kind:'spec',feature:'orders',target:'src/orders/orders.workflow.ts'}).path,null,'unindexed target');
+ assert.equal(suggestPlacement(index,{kind:'spec',feature:'orders',target:'src/orders/orders.module.ts'}).path,'src/orders/orders.module.spec.ts');
+ assert.equal(suggestPlacement(index,{kind:'provider',feature:'payments'}).path,'src/payments/payments.service.ts');
+ assert.equal(suggestPlacement(index,{kind:'provider',feature:'payments'}).exists,true);
+ assert.equal(suggestPlacement(index,{kind:'workflow',feature:'../etc'}).path,null);
+ assert.equal(suggestPlacement(index,{kind:'shell',feature:'orders'}).path,null);
+ // Empty repository: no evidence means no confidence, not a guess presented as fact.
+ const empty=suggestPlacement({files:[]},{kind:'workflow',feature:'orders'});assert.equal(empty.confidence,'low');assert.ok(empty.evidence.some(e=>/no layout evidence/.test(e)));
+});

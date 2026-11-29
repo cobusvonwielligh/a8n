@@ -16,18 +16,22 @@ const pathRules=Object.entries(paths).map(([kind,words])=>[kind,new RegExp('(?:^
 const safeName=n=>typeof n==='string'&&/^[A-Za-z_$][A-Za-z0-9_$]{0,100}$/.test(n)&&!/(password|credentials?|secrets?|tokens?|privatekey|apikey)/i.test(n);
 const safeModule=s=>typeof s==='string'&&s.length<=180&&!/(secret|credential|password|token|privatekey|apikey)/i.test(s)&&(/^[.]{1,2}\//.test(s)||/^[@~]\//.test(s))&&/^[A-Za-z0-9_@~./-]+$/.test(s);
 export const patternRuleCount=rules.size+pathRules.length;
-export function architectureOf(ts,ast,file){
+// aliases: tsconfig path keys (e.g. '@app/*'); matching specifiers are in-repo imports.
+export function architectureOf(ts,ast,file,{aliases:pathKeys=[]}={}){
+ const local=s=>safeModule(s)||typeof s==='string'&&s.length<=180&&/^[A-Za-z0-9_@~./-]+$/.test(s)&&!/(secret|credential|password|token|privatekey|apikey)/i.test(s)&&pathKeys.some(a=>a.endsWith('*')?s.startsWith(a.slice(0,-1)):s===a);
  const roles=pathRules.filter(([,rx])=>rx.test(file)).map(([kind])=>({family:'architecture',pattern:kind,evidence:'path',confidence:'candidate'}));
  const imports=[],aliases=new Map(),stores=[];
  const name=n=>n&&ts.isIdentifier(n)&&safeName(n.text)?n.text:null;
  const add=(rule,symbol)=>{if(roles.length<60&&!roles.some(r=>r.pattern===rule.pattern&&r.symbol===symbol))roles.push({...rule,...(symbol?{symbol}:{}),evidence:'imported-api',confidence:'syntax'});};
  for(const n of ast.statements){
+  // Re-exports are dependencies too; they carry no local bindings.
+  if(ts.isExportDeclaration(n)&&n.moduleSpecifier&&ts.isStringLiteral(n.moduleSpecifier)){if(local(n.moduleSpecifier.text)&&imports.length<80)imports.push({module:n.moduleSpecifier.text,names:[],reexport:true});continue;}
   if(!ts.isImportDeclaration(n)||!ts.isStringLiteral(n.moduleSpecifier))continue;
   const module=n.moduleSpecifier.text,c=n.importClause;const ids=[];
   if(name(c?.name)){const local=name(c.name);aliases.set(local,{module,imported:'default'});ids.push(local);}
   if(c?.namedBindings&&ts.isNamespaceImport(c.namedBindings)&&name(c.namedBindings.name)){const local=name(c.namedBindings.name);aliases.set(local,{module,imported:'*'});ids.push(local);}
   if(c?.namedBindings&&ts.isNamedImports(c.namedBindings))for(const e of c.namedBindings.elements){const local=name(e.name),imported=name(e.propertyName??e.name);if(local&&imported){aliases.set(local,{module,imported});ids.push(local);}}
-  if(safeModule(module)&&imports.length<80)imports.push({module,names:ids.slice(0,20)});
+  if(local(module)&&imports.length<80)imports.push({module,names:ids.slice(0,20)});
  }
  function resolveCall(expr){
   if(ts.isIdentifier(expr)){const b=aliases.get(expr.text);if(!b)return null;return rules.get(b.module+':'+b.imported)??(b.imported==='default'?rules.get(b.module+':'+expr.text):null);}
