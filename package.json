@@ -23,7 +23,7 @@
     "!examples/**/generated/**"
   ],
   "scripts": {
-    "test": "node --test",
+    "test": "node scripts/run-tests.mjs",
     "demo": "node bin/a8nexus.mjs build examples/discount/workflow.json --out examples/discount/generated",
     "check": "node bin/a8nexus.mjs check examples/discount/workflow.json",
     "typecheck:demo": "tsc --strict --noEmit --target ES2022 examples/discount/generated/workflow.ts",

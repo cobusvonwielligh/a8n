@@ -94,3 +94,7 @@ The extension host accepts the additive native preview files[] shape and falls b
 ### Combined v0.2.0 baseline
 
 Includes Claude's baseline retrieval test correction unchanged and stacked UI changes. The installed extension smoke test now checks exact provider call counts at preview, discard, second preview and apply, with actionable failure labels. No semantic engine changes from later milestones are included in this baseline. Pending CI.
+
+### Explicit test entrypoints
+
+The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursively under test/, excluding fixture applications and generated directories. Tests still explicitly load and compile fixtures. This prevents Node from treating NestJS application decorators and parameter properties as standalone tests and avoids platform-dependent shell globbing. Pending combined CI.
