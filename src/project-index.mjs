@@ -43,7 +43,10 @@ import { join, relative, sep, isAbsolute, dirname } from 'node:path';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
-import { hash, invariant, readJson, writeJson } from './util.mjs';
+import { hash, invariant, readJson, writeAtomic } from './util.mjs';
+// Per-process reuse (e.g. a long-lived editor host): the last program and the
+// records this process itself wrote, keyed by root. Bounded to a few roots.
+const processMemo=new Map(),MEMO_ROOTS=4;
 const exec=promisify(execFile);
 const VERSION=4,MAX_FILES=1200,MAX_BYTES=20*1024*1024,MAX_FILE=192*1024;
 const ignored=new Set(['node_modules','dist','build','coverage','vendor','generated','out','target','tmp','temp','public','assets','fixtures','secrets','credentials','certs','keys']);
@@ -60,14 +63,14 @@ async function boundedFile(root,file,max){
  const handle=await open(file,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
  try{const s=await handle.stat();if(!s.isFile()||s.size>max)return null;const b=Buffer.alloc(s.size+1);const {bytesRead}=await handle.read(b,0,b.length,0);if(bytesRead>s.size)return null;return b.subarray(0,bytesRead).toString('utf8');}finally{await handle.close();}
 }
+async function mapLimit(items,n,fn){const out=new Array(items.length);let next=0;await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(next<items.length){const k=next++;out[k]=await fn(items[k]);}}));return out;}
 async function candidates(root){
  // Only Git's non-ignored tracked/untracked paths. No fallback that accidentally
  // scans ignored files in a Git repository when git fails.
  try{
   const {stdout}=await exec('git',['-C',root,'rev-parse','--show-toplevel'],{timeout:4000,windowsHide:true,maxBuffer:1024*1024});
   if(!stdout.trim())throw Error('No root');
-  const result=await exec('git',['-C',root,'ls-files','-z','--cached','--others','--exclude-standard'],{timeout:8000,windowsHide:true,maxBuffer:8*1024*1024});
-  const excluded=await exec('git',['-C',root,'ls-files','-z','--cached','--ignored','--exclude-standard'],{timeout:8000,windowsHide:true,maxBuffer:8*1024*1024});
+  const [result,excluded]=await Promise.all([exec('git',['-C',root,'ls-files','-z','--cached','--others','--exclude-standard'],{timeout:8000,windowsHide:true,maxBuffer:8*1024*1024}),exec('git',['-C',root,'ls-files','-z','--cached','--ignored','--exclude-standard'],{timeout:8000,windowsHide:true,maxBuffer:8*1024*1024})]);
   const blocked=new Set(excluded.stdout.split('\0'));
   const all=result.stdout.split('\0').filter(p=>!blocked.has(p));
   const paths=[...new Set(all.filter(eligible))].sort();
@@ -91,26 +94,26 @@ async function compilerOptions(root,ts){
  try{const raw=await boundedFile(root,join(root,'tsconfig.json'),128*1024);if(raw){const c=ts.parseConfigFileTextToJson('tsconfig.json',raw).config?.compilerOptions??{};const safe=p=>typeof p==='string'&&p.length<=200&&/^[A-Za-z0-9_./*@-]*$/.test(p)&&!p.startsWith('/')&&!p.split('/').includes('..')&&!/^[A-Za-z]:/.test(p);return {baseUrl:safe(c.baseUrl)?c.baseUrl.replace(/^\.\/?/,'').replace(/\/$/,''):'',paths:Object.fromEntries(Object.entries(c.paths&&typeof c.paths==='object'?c.paths:{}).filter(([k,v])=>/^[A-Za-z0-9_@~/*.-]+$/.test(k)&&Array.isArray(v)&&v.length<=10&&v.every(safe)).sort(([a],[b])=>a<b?-1:a>b?1:0).slice(0,100))};}}catch{}
  return {baseUrl:'',paths:{}};
 }
-// Semantic key: checker output for a file depends only on its own text, the
-// texts of everything it can reach through resolved imports, non-module
-// scripts (globals) and compiler options. Paths are part of the key so a
-// rename invalidates dependents even when content is identical.
-function semanticKeys(files,options){
- const byPath=new Map(files.map(f=>[f.path,f])),globals=files.filter(f=>f.script).map(f=>f.path+':'+f.hash);
- const base=hash({v:VERSION,options,globals});
- // Merkle keys over strongly connected components (Tarjan, iterative): a
- // component's key covers its members and the keys of everything it imports,
- // so any transitive change propagates. Linear in files + edges.
- const order=[...byPath.keys()].sort(),idx=new Map(),low=new Map(),on=new Set(),st=[],comp=new Map(),comps=[];let n=0;
+// Strongly connected components of the import graph in dependency-first
+// order (Tarjan, iterative). Cycles share one component.
+function components(files){
+ const byPath=new Map(files.map(f=>[f.path,f])),order=[...byPath.keys()].sort(),idx=new Map(),low=new Map(),on=new Set(),st=[],comps=[];let n=0;
  const deps=p=>[...new Set(byPath.get(p).dependencies??[])].filter(d=>byPath.has(d)).sort();
  for(const start of order){if(idx.has(start))continue;const work=[[start,0]];idx.set(start,n);low.set(start,n++);st.push(start);on.add(start);
   while(work.length){const top=work.at(-1),[v,i]=top,ds=deps(v);if(i<ds.length){top[1]++;const w=ds[i];if(!idx.has(w)){idx.set(w,n);low.set(w,n++);st.push(w);on.add(w);work.push([w,0]);}else if(on.has(w))low.set(v,Math.min(low.get(v),idx.get(w)));continue;}
    work.pop();if(work.length)low.set(work.at(-1)[0],Math.min(low.get(work.at(-1)[0]),low.get(v)));
-   if(low.get(v)===idx.get(v)){const members=[];let w;do{w=st.pop();on.delete(w);members.push(w);}while(w!==v);const c=comps.length;comps.push(members.sort());for(const m of members)comp.set(m,c);
-    const out=[...new Set(members.flatMap(deps).map(d=>comp.get(d)).filter(x=>x!==c))].map(x=>comps[x].key).sort();
-    comps[c].key=hash(base+'|'+members.map(p=>p+':'+byPath.get(p).hash).join('|')+'|'+out.join('|'));}}}
- return new Map(order.map(p=>[p,comps[comp.get(p)].key]));
+   if(low.get(v)===idx.get(v)){const members=[];let w;do{w=st.pop();on.delete(w);members.push(w);}while(w!==v);comps.push({members:members.sort(),deps:[]});}}}
+ const comp=new Map();comps.forEach((c,i)=>{for(const m of c.members)comp.set(m,i);});
+ comps.forEach((c,i)=>{c.deps=[...new Set(c.members.flatMap(deps).map(d=>comp.get(d)).filter(x=>x!==i))].sort((a,b)=>a-b);});
+ return comps;
 }
+// Semantic key (CodePlan-style may-impact): checker output for a file depends
+// on its own text and on what its imports expose, not on their bodies. A
+// component's key covers its members' content and the API closure of its
+// dependencies, where each file's API hash covers its indexed declarations and
+// the printed types of exported values. A body-only edit therefore re-extracts
+// only the edited file; an API change re-extracts every transitive dependent.
+// Paths are part of the key, so renames invalidate. Linear in files + edges.
 function validRecord(r,paths){
  return r&&typeof r==='object'&&typeof r.hash==='string'&&/^[0-9a-f]{64}$/.test(r.hash)&&typeof r.key==='string'&&/^[0-9a-f]{64}$/.test(r.key)&&Array.isArray(r.symbols)&&Array.isArray(r.links)&&Array.isArray(r.reexports)&&Array.isArray(r.architecture?.roles)&&Array.isArray(r.architecture?.imports)&&Array.isArray(r.architecture?.stores)&&cacheSafe(r.symbols)&&cacheSafe(r.architecture)&&cacheSafe(r.links)&&cacheSafe(r.reexports)&&r.links.every(l=>paths.has(l?.file))&&r.reexports.every(x=>paths.has(x?.file));
 }
@@ -118,28 +121,50 @@ const RUNNERS=['vitest','jest','mocha','@playwright/test','ava','jasmine','uvu',
 // Only dependency names are read from package.json, never scripts or values.
 async function testRunner(root){try{const raw=await boundedFile(root,join(root,'package.json'),256*1024);if(!raw)return null;const p=JSON.parse(raw);const deps=new Set([...Object.keys(p?.devDependencies??{}),...Object.keys(p?.dependencies??{})]);return RUNNERS.find(r=>deps.has(r))??null;}catch{return null;}}
 export async function indexProject(root=process.cwd()){
+ let clock=performance.now();const timings={};const lap=k=>{const n=performance.now();timings[k]=Math.round(n-clock);clock=n;};
  root=await realpath(root);const dir=join(root,'.a8n'),cache=join(dir,'project-index.json');await mkdir(dir,{recursive:true,mode:0o700});invariant(await realpath(dir)===dir,'E2930','Index directory must not be redirected');
  const ts=await parser(root),engine=ts?'typescript:'+ts.version:'paths-only',listing=await candidates(root);
  const live=new Set(listing.paths),options=await compilerOptions(root,ts),aliases=Object.keys(options.paths);
  // Any compiler option change discards the whole cache (conservative).
- let old=new Map();try{const raw=await boundedFile(root,cache,16*1024*1024);if(raw){const previous=JSON.parse(raw);if(previous?.version===VERSION&&previous.engine===engine&&previous.scope===listing.scope&&JSON.stringify(previous.options)===JSON.stringify(options)&&Array.isArray(previous.files))for(const f of previous.files.slice(0,MAX_FILES))if(typeof f?.path==='string'&&live.has(f.path)&&!old.has(f.path))old.set(f.path,f);}}catch{old=new Map();}
+ let old=new Map(),trusted=false;const memo0=processMemo.get(root);try{const raw=await boundedFile(root,cache,16*1024*1024);if(raw&&memo0&&memo0.rawHash===hash(raw)&&memo0.optionsKey===JSON.stringify(options)){old=memo0.records;trusted=true;}else if(raw){const previous=JSON.parse(raw);if(previous?.version===VERSION&&previous.engine===engine&&previous.scope===listing.scope&&JSON.stringify(previous.options)===JSON.stringify(options)&&Array.isArray(previous.files))for(const f of previous.files.slice(0,MAX_FILES))if(typeof f?.path==='string'&&live.has(f.path)&&!old.has(f.path))old.set(f.path,f);}}catch{old=new Map();}
+ lap('list');
  const read=[];let bytes=0,limited=listing.limited;
- for(const p of listing.paths){try{const text=await boundedFile(root,join(root,p),MAX_FILE);if(text===null)continue;bytes+=Buffer.byteLength(text);if(bytes>MAX_BYTES){limited=true;break;}read.push({path:p,text,hash:hash(text)});}catch{limited=true;}}
+ // Bounded-concurrency reads; results are consumed in listing order, so the
+ // byte budget and output stay deterministic.
+ const texts=await mapLimit(listing.paths,16,p=>boundedFile(root,join(root,p),MAX_FILE).catch(()=>undefined));
+ listing.paths.forEach((p,k)=>{if(limited&&bytes>MAX_BYTES)return;const text=texts[k];if(text===undefined){limited=true;return;}if(text===null)return;bytes+=Buffer.byteLength(text);if(bytes>MAX_BYTES){limited=true;return;}read.push({path:p,text,hash:hash(text)});});
+ lap('read');
  const present=new Set(read.map(f=>f.path));
- const checked=new Map(),prior=p=>{if(!checked.has(p)){const r=old.get(p);checked.set(p,r&&validRecord(r,present)?r:null);}return checked.get(p);};
+ const checked=new Map(),prior=p=>{if(!checked.has(p)){const r=old.get(p);checked.set(p,r&&(trusted?r.links.every(l=>present.has(l.file))&&r.reexports.every(x=>present.has(x.file)):validRecord(r,present))?r:null);}return checked.get(p);};
  const files=read.map(f=>{const r=prior(f.path);const s=r&&r.hash===f.hash?{architecture:r.architecture,...(r.script===true?{script:true}:{}),...(r.broken===true?{broken:true}:{})}:syntax(ts,f.text,f.path,aliases);return {path:f.path,hash:f.hash,...s};});
- const resolved=resolveImports(files,options),keys=semanticKeys(resolved,options);
- let ctx=null,reused=0,parsed=0;
- const out=resolved.map((f,i)=>{
-  const key=keys.get(f.path),r=prior(f.path);let data;
-  if(r&&r.key===key&&r.hash===f.hash){data={symbols:r.symbols,reexports:r.reexports,links:r.links};reused++;}
-  else{if(f.broken)data={symbols:[],reexports:[],links:[]};else{try{ctx??=createContext(read,options);data=extract(ctx,f.path);}catch{data={symbols:[],reexports:[],links:[]};limited=true;}}parsed++;}
-  const {broken,...rest}=f;return {...rest,...(broken?{broken:true}:{}),key,...data};
- });
- const graph=buildSymbolGraph(out);
- const result={version:VERSION,engine,scope:listing.scope,options,conventions:discoverConventions(out,{specs:listing.specs,testRunner:await testRunner(root)}),files:out,limited};await writeJson(cache,result);
- return {...result,stats:{files:out.length,symbols:out.reduce((n,f)=>n+f.symbols.length,0),reused,parsed,limited,engine,scope:listing.scope,patternRules:patternRuleCount,patterns:[...new Set(out.flatMap(f=>f.architecture.roles.map(r=>r.pattern)))].sort(),dependencies:out.reduce((n,f)=>n+f.dependencies.length,0),graph:graph.stats}};
+ const resolved=resolveImports(files,options),byPath=new Map(resolved.map(f=>[f.path,f]));
+ lap('resolve');
+ const globals=resolved.filter(f=>f.script).map(f=>f.path+':'+f.hash),base=hash({v:VERSION,options,globals});
+ const memo=processMemo.get(root);
+ let ctx=null,reused=0,parsed=0;const data=new Map(),closure=[];
+ const context=()=>ctx??=createContext(read,options,memo?.ctx);
+ for(const [i,c] of components(resolved).entries()){
+  const depApi=c.deps.map(d=>closure[d]).join('|');
+  const key=hash(base+'|'+c.members.map(p=>p+':'+byPath.get(p).hash).join('|')+'|'+depApi);
+  const cached=c.members.map(p=>{const r=prior(p);return r&&r.key===key&&r.hash===byPath.get(p).hash&&typeof r.api==='string'&&/^[0-9a-f]{64}$/.test(r.api)?r:null;});
+  for(const [j,p] of c.members.entries()){
+   let d;
+   if(cached.every(Boolean)){const r=cached[j];d={symbols:r.symbols,reexports:r.reexports,links:r.links,api:r.api};reused++;}
+   else{if(byPath.get(p).broken)d={symbols:[],reexports:[],links:[],api:hash('broken')};else{try{d=extract(context(),p);}catch{d={symbols:[],reexports:[],links:[],api:hash('error:'+p)};limited=true;}}parsed++;}
+   data.set(p,{key,...d});
+  }
+  closure[i]=hash(c.members.map(p=>p+':'+data.get(p).api).join('|')+'|'+depApi);
+ }
+ lap('extract');
+ const out=resolved.map(f=>{const {broken,...rest}=f;return {...rest,...(broken?{broken:true}:{}),...data.get(f.path)};});
+ const graph=buildSymbolGraph(out);lap('graph');
+ const result={version:VERSION,engine,scope:listing.scope,options,conventions:discoverConventions(out,{specs:listing.specs,testRunner:await testRunner(root)}),files:out,limited};const text=JSON.stringify(result,null,2)+'\n';await writeAtomic(cache,text);
+ lap('write');
+ processMemo.delete(root);processMemo.set(root,{ctx:ctx??memo?.ctx??null,rawHash:hash(text),optionsKey:JSON.stringify(options),records:new Map(out.map(f=>[f.path,f]))});while(processMemo.size>MEMO_ROOTS)processMemo.delete(processMemo.keys().next().value);
+ return {...result,stats:{files:out.length,symbols:out.reduce((n,f)=>n+f.symbols.length,0),reused,parsed,limited,engine,scope:listing.scope,patternRules:patternRuleCount,patterns:[...new Set(out.flatMap(f=>f.architecture.roles.map(r=>r.pattern)))].sort(),dependencies:out.reduce((n,f)=>n+f.dependencies.length,0),graph:graph.stats,timings}};
 }
+// Drops per-process reuse, e.g. to measure a fresh CLI process.
+export function resetIndexMemo(){processMemo.clear();}
 export function retrieveProject(index,prompt,options={}){
  const {items,bytes}=rankRepository(index.files,prompt,options);
  return {engine:index.engine,scope:'Syntax evidence, exported declarations and resolved imports only. No source bodies. Patterns are not verified service bindings.',items,bytes};

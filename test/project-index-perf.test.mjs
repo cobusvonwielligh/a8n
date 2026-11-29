@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { indexProject, retrieveProject } from '../src/project-index.mjs';
+import { indexProject, retrieveProject, resetIndexMemo } from '../src/project-index.mjs';
 import { rankRepository } from '../src/retrieval.mjs';
 // Sanity bounds only (generous for slow CI hosts); timings are reported, not claimed.
 const FEATURES=24,PER=50;// 1200 files, the indexer's MAX_FILES.
@@ -38,10 +38,19 @@ test('1200-file repository: cold, warm and incremental timings; deterministic ou
  const last=`src/feature${FEATURES-1}/service${FEATURES*PER-1}.ts`;
  await writeFile(join(a,last),(await readFile(join(a,last),'utf8'))+'\nexport const extra = 1;\n');
  const [leaf,leafMs]=await time(()=>indexProject(a));assert.equal(leaf.stats.parsed,1);
+ // The same kind of edit seen by a fresh process: persisted cache only, no in-memory program.
+ await writeFile(join(a,last),(await readFile(join(a,last),'utf8'))+'\nexport const extra2 = 2;\n');resetIndexMemo();
+ const [fresh,freshMs]=await time(()=>indexProject(a));assert.equal(fresh.stats.parsed,1);
+ // Body-only edit at the root of every chain: the API is unchanged, so only that file is re-extracted.
+ const first='src/feature0/service2.ts';
+ const original=await readFile(join(a,first),'utf8');assert.ok(original.includes('{ return 1; }'));
+ await writeFile(join(a,first),original.replace('{ return 1; }','{ return 1 + 0; }'));
+ const [body,bodyMs]=await time(()=>indexProject(a));assert.equal(body.stats.parsed,1,'body-only root edit re-extracted '+body.stats.parsed);
  await writeFile(join(a,'src/feature0/dto/feature0.dto.ts'),'export class Feature0Dto { id!: string; amount0!: number; note?: string; extra?: boolean }\n');
  const [root,rootMs]=await time(()=>indexProject(a));
  const expected=FEATURES*PER;// every service chains back to feature0
  assert.ok(root.stats.parsed>=FEATURES*(PER-2)&&root.stats.parsed<=expected,'root edit re-extracted '+root.stats.parsed);
- t.diagnostic(`files ${FEATURES*PER}: cold ${coldMs.toFixed(0)}ms, warm ${warmMs.toFixed(0)}ms, leaf edit ${leafMs.toFixed(0)}ms (1 re-extracted), root dto edit ${rootMs.toFixed(0)}ms (${root.stats.parsed} re-extracted), rank ${rankMs.toFixed(0)}ms`);
+ t.diagnostic(`files ${FEATURES*PER}: cold ${coldMs.toFixed(0)}ms, warm ${warmMs.toFixed(0)}ms, leaf edit ${leafMs.toFixed(0)}ms (1 re-extracted), leaf edit in a fresh process ${freshMs.toFixed(0)}ms, root body-only edit ${bodyMs.toFixed(0)}ms (${body.stats.parsed} re-extracted), root dto API edit ${rootMs.toFixed(0)}ms (${root.stats.parsed} re-extracted), rank ${rankMs.toFixed(0)}ms`);
+ t.diagnostic('phases cold '+JSON.stringify(cold.stats.timings)+' warm '+JSON.stringify(warm.stats.timings)+' leaf '+JSON.stringify(leaf.stats.timings)+' body '+JSON.stringify(body.stats.timings));
  assert.ok(coldMs<180000&&warmMs<60000&&leafMs<120000&&rankMs<20000);
 });

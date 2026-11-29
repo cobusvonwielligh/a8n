@@ -15,12 +15,15 @@ const paths={store:'stores? state slices',service:'services? usecases? use-cases
 const pathRules=Object.entries(paths).map(([kind,words])=>[kind,new RegExp('(?:^|[/._-])(?:'+words.split(' ').join('|')+')(?:[/. _-]|$)','i')]);
 const safeName=n=>typeof n==='string'&&/^[A-Za-z_$][A-Za-z0-9_$]{0,100}$/.test(n)&&!/(password|credentials?|secrets?|tokens?|privatekey|apikey)/i.test(n);
 const safeModule=s=>typeof s==='string'&&s.length<=180&&!/(secret|credential|password|token|privatekey|apikey)/i.test(s)&&(/^[.]{1,2}\//.test(s)||/^[@~]\//.test(s))&&/^[A-Za-z0-9_@~./-]+$/.test(s);
+const HTTP=new Set(['get','post','put','patch','delete','all','head','options','route']);
+const HOOKS=new Set(['onRequest','preParsing','preValidation','preHandler','preSerialization','onSend','onResponse','onError','onTimeout','onReady','onClose','onRoute','onRegister']);
+const safeRoute=r=>typeof r==='string'&&/^\/[A-Za-z0-9_\/:.*-]{0,80}$/.test(r)&&!r.includes('..')&&!/(secret|credential|password|token|privatekey|apikey)/i.test(r);
 export const patternRuleCount=rules.size+pathRules.length;
 // aliases: tsconfig path keys (e.g. '@app/*'); matching specifiers are in-repo imports.
 export function architectureOf(ts,ast,file,{aliases:pathKeys=[]}={}){
  const local=s=>safeModule(s)||typeof s==='string'&&s.length<=180&&/^[A-Za-z0-9_@~./-]+$/.test(s)&&!/(secret|credential|password|token|privatekey|apikey)/i.test(s)&&pathKeys.some(a=>a.endsWith('*')?s.startsWith(a.slice(0,-1)):s===a);
  const roles=pathRules.filter(([,rx])=>rx.test(file)).map(([kind])=>({family:'architecture',pattern:kind,evidence:'path',confidence:'candidate'}));
- const imports=[],aliases=new Map(),stores=[];
+ const imports=[],aliases=new Map(),stores=[],routes=[],hooks=[],plugins=[];
  const name=n=>n&&ts.isIdentifier(n)&&safeName(n.text)?n.text:null;
  const add=(rule,symbol)=>{if(roles.length<60&&!roles.some(r=>r.pattern===rule.pattern&&r.symbol===symbol))roles.push({...rule,...(symbol?{symbol}:{}),evidence:'imported-api',confidence:'syntax'});};
  for(const n of ast.statements){
@@ -38,7 +41,19 @@ export function architectureOf(ts,ast,file,{aliases:pathKeys=[]}={}){
   if(ts.isPropertyAccessExpression(expr)&&ts.isIdentifier(expr.expression)){const b=aliases.get(expr.expression.text);if(b)return rules.get(b.module+':'+expr.name.text);}
   return null;
  }
+ // Router-style evidence (Express, Fastify, Hono, Koa): `x.get('/path')`,
+ // `x.addHook('onRequest')` from a closed hook vocabulary, and
+ // `x.register(plugin)` / `x.use(middleware)` identifiers. Only path
+ // characters and identifiers are kept; other literals never are.
+ function router(n){
+  if(!ts.isCallExpression(n)||!ts.isPropertyAccessExpression(n.expression))return;
+  const method=n.expression.name.text,a=n.arguments[0];
+  if(HTTP.has(method)&&a&&ts.isStringLiteral(a)&&routes.length<40&&safeRoute(a.text)&&!routes.some(r=>r.method===method&&r.path===a.text))routes.push({method:method.toUpperCase(),path:a.text});
+  else if(method==='addHook'&&a&&ts.isStringLiteral(a)&&HOOKS.has(a.text)&&!hooks.includes(a.text)&&hooks.length<20)hooks.push(a.text);
+  else if((method==='register'||method==='use')&&a&&plugins.length<20){const id=ts.isIdentifier(a)?a.text:ts.isCallExpression(a)&&ts.isIdentifier(a.expression)?a.expression.text:null;if(id&&id!=='require'&&name(ts.factory.createIdentifier(id))&&!plugins.includes(id))plugins.push(id);}
+ }
  function visit(n){
+  router(n);
   if(ts.isCallExpression(n)||ts.isNewExpression(n)){
    const rule=resolveCall(n.expression);
    if(rule){const parent=n.parent,symbol=ts.isVariableDeclaration(parent)?name(parent.name):undefined;add(rule,symbol);
@@ -51,7 +66,7 @@ export function architectureOf(ts,ast,file,{aliases:pathKeys=[]}={}){
   }
   ts.forEachChild(n,visit);
  }
- visit(ast);return {roles,imports,stores};
+ visit(ast);return {roles,imports,stores,...(routes.length?{routes}:{}),...(hooks.length?{hooks:hooks.sort()}:{}),...(plugins.length?{plugins:plugins.sort()}:{})};
 }
 export function resolveImports(files,options={}){
  const paths=new Set(files.map(f=>f.path)),prefix='/workspace/',dirs=new Set(['/','/workspace']);
