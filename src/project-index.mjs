@@ -34,9 +34,10 @@
  */
 import { rankRepository } from './retrieval.mjs';
 import { architectureOf, resolveImports, patternRuleCount } from './architecture.mjs';
-import { createContext, extract, typeTextSafe, safeName as symbolName } from './context-symbols.mjs';
+import { createContext, extract, typeTextSafe, wordsOk, safeDeclName, safeName as symbolName } from './context-symbols.mjs';
 import { discoverConventions } from './context-conventions.mjs';
 import { buildSymbolGraph } from './symbol-graph.mjs';
+import { expandQuery } from './context-expansion.mjs';
 import { readdir, realpath, lstat, open, mkdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { join, relative, sep, isAbsolute, dirname } from 'node:path';
@@ -81,10 +82,10 @@ async function parser(){
  const req=createRequire(import.meta.url);
  return req('typescript');
 }
-const safeName=n=>symbolName(n)&&!sensitive.test(n)&&n!=='__proto__';
+const safeName=n=>(symbolName(n)||safeDeclName(n))&&!sensitive.test(n)&&n!=='__proto__';
 const plain=/^[A-Za-z0-9_$@~./:* -]*$/;
 // Cached records are untrusted input: bounded depth, size, keys and characters.
-function cacheSafe(v,depth=0){if(depth>10)return false;if(typeof v==='string')return v.length<=200&&(plain.test(v)||typeTextSafe(v))&&!/(password|credential|secret|token|privatekey|apikey)/i.test(v);if(typeof v==='boolean'||v===null)return true;if(Array.isArray(v))return v.length<=200&&v.every(x=>cacheSafe(x,depth+1));if(v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype)return Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>safeName(k)&&cacheSafe(x,depth+1));return false;}
+function cacheSafe(v,depth=0){if(depth>10)return false;if(typeof v==='string')return v.length<=200&&(plain.test(v)||typeTextSafe(v))&&wordsOk(v)&&!/(password|credential|privatekey|apikey)/i.test(v);if(typeof v==='boolean'||v===null)return true;if(Array.isArray(v))return v.length<=200&&v.every(x=>cacheSafe(x,depth+1));if(v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype)return Object.keys(v).length<=16&&Object.entries(v).every(([k,x])=>safeName(k)&&cacheSafe(x,depth+1));return false;}
 function syntax(ts,text,file,aliases){
  const ast=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true);
  if(ast.parseDiagnostics?.length)return {architecture:{roles:[],imports:[],stores:[]},broken:true};
@@ -170,3 +171,12 @@ export function retrieveProject(index,prompt,options={}){
  return {engine:index.engine,scope:'Syntax evidence, exported declarations and resolved imports only. No source bodies. Patterns are not verified service bindings.',items,bytes};
 }
 export { suggestPlacement } from './context-conventions.mjs';
+// Paraphrase path: with a provider, model-suggested identifier terms are the
+// primary bridge (weight 0.5) and the lexicon is off; without a provider, or
+// when the model returns nothing valid, the built-in lexicon is the fallback.
+export async function retrieveProjectExpanded(index,prompt,{provider,signal,...options}={}){
+ const {terms,source}=await expandQuery(provider,prompt,{signal,fallback:null});
+ const useModel=terms.length>0&&(source==='provider'||source==='cache');
+ const result=retrieveProject(index,prompt,{...options,...(useModel?{expansion:terms,lexicon:false}:{lexicon:true})});
+ return {...result,expansion:{source:useModel?source:'lexicon',terms:useModel?terms:[]}};
+}

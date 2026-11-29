@@ -36,3 +36,22 @@ test('expansion terms rank below literal matches and are optional',()=>{
  assert.ok(rankRepository(files,'ship the package').items.some(i=>i.path==='src/shipping.ts'),'default lexicon bridges ship/package to dispatchParcel');
  assert.deepEqual(rankRepository([...files].reverse(),'charge the card'),rankRepository(files,'charge the card'));
 });
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { indexProject, retrieveProjectExpanded } from '../src/project-index.mjs';
+test('retrieveProjectExpanded: provider terms first, lexicon fallback, invalid output falls back',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'a8n-expand-'));t.after(()=>rm(root,{recursive:true,force:true}));execFileSync('git',['init','-q',root]);
+ for(const [p,s] of Object.entries({'src/fraud/risk.service.ts':'export class RiskService { scoreCardRisk(last4: string, amountMinor: number): number { return 0; } }','src/jobs/reminders.ts':'export function sendOverdueReminders(): number { return 0; }','src/other.ts':'export function unrelated(): void {}'})){await mkdir(dirname(join(root,p)),{recursive:true});await writeFile(join(root,p),s);}
+ const index=await indexProject(root);clearExpansionCache();
+ const prompt='Block suspicious transactions before we take the money';
+ const plain=await retrieveProjectExpanded(index,prompt);
+ assert.deepEqual(plain.expansion,{source:'lexicon',terms:[]});assert.ok(!plain.items.some(i=>i.path==='src/fraud/risk.service.ts'));
+ const provider={provider:'double',model:'frozen',complete:async()=>'["scoreRisk","fraudCheck"]'};
+ const model=await retrieveProjectExpanded(index,prompt,{provider});
+ assert.deepEqual(model.expansion,{source:'provider',terms:['scoreRisk','fraudCheck']});
+ assert.equal(model.items[0].path,'src/fraud/risk.service.ts');
+ const broken=await retrieveProjectExpanded(index,'remind about late bills',{provider:{complete:async()=>'nope'}});
+ assert.equal(broken.expansion.source,'lexicon');
+});

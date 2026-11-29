@@ -10,6 +10,15 @@ const secretWord=/(password|passwd|credential|secret|token|privatekey|private_ke
 // Long identifiers with several digits look like keys, not declarations.
 const keyLike=s=>/[A-Za-z0-9_$]{20,}/.test(s)&&(s.match(/\d/g)?.length??0)>=4;
 export const safeName=n=>typeof n==='string'&&/^[A-Za-z_$][A-Za-z0-9_$]{0,100}$/.test(n)&&!secretWord.test(n)&&!keyLike(n);
+// Type-level declaration names (classes, interfaces, type aliases, enums) may
+// contain 'token' or 'secret' (CardToken, TokenBucket, SecretRotationPolicy):
+// they name a shape, not a value. PascalCase only, so CONSTANT_CASE values such
+// as API_TOKEN never qualify; key-like names and credential words still fail.
+const hardSecret=/(password|passwd|credential|privatekey|private_key|apikey|api_key)/i;
+export const safeTypeName=n=>typeof n==='string'&&/^[A-Z][A-Za-z0-9]{0,100}$/.test(n)&&/[a-z]/.test(n)&&!hardSecret.test(n)&&!keyLike(n);
+export const safeDeclName=n=>safeName(n)||safeTypeName(n);
+// Every identifier in a text is either free of secret words or a type name.
+export const wordsOk=s=>(String(s).match(/[A-Za-z_$][A-Za-z0-9_$]*/g)??[]).every(w=>!secretWord.test(w)||safeTypeName(w));
 const TYPE_CHARS=/^[A-Za-z0-9_$<>\[\]{}()|&,.:;?=*+\s-]*$/;
 // Printed types are bounded, never contain string/template literal contents,
 // module paths or secret-looking words. Anything else is dropped.
@@ -18,10 +27,10 @@ export function sanitizeType(s){
  s=s.replace(/import\((?:"[^"]*"|'[^']*')\)\./g,'').replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g,'string').replace(/\s+/g,' ').trim();
  for(let i=0;i<20&&/\bstring \| string\b/.test(s);i++)s=s.replace(/\bstring \| string\b/g,'string');
  if(s.length>200)s=s.slice(0,197)+'...';
- if(!s||!TYPE_CHARS.test(s)||secretWord.test(s)||keyLike(s))return undefined;
+ if(!s||!TYPE_CHARS.test(s)||!wordsOk(s)||keyLike(s))return undefined;
  return s;
 }
-export const typeTextSafe=s=>typeof s==='string'&&s.length<=200&&TYPE_CHARS.test(s)&&!secretWord.test(s)&&!keyLike(s)&&!/["'`]/.test(s);
+export const typeTextSafe=s=>typeof s==='string'&&s.length<=200&&TYPE_CHARS.test(s)&&wordsOk(s)&&!keyLike(s)&&!/["'`]/.test(s);
 let libDir,libCache=new Map();
 function libFile(name,version){
  libDir??=ts.getDefaultLibFilePath({}).replace(/\\/g,'/').replace(/\/[^/]*$/,'/');
@@ -79,7 +88,7 @@ function decoratorNames(n){
  return (ts.getDecorators(n)??[]).map(d=>{let e=d.expression;if(ts.isCallExpression(e))e=e.expression;if(ts.isPropertyAccessExpression(e))e=e.name;return ts.isIdentifier(e)&&safeName(e.text)?e.text:null;}).filter(Boolean).slice(0,12);
 }
 // Legacy syntactic `type` kept with its v3 meaning.
-const legacyType=n=>{if(!n)return 'inferred';if(ts.isTypeReferenceNode(n)&&ts.isIdentifier(n.typeName)&&safeName(n.typeName.text))return n.typeName.text;if(ts.isArrayTypeNode(n))return 'array';const t=ts.tokenToString(n.kind);return ['string','number','boolean','void','unknown','never','any','object'].includes(t)?t:'structured';};
+const legacyType=n=>{if(!n)return 'inferred';if(ts.isTypeReferenceNode(n)&&ts.isIdentifier(n.typeName)&&safeDeclName(n.typeName.text))return n.typeName.text;if(ts.isArrayTypeNode(n))return 'array';const t=ts.tokenToString(n.kind);return ['string','number','boolean','void','unknown','never','any','object'].includes(t)?t:'structured';};
 const wrappers=new Set(['Promise','PromiseLike','Array','ReadonlyArray','Partial','Required','Readonly','Set','ReadonlySet','Observable']);
 export function extract(ctx,path){
  const {program,checker}=ctx,sf=program.getSourceFile(PREFIX+path);
@@ -94,7 +103,7 @@ export function extract(ctx,path){
   while(n.parent&&!ts.isSourceFile(n.parent)){if((ts.isMethodDeclaration(n)||ts.isPropertyDeclaration(n)||ts.isMethodSignature(n)||ts.isPropertySignature(n))&&n.name&&ts.isIdentifier(n.name))member=n.name.text;n=n.parent;}
   if(ts.isVariableStatement(n))n=n.declarationList.declarations[0];
   const top=n.name&&ts.isIdentifier(n.name)?n.name.text:null;
-  if(!safeName(top)||(member!==null&&!safeName(member)))return null;
+  if(!safeDeclName(top)||(member!==null&&!safeName(member)))return null;
   return {file,symbol:member?top+'.'+member:top};
  }
  const declOf=s=>{s=resolveAlias(s);return s?.valueDeclaration??s?.declarations?.[0];};
@@ -136,7 +145,7 @@ export function extract(ctx,path){
   for(const d of ts.getDecorators(n)??[]){const e=d.expression;if(!ts.isCallExpression(e)||!ts.isIdentifier(e.expression)||e.expression.text!=='Module')continue;const arg=e.arguments[0];if(!arg||!ts.isObjectLiteralExpression(arg))return undefined;
    const m={providers:[],imports:[],controllers:[],exports:[]},sources={};
    for(const p of arg.properties){if(!ts.isPropertyAssignment(p)||!ts.isIdentifier(p.name)||!(p.name.text in m))continue;
-    for(const id of moduleEntries(p.initializer)){if(!safeName(id.text)||m[p.name.text].includes(id.text))continue;m[p.name.text].push(id.text);let s;try{s=checker.getSymbolAtLocation(id);}catch{}const decl=declOf(s),o=decl&&owner(decl);if(o){sources[id.text]=o.file;link(name,p.name.text==='imports'?'module-import':p.name.text==='controllers'?'module-controller':p.name.text==='exports'?'module-export':'module-provider',decl);}}}
+    for(const id of moduleEntries(p.initializer)){if(!safeDeclName(id.text)||m[p.name.text].includes(id.text))continue;m[p.name.text].push(id.text);let s;try{s=checker.getSymbolAtLocation(id);}catch{}const decl=declOf(s),o=decl&&owner(decl);if(o){sources[id.text]=o.file;link(name,p.name.text==='imports'?'module-import':p.name.text==='controllers'?'module-controller':p.name.text==='exports'?'module-export':'module-provider',decl);}}}
    return {...m,sources};}
   return undefined;
  }
@@ -182,7 +191,8 @@ export function extract(ctx,path){
   if(!decl)continue;
   const declFile=repoPath(ctx,decl.getSourceFile());
   const name=decl.name&&ts.isIdentifier(decl.name)?decl.name.text:null;
-  if(!safeName(name)||(exportName!==null&&!safeName(exportName)))continue;
+  const typeLevel=ts.isClassDeclaration(decl)||ts.isInterfaceDeclaration(decl)||ts.isTypeAliasDeclaration(decl)||ts.isEnumDeclaration(decl),ok=typeLevel?safeDeclName:safeName;
+  if(!ok(name)||(exportName!==null&&!ok(exportName)))continue;
   if(declFile!==path){if(declFile&&reexports.length<100){reexports.push({name:exportName??'default',file:declFile,symbol:name});link(null,'reexport',decl);}continue;}
   if(seen.has(decl))continue;seen.add(decl);
   const extra={...meta(decl),...(exportName===null?{default:true}:exportName!==name?{exportedAs:exportName}:{})};
@@ -191,6 +201,13 @@ export function extract(ctx,path){
   else if(ts.isInterfaceDeclaration(decl)||ts.isTypeAliasDeclaration(decl))symbols.push({...typeSymbol(decl,name),...extra});
   else if(ts.isEnumDeclaration(decl))symbols.push({name,kind:'enum',members:decl.members.map(m=>ts.isIdentifier(m.name)?m.name.text:null).filter(safeName).slice(0,40),...extra});
   else if(ts.isVariableDeclaration(decl)&&decl.initializer&&(ts.isArrowFunction(decl.initializer)||ts.isFunctionExpression(decl.initializer))){symbols.push({name,kind:'function',...signature(decl.initializer,name),...extra});calls(decl.initializer.body,name);}
+ }
+ // Module-level code (router registrations, job wiring, non-exported helpers)
+ // calls into the repository too. Those edges belong to the file node.
+ for(const st of sf.statements){
+  if(ts.isExpressionStatement(st))calls(st,null);
+  else if(ts.isFunctionDeclaration(st)&&!mods(st,ts.SyntaxKind.ExportKeyword))calls(st.body,null);
+  else if(ts.isVariableStatement(st)&&!mods(st,ts.SyntaxKind.ExportKeyword))for(const d of st.declarationList.declarations)if(d.initializer)calls(d.initializer,null);
  }
  // API signature: what dependents can observe. Declarations as indexed, plus
  // the full printed type of exported values (hashed, never stored).
