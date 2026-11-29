@@ -122,16 +122,17 @@ def exercise_frontends(page, workspace, playwright, webview):
                 if other != label and pill.count():
                     pill.click()
             catalog = sidebar.locator("#target-catalog")
-            if not technology_button(sidebar.locator("#target-pills"), label).count():
-                disclosure = sidebar.locator("#all-technologies")
-                was_open = disclosure.evaluate("(element) => element.open")
-                if not was_open:
-                    disclosure.locator("summary").click()
-                catalog_button = technology_button(catalog, label)
-                expect(catalog_button).to_have_count(1)
-                catalog_button.click()
-                if not was_open:
-                    disclosure.locator("summary").click()
+            all_technologies = sidebar.locator("#all-technologies")
+            all_technologies_summary = sidebar.locator("#all-technologies > summary")
+            if not sidebar.locator("#target-pills").get_by_role("button", name=label, exact=True).count():
+                if not all_technologies.get_attribute("open"):
+                    all_technologies_summary.click()
+                target_button = catalog.get_by_role("button", name=label, exact=True)
+                expect(target_button).to_be_visible(timeout=30000)
+                expect(target_button).to_be_enabled()
+                target_button.click()
+                if all_technologies.get_attribute("open"):
+                    all_technologies_summary.click()
             # Preserve legitimate non-frontend technology selections.
             frontend_labels = {entry[0] for entry in TARGETS}
             active = sidebar.locator("#target-pills button[aria-pressed='true']")
