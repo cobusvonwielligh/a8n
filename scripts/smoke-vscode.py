@@ -233,6 +233,14 @@ def exercise(page, workspace):
     sidebar.locator('button[data-action="setup"]').click()
     picker = page.locator(".quick-input-widget")
     expect(picker).to_be_visible()
+    expect(picker).to_contain_text("Use recommended setup")
+    expect(picker).to_contain_text("TypeScript")
+    picker.get_by_text("Use recommended setup", exact=True).click()
+    expect(sidebar.locator("#result")).to_contain_text("Setup saved", timeout=30000)
+    # The full customization flow is still available but no longer mandatory.
+    sidebar.locator('button[data-action="setup"]').click()
+    expect(picker).to_be_visible()
+    picker.get_by_text("Customize how workflows run", exact=True).click()
     picker.get_by_text("Local native code", exact=True).click()
     expect(picker).to_contain_text("Default execution input (JSON object)")
     field = picker.locator("input:visible").first

@@ -35,4 +35,34 @@ async function setupWizard({window,current,configureModel,configureRemote}){
  if(target.mode==='remote'&&!await configureRemote())return;
  return {mode:target.mode,body};
 }
-module.exports={parseInput,executionDefaults,setupWizard};
+// Suggest only explicit environment profiles with a usable credential source.
+// No credential value is included in a recommendation or saved in the profile.
+function detectedProfile(env,hasKey){
+ const provider=env.A8N_PROVIDER,model=typeof env.A8N_MODEL==='string'?env.A8N_MODEL.trim():'';
+ if(!['openai','anthropic','gemini','openrouter','ollama'].includes(provider)||!model||model.length>200)return null;
+ if(provider!=='ollama'&&hasKey!==true)return null;
+ return {provider,model,teamSize:1,rounds:1};
+}
+function setupSummary(target,profile,settings){
+ const known=Array.isArray(target?.effective?.technologies)?target.effective.technologies:[];
+ const catalog=Array.isArray(target?.catalog)?target.catalog:[];
+ const labels=catalog.filter(t=>known.includes(t.id)).map(t=>t.label).filter(x=>typeof x==='string').slice(0,5);
+ const context=labels.length?' · '+labels.join(', ')+(known.length>5?' + more':''):'';
+ return (settings.mode==='remote'?'Keep linked n8n':'Run on this computer')+context+' · '+(profile?'Keep AI settings':'AI optional');
+}
+async function smartSetup({window,current,target,profile,environmentProfile,configureModel,configureRemote,saveDetectedProfile}){
+ const previous=executionDefaults(current);
+ const choices=[
+  {label:'Use recommended setup',description:setupSummary(target,profile,previous),action:'recommended'},
+  ...(!profile&&environmentProfile?[{label:'Use detected AI settings',description:environmentProfile.provider+' / '+environmentProfile.model+' · not connection-tested',action:'detected'}]:[]),
+  {label:profile?'Change AI connection':'Connect AI (optional)',description:'Choose a provider and model',action:'model'},
+  {label:'Customize how workflows run',description:'Change sample data or connect n8n',action:'custom'}
+ ];
+ const choice=await window.showQuickPick(choices,{title:'Set up A8N',placeHolder:'Recommended settings use your current project. No AI request is sent.',ignoreFocusOut:true});
+ if(!choice)return;
+ if(choice.action==='recommended')return previous;
+ if(choice.action==='detected')return await saveDetectedProfile(environmentProfile)?previous:undefined;
+ if(choice.action==='model')return await configureModel()?previous:undefined;
+ if(choice.action==='custom')return setupWizard({window,current:previous,configureModel,configureRemote});
+}
+module.exports={parseInput,executionDefaults,setupWizard,detectedProfile,setupSummary,smartSetup};
