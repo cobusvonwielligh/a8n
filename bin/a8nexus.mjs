@@ -21,7 +21,7 @@ Create and revise
   a8n init [workflow.json]                  Create an editable starter workflow
   a8n shell                                 Open the interactive command prompt
   a8n prompt --prompt TEXT --yes             Revise the selected workflow using its profile
-  a8n generate FILE --prompt TEXT --provider NAME --model ID [--team --rounds N --fixtures FILE]
+  a8n generate FILE --prompt TEXT --provider NAME --model ID [--team --rounds N --fixtures FILE --max-requests N --max-concurrency N]
 
 Inspect and deliver
   a8n check FILE                            Check compiler compatibility
@@ -106,7 +106,7 @@ function printError(e, json) {
 function parse(args) {
   const pos = [], opts = {};
   const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test']);
-  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format']);
+  const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format', 'max-requests', 'max-concurrency']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (!a.startsWith('--')) { pos.push(a); continue; }
@@ -233,7 +233,7 @@ async function run(args, promptOverride, sessionContext) {
     reportGeneration('Refreshing local repository symbol index');
     const target=await ws.target(undefined,{includeIndex:false});
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
-    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{...memory,target});
+    await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[]),...(opts['max-requests']?['--max-requests',opts['max-requests']]:[]),...(opts['max-concurrency']?['--max-concurrency',opts['max-concurrency']]:[])],prompt,{...memory,target});
     try{await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});}catch{reportGeneration('Workflow saved, but local prompt history could not be recorded. Check workspace permissions.');}return;
   }
   if(cmd==='integrate'){
@@ -328,7 +328,7 @@ async function run(args, promptOverride, sessionContext) {
           providers[role] = createProvider({ ...profile, ...cacheOptions });
         }
       }
-      const report = await synthesizeTeam(provider, { ...input, providers, teamSize: Number(opts['team-size']??5), rounds: opts.rounds === undefined ? 1 : Number(opts.rounds), acceptanceFixtures: opts.fixtures ? await readJson(opts.fixtures) : undefined, onStage: s => reportGeneration(`${s.role}: ${s.state}`) });
+      const report = await synthesizeTeam(provider, { ...input, providers, teamSize: Number(opts['team-size']??5), rounds: opts.rounds === undefined ? 1 : Number(opts.rounds), acceptanceFixtures: opts.fixtures ? await readJson(opts.fixtures) : undefined, maxRequests:opts['max-requests']===undefined?undefined:Number(opts['max-requests']), maxConcurrency:opts['max-concurrency']===undefined?undefined:Number(opts['max-concurrency']), onStage: s => reportGeneration(`${s.role}: ${s.state}`) });
       generation.signal.throwIfAborted();
       await writeJson(reportFile, report);
       invariant(report.passed, 'E2501', `Team review or acceptance failed. Candidate not installed. Review ${reportFile}`);
