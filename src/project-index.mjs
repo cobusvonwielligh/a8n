@@ -1,3 +1,4 @@
+import { rankRepository } from './retrieval.mjs';
 import { architectureOf, resolveImports, patternRuleCount } from './architecture.mjs';
 import { readdir, realpath, lstat, open, mkdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
@@ -7,7 +8,7 @@ import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { hash, invariant, readJson, writeJson } from './util.mjs';
 const exec=promisify(execFile);
-const VERSION=2,MAX_FILES=1200,MAX_BYTES=20*1024*1024,MAX_FILE=192*1024;
+const VERSION=3,MAX_FILES=1200,MAX_BYTES=20*1024*1024,MAX_FILE=192*1024;
 const ignored=new Set(['node_modules','dist','build','coverage','vendor','generated','out','target','tmp','temp','public','assets','fixtures','secrets','credentials','certs','keys']);
 const sensitive=/(?:^|[._\/-])(?:secrets?|credentials?|passwords?|tokens?|private[-_]?key|env|service[-_]?account|config|certs?|keys?)(?:[._\/-]|$)/i;
 const source=/\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
@@ -71,15 +72,7 @@ export async function indexProject(root=process.cwd()){
  const result={version:VERSION,engine,scope:listing.scope,files:resolveImports(files,options),limited};await writeJson(cache,result);
  return {...result,stats:{files:files.length,symbols:files.reduce((n,f)=>n+f.symbols.length,0),reused,parsed,limited,engine,scope:listing.scope,patternRules:patternRuleCount,patterns:[...new Set(files.flatMap(f=>f.architecture.roles.map(r=>r.pattern)))].sort(),dependencies:result.files.reduce((n,f)=>n+f.dependencies.length,0)}};
 }
-const words=s=>String(s).replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().match(/[a-z][a-z0-9]{2,}/g)??[];
-export function retrieveProject(index,prompt,{limit=12}={}){
- const query=new Set(words(prompt));const stop=new Set(['the','and','for','with','this','that','from','create','make','workflow','using','should','please','into','when']);
- for(const w of stop)query.delete(w);
- const score=s=>words(s).reduce((n,w)=>n+(query.has(w)?1:0),0);
- const ranked=index.files.map(f=>({...f,score:score(f.path)*3+f.symbols.reduce((n,s)=>n+score(s.name)*5+Math.max(0,...(s.methods??[]).map(m=>score(m.name)*4)),0)+(f.architecture?.roles??[]).reduce((n,r)=>n+score(r.pattern)+score(r.symbol??''),0)})).sort((a,b)=>b.score-a.score||a.path.localeCompare(b.path));
- const relevant=ranked.filter(x=>x.score>0);const byPath=new Map(ranked.map(f=>[f.path,f]));const ordered=[],seen=new Set();
- for(const f of relevant){if(!seen.has(f.path)){seen.add(f.path);ordered.push(f);}for(const dep of f.dependencies??[]){if(!seen.has(dep)&&byPath.has(dep)){seen.add(dep);ordered.push(byPath.get(dep));}}}
- const items=[];let bytes=0;
- for(const f of ordered.slice(0,limit)){const entry={path:f.path,patterns:(f.architecture?.roles??[]).slice(0,12),stores:(f.architecture?.stores??[]).slice(0,5),dependencies:(f.dependencies??[]).slice(0,12),symbols:[...f.symbols].sort((a,b)=>score(b.name)-score(a.name)).slice(0,10).map(s=>({...s,...(s.methods?{methods:[...s.methods].sort((a,b)=>score(b.name)-score(a.name)).slice(0,6)}:{})}))};const size=Buffer.byteLength(JSON.stringify(entry));if(bytes+size>16000)break;bytes+=size;items.push(entry);}
- return {engine:index.engine,scope:'Syntax evidence, exported declarations and resolved relative imports only. No source bodies. Patterns are not verified service bindings.',items};
+export function retrieveProject(index,prompt,options={}){
+ const {items,bytes}=rankRepository(index.files,prompt,options);
+ return {engine:index.engine,scope:'Syntax evidence, exported declarations and resolved imports only. No source bodies. Patterns are not verified service bindings.',items,bytes};
 }

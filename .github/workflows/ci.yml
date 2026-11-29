@@ -42,6 +42,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -70,6 +71,7 @@ jobs:
           VSCODE_VSIX: ${{ runner.temp }}/a8n-artifact/a8n.vsix
           A8N_CANVAS_EVIDENCE: ${{ runner.temp }}/canvas-evidence
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: installed-canvas-evidence
           path: ${{ runner.temp }}/canvas-evidence
@@ -82,6 +84,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
       - run: node scripts/live-discount.mjs > discount-reference.json
       - run: node scripts/live-model-replay.mjs > model-replay.json
       - uses: actions/upload-artifact@v4

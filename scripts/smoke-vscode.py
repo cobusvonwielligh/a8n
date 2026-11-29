@@ -60,7 +60,7 @@ def exercise_prompt(page, sidebar, workspace):
         subprocess.run(["node", str(ROOT / "bin/a8nexus.mjs"), "workspace", "profile",
                         "--provider", "ollama", "--model", "a8n-smoke",
                         "--team-size", "1", "--rounds", "1"], cwd=workspace, check=True,
-                       capture_output=True)
+                       capture_output=False)
         prompt = sidebar.locator("#prompt")
         prompt.fill("Rename this workflow Installed extension first prompt.")
         sidebar.locator("#roles").select_option("generate")
@@ -104,6 +104,9 @@ def exercise(page, workspace):
     expect(sidebar.locator('#model-label')).to_have_text('Model setup')
     expect(sidebar.locator('#target-mode')).to_be_enabled(timeout=30000)
     expect(sidebar.locator('#target-mode')).to_have_value('auto')
+    expect(sidebar.locator('#index-status')).to_contain_text('3 files')
+    expect(sidebar.locator('#pattern-list')).to_contain_text('pinia:defineStore')
+    expect(sidebar.locator('#n8n-status')).to_have_text('Not connected')
     sidebar.locator('.target-disclosure > summary').click()
     sidebar.locator('#target-language').select_option('typescript')
     expect(sidebar.locator('#target-save')).to_be_enabled()
@@ -372,6 +375,12 @@ def main():
         temp = Path(directory)
         workspace = temp / "workspace"
         workspace.mkdir()
+        subprocess.run(['git','init','-q',str(workspace)],check=True)
+        (workspace / 'src').mkdir()
+        (workspace / 'src/input.ts').write_text('export interface SendInput { phoneNumber: string; text: string; }')
+        (workspace / 'src/whatsapp.service.ts').write_text('export class WhatsAppService { async sendMessage(phoneNumber:string,text:string):Promise<{id:string}>{return {id:phoneNumber+text};} }')
+        (workspace / 'src/orders.store.ts').write_text('import { defineStore } from "pinia"; export const useOrders = defineStore("orders", { actions: { completeOrder() {} } });')
+        (workspace / 'tsconfig.json').write_text(json.dumps({'compilerOptions':{'strict':True,'target':'ES2022','module':'NodeNext','moduleResolution':'NodeNext'},'include':['src/**/*.ts'],'exclude':['src/orders.store.ts']}))
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]

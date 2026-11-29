@@ -31,3 +31,10 @@ test('native AI plans are grounded in retrieved file evidence',async t=>{
  const result=await planNative(provider,root,'send WhatsApp message using SendInput');assert.equal(result.verification.passed,true);
 });
 test('TypeScript resolver supports configured paths',()=>{const files=[{path:'src/orders.ts',architecture:{imports:[{module:'@/payments'}]}},{path:'src/payments.ts'}];assert.deepEqual(resolveImports(files,{paths:{'@/*':['src/*']}})[0].dependencies,['src/payments.ts']);});
+
+test('native planner repairs malformed JSON and type errors within three attempts',async t=>{
+ const {root,plan}=await fixture(t);let calls=0;
+ const provider={complete:async(_system,user)=>{calls++;const d=JSON.parse(user);if(calls===1)return 'not JSON';if(calls===2){assert.equal(d.diagnostic.code,'INVALID_JSON');const bad=structuredClone(plan);bad.steps[0].args[0].path=['missing'];return JSON.stringify(bad);}assert.equal(d.diagnostic.code,'TYPECHECK');return JSON.stringify(plan);}};
+ const result=await planNative(provider,root,'send WhatsApp message using SendInput');assert.equal(result.verification.passed,true);assert.equal(calls,3);
+});
+test('changed tsconfig invalidates a previously verified preview',async t=>{const {root,plan}=await fixture(t);const p=await previewNative(root,plan);const config=JSON.parse(await readFile(join(root,'tsconfig.json'),'utf8'));config.compilerOptions.noUnusedLocals=true;await writeFile(join(root,'tsconfig.json'),JSON.stringify(config));await assert.rejects(applyNative(root,plan,p.revision),{code:'E2940'});});
