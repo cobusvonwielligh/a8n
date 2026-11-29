@@ -36,7 +36,8 @@ async function parser(){
  const req=createRequire(import.meta.url);
  return req('typescript');
 }
-const safeName=n=>typeof n==='string'&&/^[A-Za-z_$][A-Za-z0-9_$]{0,100}$/.test(n)&&!sensitive.test(n);
+const safeName=n=>typeof n==='string'&&/^[A-Za-z_$][A-Za-z0-9_$]{0,100}$/.test(n)&&!sensitive.test(n)&&!/(password|credential|secret|token|privatekey|apikey)/i.test(n);
+function cacheSafe(v,depth=0){if(depth>10)return false;if(typeof v==='string')return v.length<=180&&/^[A-Za-z0-9_$@~./:* -]*$/.test(v)&&!/(password|credential|secret|token|privatekey|apikey)/i.test(v);if(typeof v==='boolean'||v===null)return true;if(Array.isArray(v))return v.length<=100&&v.every(x=>cacheSafe(x,depth+1));if(v&&typeof v==='object')return Object.keys(v).length<=12&&Object.entries(v).every(([k,x])=>safeName(k)&&cacheSafe(x,depth+1));return false;}
 function describe(ts,text,file){
  if(!ts)return {symbols:[],architecture:{roles:[],imports:[],stores:[]}};
  const ast=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true);
@@ -65,7 +66,7 @@ export async function indexProject(root=process.cwd()){
  const ts=await parser(root),engine=ts?'typescript:'+ts.version:'paths-only',listing=await candidates(root);
  let old={};try{const raw=await boundedFile(root,cache,16*1024*1024);if(raw){const previous=JSON.parse(raw);if(previous.version===VERSION&&previous.engine===engine&&previous.scope===listing.scope)old=Object.fromEntries(previous.files.map(f=>[f.path,f]));}}catch{}
  const files=[];let bytes=0,reused=0,parsed=0,limited=listing.limited;
- for(const p of listing.paths){try{const text=await boundedFile(root,join(root,p),MAX_FILE);if(text===null)continue;bytes+=Buffer.byteLength(text);if(bytes>MAX_BYTES){limited=true;break;}const digest=hash(text);let data;if(old[p]?.hash===digest&&Array.isArray(old[p].symbols)&&Array.isArray(old[p].architecture?.roles)){data={symbols:old[p].symbols,architecture:old[p].architecture};reused++;}else{data=describe(ts,text,p);parsed++;}files.push({path:p,hash:digest,...data});}catch{limited=true;}}
+ for(const p of listing.paths){try{const text=await boundedFile(root,join(root,p),MAX_FILE);if(text===null)continue;bytes+=Buffer.byteLength(text);if(bytes>MAX_BYTES){limited=true;break;}const digest=hash(text);let data;if(old[p]?.hash===digest&&Array.isArray(old[p].symbols)&&Array.isArray(old[p].architecture?.roles)&&cacheSafe(old[p].symbols)&&cacheSafe(old[p].architecture)){data={symbols:old[p].symbols,architecture:old[p].architecture};reused++;}else{data=describe(ts,text,p);parsed++;}files.push({path:p,hash:digest,...data});}catch{limited=true;}}
  let options={};try{const raw=await boundedFile(root,join(root,'tsconfig.json'),128*1024);if(raw){const c=ts.parseConfigFileTextToJson('tsconfig.json',raw).config?.compilerOptions??{};const safe=p=>typeof p==='string'&&/^[A-Za-z0-9_./*-]*$/.test(p)&&!p.startsWith('/')&&!p.split('/').includes('..');options={baseUrl:safe(c.baseUrl)?c.baseUrl:'',paths:Object.fromEntries(Object.entries(c.paths??{}).filter(([k,v])=>/^[A-Za-z0-9_@~/*.-]+$/.test(k)&&Array.isArray(v)&&v.every(safe)).slice(0,100))};}}catch{}
  const result={version:VERSION,engine,scope:listing.scope,files:resolveImports(files,options),limited};await writeJson(cache,result);
  return {...result,stats:{files:files.length,symbols:files.reduce((n,f)=>n+f.symbols.length,0),reused,parsed,limited,engine,scope:listing.scope,patternRules:patternRuleCount,patterns:[...new Set(files.flatMap(f=>f.architecture.roles.map(r=>r.pattern)))].sort(),dependencies:result.files.reduce((n,f)=>n+f.dependencies.length,0)}};

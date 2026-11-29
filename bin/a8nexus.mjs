@@ -252,7 +252,7 @@ async function run(args, promptOverride, sessionContext) {
     const [action, file] = rest;
     if (action === 'open') { invariant(file, 'E2400', 'Workflow file required'); const state = await getSyncState(file); invariant(state, 'E2402', 'Push or adopt first'); print(state.editor); return; }
     const bridge = new N8nBridge({ url: opts.url ?? process.env.N8N_URL, apiKey: process.env.N8N_API_KEY });
-    if (action === 'list') { const page = await bridge.list(opts.cursor); print({ workflows: (page.data ?? []).map(w => ({ id: w.id, name: w.name, active: w.active, updatedAt: w.updatedAt, editor: bridge.editor(w.id) })), nextCursor: page.nextCursor ?? null }); return; }
+    if (action === 'list') { const page = await bridge.list(opts.cursor); invariant(Array.isArray(page.data),'E2101','Invalid workflow list');print({ workflows: page.data.map(w => ({ id: w.id, name: w.name, active: w.active, updatedAt: w.updatedAt, editor: bridge.editor(w.id) })), nextCursor: page.nextCursor ?? null }); return; }
     invariant(file, 'E2400', 'Workflow file required');
     const sync = new WorkflowSync(bridge, file);
     if(action==='executions'){print(await executionList(bridge,file,opts.cursor));return;}

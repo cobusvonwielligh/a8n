@@ -11,7 +11,9 @@ function secretName(workspace, url) {
 async function cliEnvironment(command, workspace, configuredUrl, secrets, inherited, extra) {
   const env = { ...inherited, ...extra };
   delete env.N8N_API_KEY;
+  delete env.A8N_N8N_TEST_KEY;
   if (command !== 'n8n') return env;
+  if(typeof extra?.A8N_N8N_TEST_KEY==='string'&&extra.A8N_N8N_TEST_KEY){env.N8N_API_KEY=extra.A8N_N8N_TEST_KEY;return env;}
   const url = canonicalUrl(configuredUrl || inherited.N8N_URL);
   if (!url) return env;
   env.N8N_URL = url;
@@ -34,6 +36,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2402: 'This workflow is local only. Push or adopt it before opening the full n8n editor. AI generation and compilation do not require n8n.',
     E2403: 'The operation requires confirmation before sending data or changing files.',
     E2801: 'The local workspace profile or history is invalid. Review .a8n/workspace.json; do not delete workflow files.',
+    E2940: 'Native integration could not be verified. Check indexed declarations, target path and TypeScript project errors. No existing files were overwritten.',
     E2930: 'Project index unavailable. Check workspace access and local Git/TypeScript installation.',
     E2931: 'The requested action needs an actual external integration, which this native compiler does not yet support. No workflow was replaced. Preparing a payload is not equivalent to performing the action.',
     E2920: 'Enter a valid JSON object up to 256 KiB.',

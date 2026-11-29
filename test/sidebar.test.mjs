@@ -102,3 +102,5 @@ test('full-colour webview logo matches canonical PNG',async()=>{
  const badge=await readFile(new URL('../extensions/vscode/icon.svg',import.meta.url),'utf8');
  assert.match(badge,/fill="currentColor" fill-rule="evenodd"/);
 });
+
+test('native integration and optional n8n connection are available in composer',()=>{const html=sidebar.renderSidebar();assert.match(html,/<option value="integrate">Native project integration/);assert.match(html,/id="n8n-status"/);assert.match(html,/id="index-status"/);});
