@@ -12,7 +12,8 @@ test('frontend browser proof opens all-technologies only when needed', () => {
 });
 
 test('frontend browser proof waits for target technology button actionability', () => {
-  assert.match(script, /target_button = catalog\.get_by_role\("button", name=label, exact=True\)/);
+  assert.match(script, /target_button = technology_button\(catalog, label\)/);
+  assert.match(script, /expect\(target_button\)\.to_have_count\(1\)/);
   assert.match(script, /expect\(target_button\)\.to_be_visible\(timeout=30000\)/);
   assert.match(script, /expect\(target_button\)\.to_be_enabled\(\)/);
 });
