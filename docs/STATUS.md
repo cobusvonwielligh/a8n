@@ -110,3 +110,16 @@ Unverified or limited:
 - Concurrency control covers A8N writers through the `.a8n` lock only. External editors are detected only by before-hash checks.
 - `.a8n/backups/` holds copies of user source. It is git-ignored in this repo, but users must keep it out of shared storage.
 - Typecheck and spec success do not prove business semantics or real side effects.
+
+### v0.2.1 Semantic Intelligence (index, symbol graph, retrieval): development candidate
+
+- The project index (v4) uses an in-memory TypeScript program and checker to extract decorators, constructor DI parameters, typed method signatures, DTO class fields, `@Module` metadata and re-exports. It also records call/inject/type/module links, counted conventions and `suggestPlacement`. Cached records are revalidated as untrusted input. A dependency change re-extracts its dependents (Merkle keys over import SCCs).
+- Retrieval is symbol-granular with DI closure, `explain` and optional `feedback` re-ranking. Numbers and weaknesses are in [CONTEXT-RESEARCH.md](CONTEXT-RESEARCH.md#v021-semantic-intelligence-index-symbol-graph-and-retrieval).
+- **Unverified / limits:**
+  - Types from `node_modules` are not resolved: they are printed by name and get no `typeFile`.
+  - Only tsconfig `paths`/`baseUrl` are honoured; `extends`, `references` and other compiler options are ignored.
+  - Diagnostic-code emphasis in `feedback` is not yet driven by the native planner's real repair loop. That wiring belongs to the Native Integration workstream.
+  - The benchmark is small and self-authored, and paraphrase retrieval is weak.
+  - The secret-name filter drops legitimate identifiers containing words such as `token`.
+  - Performance is only sanity-bounded on synthetic files.
+  - On Windows, 17 pre-existing tests outside this workstream fail at 508d554 (path-separator and process issues). Linux CI is the authority.

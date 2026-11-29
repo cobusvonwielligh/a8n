@@ -238,3 +238,12 @@ test('module placement returns the existing feature @Module or a counted suggest
  const fresh=suggestPlacement(index,{kind:'module',feature:'refunds'});assert.equal(fresh.path,'src/refunds/refunds.module.ts');assert.equal(fresh.exists,false);
  assert.equal(suggestPlacement({files:[]},{kind:'module',feature:'orders'}).path,null);
 });
+test('import cycles: a change anywhere in the cycle refreshes every member and its importers',async t=>{
+ const root=await repo(t,{'src/a.ts':`import type { B } from './b.js';\nexport interface A { b?: B; n: number }`,'src/b.ts':`import type { A } from './a.js';\nexport interface B { a?: A; s: string }`,'src/use.ts':`import type { A } from './a.js';\nexport function size(x: A) { return x.n; }`,'src/alone.ts':'export const z = 1;'});
+ const first=await indexProject(root);assert.equal(first.stats.parsed,4);
+ await write(root,'src/b.ts',`import type { A } from './a.js';\nexport interface B { a?: A; s: number }`);
+ const second=await indexProject(root);
+ assert.equal(second.stats.parsed,3);assert.equal(second.stats.reused,1);
+ assert.equal(sym(second,'src/b.ts','B').fields.find(f=>f.name==='s').typeText,'number');
+ const keys=Object.fromEntries(second.files.map(f=>[f.path,f.key]));assert.equal(keys['src/a.ts'],keys['src/b.ts']);assert.notEqual(keys['src/use.ts'],keys['src/a.ts']);
+});
