@@ -65,6 +65,8 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2204: 'The model connected but could not pass the bundled example acceptance checks. Try another model or single-role generation.',
     E2202: 'The model could not produce a supported graph. Try a single POST webhook with scalar mappings and JSON responses, or select another model.',
     E2500: 'AI role returned an invalid plan, review or fixture format. Try single-role mode or a different model.',
+    E2948: 'Source edits cannot be represented by the native graph. Keep the source and revise the tracked plan explicitly.',
+    E2502: 'AI request or concurrency budget exceeded. Review the budget before retrying.',
     E2501: 'The candidate failed team review or acceptance. Your existing workflow was not replaced.',
     E2800: 'Open a trusted local workspace and create or select a workflow JSON.',
     E2802: 'Workspace state is locked. Finish the other A8N operation before retrying.',
