@@ -247,3 +247,30 @@ test('import cycles: a change anywhere in the cycle refreshes every member and i
  assert.equal(sym(second,'src/b.ts','B').fields.find(f=>f.name==='s').typeText,'number');
  const keys=Object.fromEntries(second.files.map(f=>[f.path,f.key]));assert.equal(keys['src/a.ts'],keys['src/b.ts']);assert.notEqual(keys['src/use.ts'],keys['src/a.ts']);
 });
+test('JSDoc summaries and decorator routes are indexed, bounded and sanitized',async t=>{
+ const index=await indexProject(await repo(t,{'src/refunds.controller.ts':`import { Controller, Post, Get } from '@nestjs/common';
+/** Handles refund requests from the support desk. Second sentence is dropped. */
+@Controller('refunds')
+export class RefundsController {
+  /** Give the customer their money back, see https://internal.example/x and "quoted-secret-ish". */
+  @Post(':orderId/issue') issue(orderId: string) { return orderId; }
+  /** Uses the api key sk_live_0123456789abcdefghij to call out. */
+  @Get('status') status() { return 1; }
+  @Post(\`\${'x'}\`) dynamic() { return 0; }
+  @Get('../../etc') escape() { return 0; }
+}
+/**
+ * Lists refund reasons.
+ */
+export enum RefundReason { Damaged, LateDelivery }`}));
+ const c=sym(index,'src/refunds.controller.ts','RefundsController');
+ assert.equal(c.doc,'Handles refund requests from the support desk.');
+ assert.equal(c.route,'refunds');assert.equal(c.httpMethod,undefined);
+ const m=Object.fromEntries(c.methods.map(x=>[x.name,x]));
+ assert.equal(m.issue.doc,'Give the customer their money back, see and .');
+ assert.equal(m.issue.route,':orderId/issue');assert.equal(m.issue.httpMethod,'POST');
+ assert.equal(m.status.doc,undefined,'secret-looking summaries are dropped');assert.equal(m.status.route,'status');
+ assert.equal(m.dynamic.route,undefined);assert.equal(m.escape.route,undefined);
+ const e=sym(index,'src/refunds.controller.ts','RefundReason');assert.deepEqual(e.members,['Damaged','LateDelivery']);assert.equal(e.doc,'Lists refund reasons.');
+ assert.doesNotMatch(JSON.stringify(index),/sk_live|quoted-secret|internal\.example|etc/);
+});

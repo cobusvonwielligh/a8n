@@ -11,7 +11,9 @@
 //             OPTIONAL_MISMATCH PRIVATE_METHOD PROVIDER_UNAVAILABLE or a numeric TS code
 // -> {items:[{path,patterns,stores,dependencies,symbols,reason,explain}], bytes}
 import { buildSymbolGraph, dependencyClosure } from './symbol-graph.mjs';
-const stop=new Set('the and for with this that from create make workflow using should please into when existing implement add need want project code then to it an of in on by as is be at or its them their they each before after all any new via'.split(' '));
+import { lexiconTerms, validTerms } from './context-expansion.mjs';
+export const EXPANSION_WEIGHT=.5,LEXICON_WEIGHT=.3;
+const stop=new Set('the and for with this that from create make workflow using should please into when existing implement add need want project code then to it an of in on by as is be at or its them their they each before after all any via'.split(' '));
 const split=w=>w.replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().match(/[a-z][a-z0-9]{1,}/g)??[];
 // camelCase/snake_case parts plus the joined compound, so 'WhatsApp' also matches 'whatsapp'.
 const terms=s=>(String(s??'').match(/[A-Za-z][A-Za-z0-9]*/g)??[]).flatMap(w=>{const p=split(w);return p.length>1&&w.length<=40?[...p,w.toLowerCase()]:p;});
@@ -20,10 +22,10 @@ const normalized=w=>{if(w.length>4&&w.endsWith('ies'))return w.slice(0,-3)+'y';i
 const tokens=s=>terms(s).filter(w=>!stop.has(w)).map(normalized).filter(w=>w.length>1&&!stop.has(w));
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
 const params=ps=>(ps??[]).flatMap(p=>[p.name,p.type,p.typeText]);
-const symbolText=s=>[s.name,...params(s.parameters),s.returns,s.returnsText,...(s.fields??[]).flatMap(p=>[p.name,p.type,p.typeText]),...(s.methods??[]).flatMap(m=>[m.name,m.returns,m.returnsText,...params(m.parameters)]),...(s.decorators??[]),...(s.constructorParams??[]).flatMap(p=>[p.name,p.typeText??p.type])].join(' ');
+const symbolText=s=>[s.name,s.doc,s.route,...(s.members??[]),...params(s.parameters),s.returns,s.returnsText,...(s.fields??[]).flatMap(p=>[p.name,p.type,p.typeText]),...(s.methods??[]).flatMap(m=>[m.name,m.doc,m.route,m.returns,m.returnsText,...params(m.parameters)]),...(s.decorators??[]),...(s.constructorParams??[]).flatMap(p=>[p.name,p.typeText??p.type])].join(' ');
 // Edge weights [forward, reverse]. Dependencies are favoured over callers.
 const WEIGHT={import:[1,.4],contains:[1,.6],reexport:[.5,.5],inject:[1,.3],call:[1,.3],construct:[.8,.3],type:[.8,.3],extends:[.7,.3],implements:[.5,.2],'module-provider':[.7,.5],'module-import':[.5,.3],'module-controller':[.6,.4],'module-export':[.4,.3]};
-const FEEDBACK={UNKNOWN_METHOD:'members',PRIVATE_METHOD:'members',NOT_EXPORTED:'exports',UNRESOLVED_FILE:'exports',UNKNOWN_FIELD:'types',TYPE_MISMATCH:'types',OPTIONAL_MISMATCH:'types',PROVIDER_UNAVAILABLE:'modules',2339:'types',2551:'types',2345:'types',2322:'types',2741:'types',2554:'members',2555:'members',2341:'members',2305:'exports',2724:'exports',2459:'exports',2307:'exports',2304:'exports'};
+const FEEDBACK={UNKNOWN_METHOD:'members',PRIVATE_METHOD:'members',NOT_EXPORTED:'exports',UNRESOLVED_FILE:'exports',UNKNOWN_FIELD:'types',TYPE_MISMATCH:'types',OPTIONAL_MISMATCH:'types',PROVIDER_UNAVAILABLE:'modules',NOT_RETRIEVED:'exports',2339:'types',2551:'types',2345:'types',2322:'types',2741:'types',2554:'members',2555:'members',2341:'members',2305:'exports',2724:'exports',2459:'exports',2307:'exports',2304:'exports'};
 const CLOSURE_DECAY=.5,ANCHORS=5;
 const r4=x=>Math.round(x*1e4)/1e4;
 function documents(files){
@@ -33,12 +35,12 @@ function documents(files){
   for(const s of f.symbols??[]){
    const id=f.path+'#'+s.name;
    docs.push({id,file:f.path,kind:s.kind,name:s.name,module:!!s.module,words:[...tokens(s.name).flatMap(w=>[w,w,w]),...tokens(symbolText({...s,name:''})).flatMap(w=>[w])]});
-   for(const m of s.methods??[])docs.push({id:id+'.'+m.name,file:f.path,kind:'method',name:m.name,owner:s.name,words:[...tokens(m.name).flatMap(w=>[w,w,w]),...tokens([m.returns,m.returnsText,...params(m.parameters)].join(' '))]});
+   for(const m of s.methods??[])docs.push({id:id+'.'+m.name,file:f.path,kind:'method',name:m.name,owner:s.name,words:[...tokens(m.name).flatMap(w=>[w,w,w]),...tokens([m.doc,m.route,m.returns,m.returnsText,...params(m.parameters)].join(' '))]});
   }
  }
  return docs;
 }
-export function rankRepository(files,prompt,{limit=12,maxBytes=16000,exclude=[],boost=[],feedback}={}){
+export function rankRepository(files,prompt,{limit=12,maxBytes=16000,exclude=[],boost=[],feedback,expansion,lexicon=true}={}){
  // Sorted input: ranking never depends on caller or file-system order.
  const list=[...(files??[])].filter(f=>typeof f?.path==='string').sort((a,b)=>cmp(a.path,b.path));
  const fb=feedback&&typeof feedback==='object'?feedback:{};
@@ -47,14 +49,18 @@ export function rankRepository(files,prompt,{limit=12,maxBytes=16000,exclude=[],
  const unresolved=[...strings(fb.unresolved),...diagnostics.map(d=>d.symbol).filter(x=>typeof x==='string'&&x.length<=200)];
  const banned=new Set([...strings(exclude),...strings(fb.exclude)]);
  const emphasis=new Set(diagnostics.map(d=>FEEDBACK[d.code]).filter(Boolean));
- const query=new Set([...tokens(prompt),...unresolved.flatMap(tokens)]);
+ // Literal and feedback terms weigh 1; model expansion and lexicon synonyms weigh less.
+ const query=new Map();const addTerms=(ws,w)=>{for(const t of ws)if(!query.has(t)||query.get(t)<w)query.set(t,w);};
+ if(lexicon===true)addTerms(lexiconTerms(prompt).flatMap(tokens),LEXICON_WEIGHT);
+ addTerms(validTerms(expansion).flatMap(tokens),EXPANSION_WEIGHT);
+ addTerms([...tokens(prompt),...unresolved.flatMap(tokens)],1);
  const docs=documents(list),index=new Map(docs.map((d,i)=>[d.id,i]));
  // BM25 is computed separately for whole-file documents (coverage of the
  // prompt) and for symbol/member documents (precise matches); each group is
  // normalised to a unit distribution before mixing.
  const group=d=>d.kind==='file'?0:1,stats=[0,1].map(g=>{const ds=docs.filter(d=>group(d)===g),df=new Map();for(const d of ds)for(const w of new Set(d.words))if(query.has(w))df.set(w,(df.get(w)??0)+1);return {n:ds.length,df,avg:ds.reduce((n,d)=>n+d.words.length,0)/Math.max(1,ds.length)||1};});
  const matched=docs.map(()=>[]);
- const lexical=docs.map((d,i)=>{const st=stats[group(d)];let score=0;const tf=new Map();for(const w of d.words)if(query.has(w))tf.set(w,(tf.get(w)??0)+1);for(const [w,n] of [...tf].sort((a,b)=>cmp(a[0],b[0]))){matched[i].push(w);const q=st.df.get(w)??0;score+=Math.log(1+(st.n-q+.5)/(q+.5))*n*2.2/(n+1.2*(.25+.75*d.words.length/st.avg));}return score;});
+ const lexical=docs.map((d,i)=>{const st=stats[group(d)];let score=0;const tf=new Map();for(const w of d.words)if(query.has(w))tf.set(w,(tf.get(w)??0)+1);for(const [w,n] of [...tf].sort((a,b)=>cmp(a[0],b[0]))){matched[i].push(w);const q=st.df.get(w)??0;score+=query.get(w)*Math.log(1+(st.n-q+.5)/(q+.5))*n*2.2/(n+1.2*(.25+.75*d.words.length/st.avg));}return score;});
  const mass=[0,1].map(g=>docs.reduce((n,d,i)=>group(d)===g?n+lexical[i]:n,0)||1);
  const lexSeed=lexical.map((x,i)=>.5*x/mass[group(docs[i])]);
  const top=Math.max(0,...lexSeed)||1;
