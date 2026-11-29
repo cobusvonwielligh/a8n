@@ -80,3 +80,27 @@ test('retrieval benchmark: recall@5 and MRR on hand-labelled fixture repositorie
  assert.ok(held.now.recall>=0.95,'held-out recall@5 '+held.now.recall);
  assert.ok(all.now.recall>=all.old.recall-1e-9&&held.now.recall>=held.old.recall-1e-9,'recall not worse than the 508d554 baseline');
 });
+test('hard held-out benchmark: paraphrase, DI-transitive, distractor and north-star queries',async t=>{
+ const {queries}=JSON.parse(await readFile(join(here,'fixtures/context-repos/queries-hard.json'),'utf8'));
+ const indexes=new Map();
+ for(const repo of [...new Set(queries.map(q=>q.repo))]){
+  const dir=repo==='native-nest'?join(here,'fixtures/native-nest'):join(here,'fixtures/context-repos',repo);
+  try{await access(join(dir,'src'));}catch{assert.equal(repo,'native-nest','only the external fixture may be absent');t.diagnostic('fixture '+repo+' not present; its queries are skipped');continue;}
+  indexes.set(repo,await load(t,repo,dir));
+ }
+ const rows=[];
+ for(const q of queries){const index=indexes.get(q.repo);if(!index)continue;for(const p of q.relevant)assert.ok(index.files.some(f=>f.path===p),'label refers to an indexed file: '+q.repo+' '+p);rows.push({q,now:measure(rankRepository(index.files,q.prompt).items,q),old:measure(legacyRank(index.files,q.prompt).items,q)});}
+ for(const x of rows)t.diagnostic(`${x.q.category} ${x.q.repo} | recall@5 ${fmt(x.old.recall)} -> ${fmt(x.now.recall)} | context recall ${fmt(x.old.recall12)} -> ${fmt(x.now.recall12)} | RR ${fmt(x.old.rr)} -> ${fmt(x.now.rr)} | symbols ${fmt(x.old.symbols??0)} -> ${fmt(x.now.symbols??0)} | ${x.q.prompt}`);
+ const agg=r=>({n:r.length,old:{recall:mean(r.map(x=>x.old.recall)),recall12:mean(r.map(x=>x.old.recall12)),mrr:mean(r.map(x=>x.old.rr)),symbols:mean(r.map(x=>x.old.symbols??0))},now:{recall:mean(r.map(x=>x.now.recall)),recall12:mean(r.map(x=>x.now.recall12)),mrr:mean(r.map(x=>x.now.rr)),symbols:mean(r.map(x=>x.now.symbols??0))}});
+ const report=(label,s)=>t.diagnostic(`${label} (${s.n}): recall@5 ${fmt(s.old.recall)} -> ${fmt(s.now.recall)}; context recall ${fmt(s.old.recall12)} -> ${fmt(s.now.recall12)}; MRR ${fmt(s.old.mrr)} -> ${fmt(s.now.mrr)}; symbol recall@5 ${fmt(s.old.symbols)} -> ${fmt(s.now.symbols)}`);
+ const all=agg(rows);report('hard all',all);
+ for(const c of [...new Set(rows.map(x=>x.q.category))].sort())report('hard '+c,agg(rows.filter(x=>x.q.category===c)));
+ assert.ok(rows.length>=10);
+ // Simulated RepoCoder-style second round: labelled symbols missing from the
+ // top 5 are fed back as unresolved names (an oracle stand-in for a binder
+ // that reports the names a failed plan tried to bind). Measures whether the
+ // mechanism can recover, not end-to-end repair success.
+ const retry=rows.filter(x=>x.now.symbols!==null&&x.now.symbols<1);let before=0,after=0;
+ for(const x of retry){const index=indexes.get(x.q.repo);const first=rankRepository(index.files,x.q.prompt).items.slice(0,K);const missing=x.q.symbols.filter(n=>{const [o,m]=n.split('.');return !first.some(i=>i.symbols.some(s=>s.name===o&&(!m||(s.methods??[]).some(mm=>mm.name===m))));});const second=measure(rankRepository(index.files,x.q.prompt,{feedback:{unresolved:missing}}).items,x.q);before+=x.now.recall;after+=second.recall;t.diagnostic('feedback '+x.q.repo+' ['+missing.join(', ')+'] recall@5 '+fmt(x.now.recall)+' -> '+fmt(second.recall)+' symbols '+fmt(x.now.symbols)+' -> '+fmt(second.symbols));assert.ok(second.symbols>=x.now.symbols);}
+ if(retry.length)t.diagnostic('feedback round ('+retry.length+' queries with missing symbols): recall@5 '+fmt(before/retry.length)+' -> '+fmt(after/retry.length));
+});
