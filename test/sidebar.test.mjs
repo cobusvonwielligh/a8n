@@ -104,3 +104,5 @@ test('full-colour webview logo matches canonical PNG',async()=>{
 });
 
 test('native integration and optional n8n connection are available in composer',()=>{const html=sidebar.renderSidebar();assert.match(html,/<option value="integrate">Native project integration/);assert.match(html,/id="n8n-status"/);assert.match(html,/id="index-status"/);});
+
+test('integration review gates applying on actual typecheck result',()=>{const v=webview();v.receive({type:'state',nativePreview:{file:'src/send.workflow.ts',steps:['whatsapp.sendMessage'],passed:false,diagnostics:1}});assert.equal(v.el('integration-review').hidden,false);assert.equal(v.el('integration-apply').disabled,true);v.receive({type:'state',nativePreview:{file:'src/send.workflow.ts',steps:['whatsapp.sendMessage'],passed:true,diagnostics:0}});assert.equal(v.el('integration-apply').disabled,false);v.receive({type:'state',nativePreview:null});assert.equal(v.el('integration-review').hidden,true);assert.equal(v.el('integration-apply').disabled,true);});

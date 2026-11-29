@@ -44,7 +44,12 @@ def exercise_prompt(page, sidebar, workspace):
                 self.end_headers()
                 return
             release.wait(timeout=12)
-            result = json.dumps({"choices":[{"message":{"content":json.dumps(candidate)}}]}).encode()
+            if "Bind only exact indexed" in body["messages"][0]["content"]:
+                plan = {"version":1,"name":"sendWhatsApp","file":"src/send.workflow.ts","input":{"file":"src/input.ts","symbol":"SendInput"},"services":[{"name":"whatsapp","file":"src/whatsapp.service.ts","symbol":"WhatsAppService"}],"steps":[{"id":"sent","service":"whatsapp","method":"sendMessage","args":[{"ref":"input","path":["phoneNumber"]},{"ref":"input","path":["text"]}]}],"returns":{"ref":"sent","path":[]}}
+                output = plan
+            else:
+                output = candidate
+            result = json.dumps({"choices":[{"message":{"content":json.dumps(output)}}]}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(result)))
@@ -85,6 +90,30 @@ def exercise_prompt(page, sidebar, workspace):
         if evidence:
             page.screenshot(path=Path(evidence) / "prompt-success.png")
         print("Installed VSIX: prompt sent without modal, authentication failure preserved draft, retry displayed activity and saved valid workflow.")
+        prompt.fill("Send a WhatsApp message using SendInput")
+        sidebar.locator("#roles").select_option("integrate")
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=45000)
+        expect(sidebar.locator("#integration-steps")).to_contain_text("whatsapp.sendMessage")
+        expect(sidebar.locator("#integration-apply")).to_be_enabled()
+        assert not (workspace / "src/send.workflow.ts").exists()
+        if evidence:
+            page.screenshot(path=Path(evidence) / "integration-preview.png")
+        sidebar.locator("#integration-discard").click()
+        expect(sidebar.locator("#integration-review")).not_to_be_visible()
+        assert not (workspace / "src/send.workflow.ts").exists()
+        expect(prompt).to_have_value("Send a WhatsApp message using SendInput")
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#integration-apply")).to_be_enabled(timeout=45000)
+        sidebar.locator("#integration-apply").click()
+        expect(sidebar.locator("#result")).to_contain_text("Integration created:",timeout=45000)
+        assert "await services.whatsapp.sendMessage(input.phoneNumber, input.text)" in (workspace / "src/send.workflow.ts").read_text()
+        expect(prompt).to_have_value("")
+        native_requests = [b for _,b in requests if "Bind only exact indexed" in b["messages"][0]["content"]]
+        assert len(native_requests) == 2
+        assert all("src/whatsapp.service.ts" in b["messages"][1]["content"] for b in native_requests)
+        sidebar.locator("#roles").select_option("generate")
+        print("Installed VSIX: repository-grounded integration preview, discard and apply verified.")
     finally:
         release.set()
         server.shutdown()
