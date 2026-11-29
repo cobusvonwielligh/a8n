@@ -6,6 +6,20 @@ import { adapterFrameworks } from './framework-target.mjs';
 // Only fixed, reviewed technology labels and guidance leave the detector.
 // Never read source code, env files, dependency versions or arbitrary scripts.
 const definitions = [
+["pinia","Pinia","state",["pinia"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["vuex","Vuex","state",["vuex"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["redux","Redux Toolkit","state",["@reduxjs/toolkit"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["zustand","Zustand","state",["zustand"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["jotai","Jotai","state",["jotai"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["mobx","MobX","state",["mobx"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["xstate","XState","state",["xstate"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["rxjs","RxJS","integration",["rxjs"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["tanstack-query","TanStack Query","integration",["@tanstack/react-query"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["bullmq","BullMQ","integration",["bullmq"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["axios","Axios","integration",["axios"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["twilio","Twilio","integration",["twilio"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["stripe","Stripe","integration",["stripe"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["nodemailer","Nodemailer","integration",["nodemailer"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
  ['node','Node.js','runtime',[],'Keep workflow logic independent of the HTTP/runtime boundary.'],
  ['typescript','TypeScript','language',['typescript'],'Use strict scalar contracts and explicit input/output types.'],
  ['javascript','JavaScript','language',[],'Use runtime validation and ESM or CommonJS at the integration boundary.'],

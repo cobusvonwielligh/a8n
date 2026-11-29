@@ -33,6 +33,7 @@ Inspect and deliver
 
 Workspace and editor
   a8n workspace select FILE                 Select a workflow for CLI and VS Code
+  a8n workspace index                       Refresh local architecture index
   a8n workspace status                      Show profile and current workflow
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
   a8n workspace cache-clear                 Clear local provider responses
@@ -209,7 +210,7 @@ async function run(args, promptOverride, sessionContext) {
     const memory = promptHistory(await ws.history(selected.relative), prompt, process.env.A8N_HISTORY_BYTES);
     requireSupportedIntent(prompt);
     reportGeneration('Refreshing local repository symbol index');
-    const target=await ws.target();
+    const target=await ws.target(undefined,{includeIndex:false});
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
     await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[])],prompt,{...memory,target});
     try{await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});}catch{reportGeneration('Workflow saved, but local prompt history could not be recorded. Check workspace permissions.');}return;
@@ -224,6 +225,7 @@ async function run(args, promptOverride, sessionContext) {
       try { await writeJson(file, await readJson(examplePath), { exclusive: true }); }
       catch (e) { if (e.code==='EEXIST') invariant(false,'E2401','workflow.json already exists; select it with a8n workspace select workflow.json'); throw e; }
     });
+    await indexProject();
     print(await ws.select(file));
     return;
   }
@@ -267,7 +269,7 @@ async function run(args, promptOverride, sessionContext) {
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
     const repository=opts.context?retrieveProject(await indexProject(opts.context),prompt):undefined;
     if(repository)reportGeneration('Retrieved '+repository.items.length+' relevant repository files ('+repository.engine+')');
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history,repository} : opts.context ? {...(await new Workspace(opts.context).target()).effective,repository} : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history,repository} : opts.context ? {...(await new Workspace(opts.context).target(undefined,{includeIndex:false})).effective,repository} : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;

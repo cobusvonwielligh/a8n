@@ -13,4 +13,5 @@ for (const name of ['src', 'bin', 'examples', 'package.json']) {
     filter: source => basename(source) !== 'generated',
   });
 }
+await cp(join(root,'node_modules','typescript'),join(out,'engine','node_modules','typescript'),{recursive:true});
 console.log(`Extension staged at ${out}. Run @vscode/vsce there to package the VSIX.`);

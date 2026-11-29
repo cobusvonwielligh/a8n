@@ -110,12 +110,12 @@ export class Workspace {
       return {recorded:true,count:next.length};
     });
   }
-  async target(settings){
+  async target(settings,{includeIndex=true}={}){
     if(settings!==undefined)await this.update(s=>{s.target=validateTarget(settings);return s.target;});
     const config=validateTarget((await this.read()).target??defaultTarget());
     const detected=await detectTechnologies(this.root);
-    const index=await indexProject(this.root);
-    return {config,detected,index:index.stats,effective:effectiveTarget(config,detected),catalog:technologyCatalog.map(({id,label,category})=>({id,label,category}))};
+    const index=includeIndex?await indexProject(this.root):null;
+    return {config,detected,index:index?.stats??null,effective:effectiveTarget(config,detected),catalog:technologyCatalog.map(({id,label,category})=>({id,label,category}))};
   }
   async status(){
     const s = await this.read();

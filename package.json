@@ -1,7 +1,7 @@
 {
   "name": "a8nexus",
   "version": "0.1.10",
-  "description": "A8N \u2014 Agent to n8n to native code. Editable workflow bridge and deterministic compiler.",
+  "description": "A8N — Agent to n8n to native code. Editable workflow bridge and deterministic compiler.",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -37,5 +37,8 @@
     "agent",
     "workflow",
     "code-generation"
-  ]
+  ],
+  "dependencies": {
+    "typescript": "5.8.3"
+  }
 }

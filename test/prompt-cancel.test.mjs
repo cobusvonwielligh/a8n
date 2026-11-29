@@ -28,7 +28,7 @@ for (const size of [1, 5]) {
     ], {cwd, silent:true});
     t.after(() => { if (child.exitCode === null) child.kill('SIGKILL'); });
     const exit = once(child, 'exit');
-    const progress = once(child, 'message');
+    const progress = new Promise(resolve=>{child.on('message',m=>{if(m.type==='progress'&&(size===1?/Synthesis attempt/:/architect: running/).test(m.message))resolve([m]);});});
     child.stdin.end('Edit the workflow');
     const [[message], [, response]] = await Promise.all([progress, received]);
     assert.equal(message.type, 'progress');
