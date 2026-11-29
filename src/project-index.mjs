@@ -37,6 +37,7 @@ import { architectureOf, resolveImports, patternRuleCount } from './architecture
 import { createContext, extract, typeTextSafe, wordsOk, safeDeclName, safeName as symbolName } from './context-symbols.mjs';
 import { discoverConventions } from './context-conventions.mjs';
 import { buildSymbolGraph } from './symbol-graph.mjs';
+import { expandQuery } from './context-expansion.mjs';
 import { readdir, realpath, lstat, open, mkdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { join, relative, sep, isAbsolute, dirname } from 'node:path';
@@ -170,3 +171,12 @@ export function retrieveProject(index,prompt,options={}){
  return {engine:index.engine,scope:'Syntax evidence, exported declarations and resolved imports only. No source bodies. Patterns are not verified service bindings.',items,bytes};
 }
 export { suggestPlacement } from './context-conventions.mjs';
+// Paraphrase path: with a provider, model-suggested identifier terms are the
+// primary bridge (weight 0.5) and the lexicon is off; without a provider, or
+// when the model returns nothing valid, the built-in lexicon is the fallback.
+export async function retrieveProjectExpanded(index,prompt,{provider,signal,...options}={}){
+ const {terms,source}=await expandQuery(provider,prompt,{signal,fallback:null});
+ const useModel=terms.length>0&&(source==='provider'||source==='cache');
+ const result=retrieveProject(index,prompt,{...options,...(useModel?{expansion:terms,lexicon:false}:{lexicon:true})});
+ return {...result,expansion:{source:useModel?source:'lexicon',terms:useModel?terms:[]}};
+}

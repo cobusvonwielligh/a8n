@@ -202,6 +202,13 @@ export function extract(ctx,path){
   else if(ts.isEnumDeclaration(decl))symbols.push({name,kind:'enum',members:decl.members.map(m=>ts.isIdentifier(m.name)?m.name.text:null).filter(safeName).slice(0,40),...extra});
   else if(ts.isVariableDeclaration(decl)&&decl.initializer&&(ts.isArrowFunction(decl.initializer)||ts.isFunctionExpression(decl.initializer))){symbols.push({name,kind:'function',...signature(decl.initializer,name),...extra});calls(decl.initializer.body,name);}
  }
+ // Module-level code (router registrations, job wiring, non-exported helpers)
+ // calls into the repository too. Those edges belong to the file node.
+ for(const st of sf.statements){
+  if(ts.isExpressionStatement(st))calls(st,null);
+  else if(ts.isFunctionDeclaration(st)&&!mods(st,ts.SyntaxKind.ExportKeyword))calls(st.body,null);
+  else if(ts.isVariableStatement(st)&&!mods(st,ts.SyntaxKind.ExportKeyword))for(const d of st.declarationList.declarations)if(d.initializer)calls(d.initializer,null);
+ }
  // API signature: what dependents can observe. Declarations as indexed, plus
  // the full printed type of exported values (hashed, never stored).
  const values=[];for(const ex of exportsList){const t=resolveAlias(ex),d=t?.valueDeclaration;if(!d||!(ts.isVariableDeclaration(d)||ts.isEnumDeclaration(d)||ts.isEnumMember(d)))continue;try{values.push(ex.name+':'+checker.typeToString(checker.getTypeOfSymbolAtLocation(t,d),undefined,ts.TypeFormatFlags.NoTruncation|ts.TypeFormatFlags.InTypeAlias));}catch{values.push(ex.name+':?');}}

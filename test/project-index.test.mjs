@@ -342,3 +342,11 @@ export class Charger { charge(card: CardToken, bucket: TokenBucket): Promise<Car
  for(const leaked of ['sk_live','STRIPE_SECRET','SESSION_TOKEN','fallback-secret','AKIA','API_TOKEN','ApiKeyHolder','PasswordVault','getToken','process.env','tokenId'])assert.ok(!text.includes(leaked),leaked);
  assert.ok(index.files[0].links.some(l=>l.from==='Charger.charge'&&l.kind==='type'&&l.to==='CardToken'));
 });
+test('module-level router registrations and private helpers produce file-level call edges',async t=>{
+ const index=await indexProject(await repo(t,{
+  'src/services/invoice.service.ts':'export class InvoiceService { markPaid(id: string): void {} create(): void {} }',
+  'src/routes/invoices.routes.ts':`import { InvoiceService } from '../services/invoice.service.js';\ndeclare const router: { post(path: string, h: () => void): void };\nconst service = new InvoiceService();\nrouter.post('/:id/paid', () => service.markPaid('x'));\nfunction helper() { service.create(); }\nexport const routes = 1;`
+ }));
+ const links=index.files.find(f=>f.path==='src/routes/invoices.routes.ts').links.map(l=>[l.from??'(file)',l.kind,l.to].join(' '));
+ for(const e of ['(file) construct InvoiceService','(file) call InvoiceService.markPaid','(file) call InvoiceService.create'])assert.ok(links.includes(e),e+' in '+links.join('; '));
+});
