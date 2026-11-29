@@ -1,0 +1,14 @@
+{
+  "name": "fastify-catalog",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "fastify": "^4.27.0",
+    "@sinclair/typebox": "^0.32.0",
+    "ioredis": "^5.4.0",
+    "pg": "^8.11.0"
+  },
+  "devDependencies": {
+    "node:test": "*"
+  }
+}
