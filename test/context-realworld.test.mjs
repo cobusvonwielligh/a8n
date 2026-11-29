@@ -11,6 +11,10 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { indexProject, resetIndexMemo } from '../src/project-index.mjs';
 import { buildSymbolGraph } from '../src/symbol-graph.mjs';
+import { rankRepository } from '../src/retrieval.mjs';
+import { legacyRank, measure, mean, fmt } from './retrieval-bench-lib.mjs';
+import { fileURLToPath } from 'node:url';
+const here=fileURLToPath(new URL('..',import.meta.url));
 const REPO='https://github.com/Sairyss/domain-driven-hexagon.git',SHA='5c2d15a7e2d69e83dfddf28468ee9f30e02c30de';
 const enabled=process.env.A8N_REALWORLD==='1';
 const git=(cwd,...args)=>execFileSync('git',['-C',cwd,'-c','advice.detachedHead=false',...args],{encoding:'utf8',timeout:120000,windowsHide:true}).trim();
@@ -44,6 +48,26 @@ test('real-world NestJS repository at a pinned commit: index, resolve and time',
   const listing=files.map(f=>({path:f.path,reexports:f.reexports.map(r=>r.name),symbols:f.symbols.map(s=>({name:s.name,kind:s.kind,...(s.decorators?{decorators:s.decorators}:{}),...(s.methods?.length?{methods:s.methods.map(m=>m.name)}:{}),...(s.constructorParams?.length?{constructorDeps:s.constructorParams.map(p=>p.typeText??p.type)}:{}),...(s.module?{module:{providers:s.module.providers,imports:s.module.imports,controllers:s.module.controllers}}:{})}))}));
   await writeFile(process.env.A8N_REALWORLD_LISTING,JSON.stringify({repo:REPO,sha:SHA,files:listing},null,1)+'\n');
  }
+ // Retrieval on coordinator-written labels (fixtures/independent-labels,
+ // evaluation only; never tuned on). The index is the cold one above.
+ const {queries}=JSON.parse(await readFile(join(here,'fixtures/independent-labels/queries-realworld.json'),'utf8'));
+ const variants={old:p=>legacyRank(files,p),new:p=>rankRepository(files,p),noLexicon:p=>rankRepository(files,p,{lexicon:false})};
+ const rows=[];
+ for(const q of queries){for(const p of q.relevant)assert.ok(files.some(f=>f.path===p),'label refers to an indexed file: '+p);
+  const m=Object.fromEntries(Object.entries(variants).map(([k,fn])=>[k,measure(fn(q.prompt).items,q)]));rows.push({q,m});
+  t.diagnostic(`realworld | recall@5 old ${fmt(m.old.recall)} new ${fmt(m.new.recall)} noLex ${fmt(m.noLexicon.recall)} | RR old ${fmt(m.old.rr)} new ${fmt(m.new.rr)} noLex ${fmt(m.noLexicon.rr)} | sym new ${fmt(m.new.symbols??0)} | ${q.prompt}`);}
+ const agg=k=>({recall:mean(rows.map(x=>x.m[k].recall)),mrr:mean(rows.map(x=>x.m[k].rr)),symbols:mean(rows.filter(x=>x.m[k].symbols!==null).map(x=>x.m[k].symbols))});
+ const s=Object.fromEntries(Object.keys(variants).map(k=>[k,agg(k)]));
+ t.diagnostic(`realworld retrieval (${rows.length}): recall@5 old ${fmt(s.old.recall)} / new ${fmt(s.new.recall)} / noLex ${fmt(s.noLexicon.recall)}; MRR ${fmt(s.old.mrr)} / ${fmt(s.new.mrr)} / ${fmt(s.noLexicon.mrr)}; symbol recall@5 ${fmt(s.old.symbols)} / ${fmt(s.new.symbols)} / ${fmt(s.noLexicon.symbols)}`);
+ // Effect of the *.di-tokens.ts path exclusion: labels come from the index
+ // listing, so they cannot name an excluded file; count queries whose relevant
+ // files import one (the token declaration they would need is absent).
+ // The index drops token-named import specifiers too, so read the clone's own
+ // text (measurement only; the index never stores it).
+ const tokenImporters=new Set();for(const f of files)if(/from\s+['"][^'"]*di-tokens['"]/.test(await readFile(join(root,f.path),'utf8')))tokenImporters.add(f.path);
+ const affected=rows.filter(x=>x.q.relevant.some(p=>tokenImporters.has(p)));
+ t.diagnostic(`di-tokens exclusion: ${tokenImporters.size} indexed files import an excluded *.di-tokens.ts; ${affected.length}/${rows.length} queries have a relevant file that does`);
+ assert.ok(s.new.recall>=0.2,'loose sanity floor');
  // Sanity floors only; the numbers are reported, not tuned.
  assert.ok(files.length>=50&&symbols.length>=50);
  assert.equal(unresolvedAlias.length,0,'every file importing a tsconfig alias resolves at least one dependency');
