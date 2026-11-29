@@ -7,7 +7,7 @@ const script = await readFile(new URL('../scripts/frontend-browser-proof.py', im
 test('frontend browser proof opens all-technologies only when needed', () => {
   assert.match(
     script,
-    /if not all_technologies\.get_attribute\("open"\):\n\s+all_technologies_summary\.click\(\)/m,
+    /if all_technologies\.get_attribute\("open"\) is None:\r?\n\s+all_technologies_summary\.click\(\)/m,
   );
 });
 
@@ -20,7 +20,7 @@ test('frontend browser proof waits for target technology button actionability', 
 test('frontend browser proof closes all-technologies only when still open', () => {
   assert.match(
     script,
-    /if all_technologies\.get_attribute\("open"\):\n\s+all_technologies_summary\.click\(\)/m,
+    /if all_technologies\.get_attribute\("open"\) is not None:\r?\n\s+all_technologies_summary\.click\(\)/m,
   );
 });
 

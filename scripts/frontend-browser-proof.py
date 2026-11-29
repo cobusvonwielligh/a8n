@@ -125,13 +125,13 @@ def exercise_frontends(page, workspace, playwright, webview):
             all_technologies = sidebar.locator("#all-technologies")
             all_technologies_summary = sidebar.locator("#all-technologies > summary")
             if not sidebar.locator("#target-pills").get_by_role("button", name=label, exact=True).count():
-                if not all_technologies.get_attribute("open"):
+                if all_technologies.get_attribute("open") is None:
                     all_technologies_summary.click()
                 target_button = catalog.get_by_role("button", name=label, exact=True)
                 expect(target_button).to_be_visible(timeout=30000)
                 expect(target_button).to_be_enabled()
                 target_button.click()
-                if all_technologies.get_attribute("open"):
+                if all_technologies.get_attribute("open") is not None:
                     all_technologies_summary.click()
             # Preserve legitimate non-frontend technology selections.
             frontend_labels = {entry[0] for entry in TARGETS}
