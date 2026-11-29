@@ -25,7 +25,12 @@ for(const [name,framework] of [['React','react'],['Vue.js','vue'],['Svelte','sve
 test('prompt parser handles revision, ambiguity, negation and unsupported frameworks',()=>{
  assert.deepEqual(promptTargetIntent('React to an incoming order and notify the owner'),{adapter:undefined,language:undefined});
  assert.equal(promptTargetIntent('not for React; build for Vue').adapter,'vue');
+ assert.equal(promptTargetIntent('Generate in the context of react.').adapter,'react');
+ assert.equal(promptTargetIntent('Generate for React.js.').adapter,'react');
+ assert.equal(promptTargetIntent('Write in TypeScript.').language,'typescript');
  assert.throws(()=>promptTargetIntent('Build for React and for Vue'),{code:'E2820'});
+ assert.throws(()=>promptTargetIntent('Build for React and Vue'),{code:'E2820'});
+ assert.throws(()=>promptTargetIntent('Generate in JavaScript or TypeScript'),{code:'E2820'});
  assert.throws(()=>promptTargetIntent('Generate in JavaScript and in TypeScript'),{code:'E2820'});
  assert.throws(()=>promptTargetIntent('Build in TSX'),{code:'E2820'});
  assert.throws(()=>resolvePromptTarget(defaultTarget(),detected,['Build for Angular']),{code:'E2821'});

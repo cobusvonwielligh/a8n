@@ -712,7 +712,7 @@ exports.run = async () => {
                 exercise_native_graph(page, workspace)
                 if os.environ.get("A8N_FRONTEND_BROWSER_E2E") == "1":
                     frontend = import_module("frontend-browser-proof")
-                    frontend.exercise_frontends(page, workspace, playwright, webview)
+                    frontend.exercise_frontends(page, workspace, playwright, webview, extension_path / 'engine')
                 print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
             except BaseException:
                 evidence = os.environ.get("A8N_CANVAS_EVIDENCE")

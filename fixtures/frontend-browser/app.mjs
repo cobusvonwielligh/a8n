@@ -3,6 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { createApp, h, ref } from 'vue';
 import { mount } from 'svelte';
 import { services } from './src/client/api.ts';
+import { transport, combineOperations } from './standalone-transport.ts';
+import { useWorkflow as useReactTs } from './standalone/react/integration.ts';
+import { useWorkflow as useReactJs } from './standalone/react/integration.mjs';
+import { useWorkflow as useVueTs } from './standalone/vue/integration.ts';
+import { useWorkflow as useVueJs } from './standalone/vue/integration.mjs';
 import { useCheckout as useReactCheckout } from './src/client/hooks/checkout.ts';
 import { useCheckout as useVueCheckout } from './src/client/composables/checkout.ts';
 import Checkout from './checkout.svelte.mjs';
@@ -18,7 +23,10 @@ async function run(operation, id, show) {
 }
 const el = React.createElement;
 function ReactCheckout() {
-  const operation = useReactCheckout(services);
+  const native = useReactCheckout(services);
+  const clientTs = useReactTs(transport);
+  const clientJs = useReactJs(transport);
+  const operation = combineOperations(native, clientTs, clientJs);
   const [result, setResult] = useState('ready');
   return el('section', {'aria-label':'React'},
     el('h2', null, 'React'),
@@ -29,7 +37,8 @@ function ReactCheckout() {
 createRoot(document.getElementById('react')).render(el(ReactCheckout));
 createApp({
   setup() {
-    const operation = useVueCheckout(services);
+    const native = useVueCheckout(services);
+    const operation = combineOperations(native, useVueTs(transport), useVueJs(transport));
     const result = ref('ready');
     const show = value => { result.value = value; };
     return () => h('section', {'aria-label':'Vue'}, [

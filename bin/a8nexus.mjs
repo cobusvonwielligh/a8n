@@ -233,6 +233,7 @@ async function run(args, promptOverride, sessionContext) {
     requireSupportedIntent(prompt);
     reportGeneration('Refreshing local repository symbol index');
     const target=await ws.target(undefined,{includeIndex:false,prompts:[...entries.map(e=>e.prompt),prompt]});
+    reportGeneration('Output target: '+(target.effective.adapter??'core library')+' · '+(target.effective.language??'TypeScript default'));
     if (memory.omitted) console.error(`Using ${memory.history.length} prior requirements. ${memory.omitted} omitted from this request. Full history is available locally.`);
     await run(['generate',selected.absolute,'--provider',provider??'', '--model',model??'', '--context',process.cwd(),'--yes',...(opts.cache?['--cache',opts.cache]:[]),...(opts['base-url']?['--base-url',opts['base-url']]:[]),...(size>1?['--team','--team-size',String(size),'--rounds',String(rounds)]:[]),...(opts.fixtures?['--fixtures',opts.fixtures]:[]),...(opts['max-requests']?['--max-requests',opts['max-requests']]:[]),...(opts['max-concurrency']?['--max-concurrency',opts['max-concurrency']]:[])],prompt,{...memory,target});
     try{await ws.record(selected.relative,{prompt,workflowHash:hash(await readJson(selected.absolute)),provider,model,teamSize:size});}catch{reportGeneration('Workflow saved, but local prompt history could not be recorded. Check workspace permissions.');}return;

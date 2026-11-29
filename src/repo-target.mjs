@@ -129,10 +129,16 @@ function explicitMatches(prompt, pattern, map){
 }
 export function promptTargetIntent(prompt){
  if(typeof prompt!=='string')return {};
- const framework=explicitMatches(prompt,new RegExp('\\b(?:in (?:the )?context of|(?:generate|write|build|implement|output) (?:code )?(?:in|for|using|with)|for|using|with|in|use)\\s+('+aliases+')(?![\\w.-])','gi'),s=>frameworkAliases[s]);
+ const framework=explicitMatches(prompt,new RegExp('\\b(?:in (?:the )?context of|(?:generate|write|build|implement|output) (?:code )?(?:in|for|using|with)|for|using|with|in|use)\\s+('+aliases+')(?![\\w-]|\\.[\\w])','gi'),s=>frameworkAliases[s]);
  const named=explicitMatches(prompt,/\b(react|vue|svelte)\s+(?:hook|composable|controller)\b/gi,s=>s);
- const adapters=[...new Set([...framework,...named])];
- const languages=explicitMatches(prompt,/\b(?:in|using|with|as|for|output|use|language:)\s+(?:(?:plain|vanilla)\s+)?(typescript|javascript|tsx|jsx|ts|js)(?![\w.-])/gi,s=>['typescript','ts'].includes(s)?'typescript':['javascript','js'].includes(s)?'javascript':s);
+ // Coordinated explicit choices must not silently select the first one.
+ const coordinated=framework.length?explicitMatches(prompt,new RegExp('(?:'+aliases+')\\s*(?:,|\\band\\b|\\bor\\b|\\/)\\s*('+aliases+')(?![\\w-]|\\.[\\w])','gi'),s=>frameworkAliases[s]):[];
+ const adapters=[...new Set([...framework,...named,...coordinated])];
+ const languages=explicitMatches(prompt,/\b(?:in|using|with|as|for|output|use|language:)\s+(?:(?:plain|vanilla)\s+)?(typescript|javascript|tsx|jsx|ts|js)(?![\w-]|\.[\w])/gi,s=>['typescript','ts'].includes(s)?'typescript':['javascript','js'].includes(s)?'javascript':s);
+ if(languages.length){
+  const extra=explicitMatches(prompt,/\b(?:typescript|javascript|tsx|jsx|ts|js)\s*(?:,|\band\b|\bor\b|\/)\s*(typescript|javascript|tsx|jsx|ts|js)(?![\w-]|\.[\w])/gi,s=>['typescript','ts'].includes(s)?'typescript':['javascript','js'].includes(s)?'javascript':s);
+  for(const value of extra)if(!languages.includes(value))languages.push(value);
+ }
  invariant(adapters.length<=1,'E2820','Multiple requested frameworks; specify one output target');
  invariant(languages.length<=1,'E2820','Multiple requested output languages; specify JavaScript or TypeScript');
  invariant(!languages.some(l=>l==='tsx'||l==='jsx'),'E2820','Component JSX/TSX output is not supported; request a React hook in JavaScript or TypeScript');

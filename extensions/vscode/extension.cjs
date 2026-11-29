@@ -276,7 +276,7 @@ function activate(context) {
     }
     const base=built.manifest.framework?'integration':'workflow';
     const generated=await contained(path.join(built.output,base+(target.effective.language==='javascript'?'.mjs':'.ts')));
-    const message='Code generated: '+path.relative(root(),generated)+(built.manifest.formatter?' · Prettier '+built.manifest.formatter.version:'');
+    const message='Code generated: '+path.relative(root(),generated)+' · '+(built.manifest.framework??'core library')+' · '+(target.effective.language==='javascript'?'JavaScript':'TypeScript')+(built.manifest.formatter?' · Prettier '+built.manifest.formatter.version:'');
     result(message);
     await vscode.window.showTextDocument(vscode.Uri.file(generated));
     return message;
