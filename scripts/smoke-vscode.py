@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread, Event
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -385,11 +386,22 @@ def exercise(page, workspace):
         canvas.locator("#fit").click()
         expect(canvas.locator("#fit")).to_have_attribute("aria-pressed", "true")
         page.screenshot(path=directory / "canvas.png")
+    manifest = workspace / "generated/manifest.json"
+    before = manifest.read_bytes() if manifest.exists() else None
     canvas.locator("#build").click()
-    expect(page.locator(".tab.active").filter(has_text="workflow.ts")).to_be_visible(timeout=20000)
+    # Exact tab title: a substring match also accepts an earlier src/send.workflow.ts tab.
+    expect(page.locator(".tab.active").filter(has_text=re.compile(r"(?<![\w.])workflow\.ts\b"))).to_be_visible(timeout=20000)
 
     # Run the exact module produced by the button, in the temporary project.
     generated = workspace / "generated/workflow.mjs"
+    deadline = time.monotonic() + 20
+    while True:
+        current = manifest.read_bytes() if manifest.exists() else None
+        if current is not None and current != before and generated.exists():
+            if json.loads(current)["artifacts"]["workflow.mjs"] == hashlib.sha256(generated.read_bytes()).hexdigest():
+                break
+        assert time.monotonic() < deadline, "Build did not write a manifest matching generated/workflow.mjs"
+        time.sleep(0.1)
     runner = """import { runWorkflow } from './generated/workflow.mjs';
 console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount}}))));"""
     output = subprocess.check_output(["node", "--input-type=module", "-e", runner],
