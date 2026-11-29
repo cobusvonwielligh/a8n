@@ -22,7 +22,7 @@ export function emitNestSpec(plan,facts,{ext,runner,file}){
  const fn=runner==='vitest'?'vi.fn()':'jest.fn()',paths=new Map([['input',[]],...plan.steps.map(s=>[s.id,[]])]);
  const use=a=>{if('ref' in a&&a.path.length)paths.get(a.ref)?.push(a.path);};
  plan.steps.forEach(s=>s.args.forEach(use));use(plan.returns);
- const entries=[{external:'@nestjs/testing',symbol:'Test'},...(runner==='vitest'?['describe','expect','it','vi'].map(symbol=>({external:'vitest',symbol})):[]),{file:plan.file,symbol:plan.name},...typeEntries(plan).filter(e=>e.symbol===plan.input.symbol),...plan.services.map(s=>({file:s.file,symbol:s.symbol}))];
+ const entries=[{external:'@nestjs/testing',symbol:'Test'},...(runner==='vitest'?['describe','expect','it','vi'].map(symbol=>({external:'vitest',symbol})):[]),{file:plan.file,symbol:plan.name},...typeEntries(plan).filter(e=>e.symbol===plan.input.symbol),...plan.services.map(s=>s.token?{file:s.token.file,symbol:s.token.symbol}:{file:s.file,symbol:s.symbol})];
  const L=[...importBlock(entries,file,ext),'',"describe('"+plan.name+"', () => {","  it('calls services in plan order with planned arguments', async () => {"];
  const inp=sentinel('input',paths.get('input'),'    ');inp[0]='    const input = '+inp[0];inp[inp.length-1]+=' as unknown as '+plan.input.symbol+';';L.push(...inp);
  for(const s of plan.steps){const v=sentinel(s.id,paths.get(s.id),'    ');v[0]='    const '+s.id+' = '+v[0];v[v.length-1]+=';';L.push(...v);}
@@ -32,7 +32,7 @@ export function emitNestSpec(plan,facts,{ext,runner,file}){
   for(const m of methods){const chain=plan.steps.filter(s=>s.service===svc.name&&s.method===m).map(s=>'.'+(facts.steps.get(s.id)?.thenable===false?'mockReturnValueOnce':'mockResolvedValueOnce')+'('+s.id+')').join('');L.push('      '+m+': '+fn+chain+',');}
   L.push('    };');
  }
- L.push('    const moduleRef = await Test.createTestingModule({','      providers: [','        '+plan.name+',',...plan.services.map(s=>'        { provide: '+s.symbol+', useValue: '+s.name+' },'),'      ],','    }).compile();','    const subject = moduleRef.get('+plan.name+');','');
+ L.push('    const moduleRef = await Test.createTestingModule({','      providers: [','        '+plan.name+',',...plan.services.map(s=>'        { provide: '+(s.token?.symbol??s.symbol)+', useValue: '+s.name+' },'),'      ],','    }).compile();','    const subject = moduleRef.get('+plan.name+');','');
  L.push('    await expect(subject.execute(input)).resolves.toBe('+expr(plan.returns)+');');
  const nth=new Map(),order=[];
  for(const s of plan.steps){const key=s.service+'.'+s.method,n=(nth.get(key)??0)+1;nth.set(key,n);order.push(key+'.mock.invocationCallOrder['+(n-1)+']');L.push(...callLine('    ','expect('+key+').toHaveBeenNthCalledWith',[String(n),...s.args.map(expr)],';'));}

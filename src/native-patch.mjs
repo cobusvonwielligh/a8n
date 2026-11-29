@@ -69,7 +69,9 @@ function moduleInfo(checker,cls){
  const meta=call.arguments[0];if(!meta||!ts.isObjectLiteralExpression(meta))return {call,meta:null};
  const prop=k=>meta.properties.find(p=>ts.isPropertyAssignment(p)&&(ts.isIdentifier(p.name)||ts.isStringLiteral(p.name))&&p.name.text===k);
  const list=k=>{const p=prop(k);return p&&ts.isArrayLiteralExpression(p.initializer)?p.initializer:undefined;};
- const ids=k=>(list(k)?.elements??[]).map(e=>resolveId(checker,e)).filter(Boolean);
+ // Spread elements (...providers) resolve through const array declarations, bounded in depth.
+ const flat=(els,depth=0)=>els.flatMap(e=>{if(!ts.isSpreadElement(e))return [e];if(depth>4||!ts.isIdentifier(e.expression))return [];let s=checker.getSymbolAtLocation(e.expression);if(s&&s.flags&ts.SymbolFlags.Alias)s=checker.getAliasedSymbol(s);const d=s?.valueDeclaration;let init=d&&ts.isVariableDeclaration(d)?d.initializer:undefined;while(init&&(ts.isAsExpression(init)||ts.isSatisfiesExpression?.(init)||ts.isParenthesizedExpression(init)))init=init.expression;return init&&ts.isArrayLiteralExpression(init)?flat(init.elements,depth+1):[];});
+ const ids=k=>flat(list(k)?.elements??[]).map(e=>resolveId(checker,e)).filter(Boolean);
  return {call,meta,prop,list,ids,global:!!decoratorCall(checker,cls,'Global')};
 }
 const classOf=s=>s?.valueDeclaration&&ts.isClassDeclaration(s.valueDeclaration)?s.valueDeclaration:undefined;

@@ -89,7 +89,8 @@ async function previewV2(root,raw,{record=null}={}){
  const mainCode=await format(root,main.dest,emitted);if(mainCode.formatter)formatter.push(mainCode.formatter);
  const files=[entry(plan.file,'workflow',main.current,mainCode.code,{placement:placement(index,{kind:'workflow',feature:featureOf(plan.file)})})];
  if(plan.module){
-  const services=plan.services.map(s=>({name:s.name,className:s.symbol,symbol:facts.services.get(s.name).symbol}));
+  // Reachability is checked for what Nest injects: the token when one is bound, else the class.
+  const services=plan.services.map(s=>{const f=facts.services.get(s.name);return {name:s.name,className:s.token?.symbol??s.symbol,symbol:f.token??f.symbol};});
   const r=registerProvider(base,root,{module:plan.module,provider:{name:plan.name,file:plan.file},services,ext,update:!!record});
   diagnostics.push(...r.diagnostics);
   const before=base.getSourceFile(resolve(root,plan.module.file))?.text;

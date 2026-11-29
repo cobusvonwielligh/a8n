@@ -2,8 +2,8 @@
 // Signatures, assignability and Promise unwrapping come from the TypeScript
 // TypeChecker of the user's own tsconfig. The index is never trusted for types.
 import ts from 'typescript';
-import { readFileSync } from 'node:fs';
-import { resolve, relative, sep } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
+import { resolve, relative, sep, isAbsolute } from 'node:path';
 import { invariant } from './util.mjs';
 
 // Overlay keys: win32 paths are case-insensitive and TS hosts pass '/' separators.
@@ -12,16 +12,26 @@ const rel=(root,p)=>relative(root,p).split(sep).join('/');
 // Type text is checker output for declarations, never source bodies. Bounded and printable only.
 const text=s=>{s=String(s).replace(/[^\x20-\x7e]/g,'?');return s.length>160?s.slice(0,157)+'...':s;};
 
+// Reads the root tsconfig and its `extends` chain through a host confined to the
+// project root (after resolving symlinks). A chain that leaves the root is refused
+// (E2945). Every configuration text read is part of the revision.
 export function loadConfig(root){
  const config=ts.findConfigFile(root,ts.sys.fileExists,'tsconfig.json');
  // ts returns forward slashes on Windows; compare normalized paths.
  invariant(config&&resolve(config)===resolve(root,'tsconfig.json'),'E2940','A root TypeScript configuration is required for verified native integration');
+ const real=realpathSync(root),inside=p=>{let r;try{r=realpathSync(p);}catch{r=resolve(p);}const x=relative(real,r);return x===''||(!x.startsWith('..')&&!isAbsolute(x));};
+ const outside=[],texts=new Map();
+ const host={useCaseSensitiveFileNames:ts.sys.useCaseSensitiveFileNames,readDirectory:ts.sys.readDirectory,
+  fileExists:p=>{if(!inside(p)){if(/\.json$/i.test(p))outside.push(p);return false;}return ts.sys.fileExists(p);},
+  readFile:p=>{if(!inside(p)){outside.push(p);return undefined;}const t=ts.sys.readFile(p);if(t!==undefined&&/\.json$/i.test(p))texts.set(rel(root,resolve(p)),t);return t;}};
  const configText=readFileSync(resolve(root,'tsconfig.json'),'utf8');
- const loaded=ts.readConfigFile(config,ts.sys.readFile);
+ const loaded=ts.readConfigFile(config,host.readFile);
  invariant(!loaded.error,'E2940','Cannot read TypeScript configuration');
- const parsed=ts.parseJsonConfigFileContent(loaded.config,ts.sys,root,undefined,config);
- invariant(!parsed.errors.length,'E2940','Invalid TypeScript project configuration');
- return {configText,fileNames:parsed.fileNames,options:{...parsed.options,noEmit:true,incremental:false,composite:false,tsBuildInfoFile:undefined}};
+ const parsed=ts.parseJsonConfigFileContent(loaded.config,host,root,undefined,config);
+ invariant(!outside.length,'E2945','TypeScript configuration extends a file outside the project root',{count:outside.length});
+ invariant(!parsed.errors.length,'E2940','Invalid TypeScript project configuration',{codes:[...new Set(parsed.errors.map(e=>e.code))].slice(0,10)});
+ const chain=[...texts].filter(([p])=>p!=='tsconfig.json').sort(([a],[b])=>a<b?-1:a>b?1:0);
+ return {configText:chain.length?configText+'\n'+JSON.stringify(chain):configText,fileNames:parsed.fileNames,options:{...parsed.options,noEmit:true,incremental:false,composite:false,tsBuildInfoFile:undefined}};
 }
 
 // overlays: Map<absolute path, text|null>. null hides a file (used for rollback checks).
@@ -70,8 +80,15 @@ export function bindPlan(program,root,plan){
  const output=plan.output?typeRef(plan.output,'output'):undefined;
  for(const s of plan.services){
   const r=resolveExport(program,root,s);if(r.missing){diag(r.missing,{role:'service',service:s.name,symbol:s.symbol,file:s.file});continue;}
-  if(!(r.symbol.flags&ts.SymbolFlags.Class)){diag('NOT_A_CLASS',{service:s.name,symbol:s.symbol});continue;}
-  facts.services.set(s.name,{symbol:r.symbol,instance:checker.getDeclaredTypeOfSymbol(r.symbol)});
+  // Without a token Nest injects by class, so the binding must be a class. With an explicit
+  // token the binding may be a port interface; the token must be an exported const.
+  const port=!!(r.symbol.flags&(ts.SymbolFlags.Interface|ts.SymbolFlags.TypeAlias));
+  if(!(r.symbol.flags&ts.SymbolFlags.Class)&&!(s.token&&port)){diag(s.token?'NOT_A_PORT':'NOT_A_CLASS',{service:s.name,symbol:s.symbol});continue;}
+  let token;if(s.token){const t=resolveExport(program,root,s.token);const decl=t.symbol?.valueDeclaration;
+   if(t.missing){diag(t.missing,{role:'token',service:s.name,symbol:s.token.symbol,file:s.token.file});continue;}
+   if(!decl||!ts.isVariableDeclaration(decl)||!(ts.getCombinedNodeFlags(decl)&ts.NodeFlags.Const)){diag('TOKEN_NOT_CONST',{service:s.name,symbol:s.token.symbol});continue;}
+   token=t.symbol;}
+  facts.services.set(s.name,{symbol:r.symbol,instance:checker.getDeclaredTypeOfSymbol(r.symbol),typeOnly:port,...(token?{token}:{})});
  }
  const valueOf=(arg,where)=>{
   if('literal' in arg){const v=arg.literal;return typeof v==='string'?checker.getStringLiteralType(v):typeof v==='number'?checker.getNumberLiteralType(v):v?checker.getTrueType():checker.getFalseType();}
@@ -93,7 +110,7 @@ export function bindPlan(program,root,plan){
   const p=checker.getPropertyOfType(service.instance,step.method),d=p?.valueDeclaration;
   if(!p)return diag('UNKNOWN_METHOD',{...where,method:step.method});
   if(hidden(d))return diag('PRIVATE_METHOD',{...where,method:step.method});
-  if(!d||!ts.isMethodDeclaration(d)||(ts.getCombinedModifierFlags(d)&ts.ModifierFlags.Static))return diag('NOT_A_METHOD',{...where,method:step.method});
+  if(!d||!(ts.isMethodDeclaration(d)||ts.isMethodSignature(d))||(ts.getCombinedModifierFlags(d)&ts.ModifierFlags.Static))return diag('NOT_A_METHOD',{...where,method:step.method});
   const sigs=checker.getSignaturesOfType(checker.getTypeOfSymbol(p),ts.SignatureKind.Call);
   if(sigs.length!==1)return diag('OVERLOADED_METHOD',{...where,method:step.method,count:sigs.length});
   const sig=sigs[0];if(sig.typeParameters?.length)return diag('GENERIC_METHOD',{...where,method:step.method});
@@ -111,13 +128,20 @@ export function bindPlan(program,root,plan){
  };
  const condition=(step,when)=>{
   const where={step:step.id},l=valueOf(when.left,{...where,param:'left'});if(!l)return;
-  if(when.op==='truthy'||when.op==='falsy'){if(!checker.isTypeAssignableTo(l,checker.getBooleanType()))mismatch('CONDITION_NOT_BOOLEAN',l,checker.getBooleanType(),{...where,param:'left'});return;}
+  // truthy/falsy: a boolean, or a presence check on a nullable object (T | null | undefined).
+  // Strings and numbers are refused: '' and 0 make truthiness ambiguous.
+  if(when.op==='truthy'||when.op==='falsy'){const nn=checker.getNonNullableType(l),objectLike=t=>t.isUnion()?t.types.every(objectLike):!!(t.flags&(ts.TypeFlags.Object|ts.TypeFlags.NonPrimitive));
+   if(!checker.isTypeAssignableTo(l,checker.getBooleanType())&&!(nn!==l&&objectLike(nn)))mismatch('CONDITION_NOT_BOOLEAN',l,checker.getBooleanType(),{...where,param:'left'});return;}
   const r=valueOf(when.right,{...where,param:'right'});if(!r)return;
   if(['<','<=','>','>='].includes(when.op)){for(const [t,param] of [[l,'left'],[r,'right']])if(!checker.isTypeAssignableTo(t,checker.getNumberType()))mismatch('CONDITION_NOT_NUMBER',t,checker.getNumberType(),{...where,param});return;}
   if(!checker.isTypeAssignableTo(l,r)&&!checker.isTypeAssignableTo(r,l))diag('CONDITION_INCOMPARABLE',{...where,expected:show(l),actual:show(r)});
  };
  for(const step of plan.steps){
-  if(step.when){condition(step,step.when);for(const branch of [step.then,step.else??[]]){const scope=facts.scope,local=new Map(scope);facts.scope=local;for(const s of branch)call(s,local);facts.scope=scope;}}
+  if(step.when){condition(step,step.when);const w=step.when,bare='ref' in w.left&&!w.left.path.length&&(w.op==='truthy'||w.op==='falsy')?w.left.ref:null;
+   for(const [arm,branch] of [['then',step.then],['else',step.else??[]]]){const scope=facts.scope,local=new Map(scope);
+    // Narrowing mirrors TypeScript control flow for a const in if (x) / if (!x): the truthy arm drops null and undefined.
+    if(bare&&local.has(bare)&&(arm==='then')===(w.op==='truthy'))local.set(bare,{type:checker.getNonNullableType(local.get(bare).type)});
+    facts.scope=local;for(const s of branch)call(s,local);facts.scope=scope;}}
   else call(step,facts.scope);
  }
  const returned=valueOf(plan.returns,{step:'returns'});

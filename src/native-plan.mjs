@@ -2,7 +2,7 @@
 // paths, references and literals. No code strings are accepted anywhere.
 import { invariant, keys } from './util.mjs';
 
-const reserved=new Set(('break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await async of as any boolean number string symbol undefined unknown never object type declare module namespace require constructor prototype __proto__ services execute arguments eval NaN Infinity').split(' '));
+const reserved=new Set(('break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await async of as any boolean number string symbol undefined unknown never object type declare module namespace require constructor prototype __proto__ services arguments eval NaN Infinity').split(' '));
 export const ident=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!reserved.has(s);
 export const typeName=s=>ident(s)&&/^[A-Z]/.test(s);
 export const projectFile=s=>typeof s==='string'&&s.length<=240&&/^[A-Za-z0-9_@./()-]+\.ts$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
@@ -35,7 +35,10 @@ export function normalizePlan(plan){
  invariant(Array.isArray(plan.services)&&plan.services.length>0&&plan.services.length<=12,'E2941','Plan needs 1 to 12 services');
  invariant(Array.isArray(plan.steps)&&plan.steps.length>0,'E2941','Plan needs steps');
  const services=new Map();
- for(const [i,s] of plan.services.entries()){keys(s,['name','file','symbol'],'service');invariant(ident(s.name)&&s.name!=='input'&&!services.has(s.name),'E2941','Invalid or duplicate service binding',{field:'services.'+i});services.set(s.name,{name:s.name,...ref({file:s.file,symbol:s.symbol},'service')});}
+ // token: an exported DI token constant (e.g. USER_REPOSITORY) for @Inject(token) bindings to a port.
+ for(const [i,s] of plan.services.entries()){keys(s,['name','file','symbol','token'],'service');invariant(ident(s.name)&&s.name!=='input'&&!services.has(s.name),'E2941','Invalid or duplicate service binding',{field:'services.'+i});
+  let token;if(s.token!==undefined){keys(s.token,['file','symbol'],'token');invariant(projectFile(s.token.file)&&ident(s.token.symbol),'E2941','Invalid DI token reference',{field:'services.'+i+'.token'});token={file:s.token.file,symbol:s.token.symbol};}
+  services.set(s.name,{name:s.name,...ref({file:s.file,symbol:s.symbol},'service'),...(token?{token}:{})});}
  const ids=new Set(['input']),steps=[];let count=0;
  const unique=id=>{invariant(!ids.has(id)&&!services.has(id),'E2941','Step ids must be unique and distinct from services',{step:id});ids.add(id);};
  for(const [i,s] of plan.steps.entries()){
