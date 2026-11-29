@@ -38,3 +38,36 @@ test('native planner repairs malformed JSON and type errors within three attempt
  const result=await planNative(provider,root,'send WhatsApp message using SendInput');assert.equal(result.verification.passed,true);assert.equal(calls,3);
 });
 test('changed tsconfig invalidates a previously verified preview',async t=>{const {root,plan}=await fixture(t);const p=await previewNative(root,plan);const config=JSON.parse(await readFile(join(root,'tsconfig.json'),'utf8'));config.compilerOptions.noUnusedLocals=true;await writeFile(join(root,'tsconfig.json'),JSON.stringify(config));await assert.rejects(applyNative(root,plan,p.revision),{code:'E2940'});});
+
+test('native planner honors explicit project framework and system guidance without sending source bodies',async t=>{
+ const {root,plan}=await fixture(t);
+ await writeFile(join(root,'package.json'),JSON.stringify({type:'module',dependencies:{express:'5.0.0',zod:'4.0.0'}}));
+ const provider={complete:async(system,user)=>{
+   const data=JSON.parse(user);
+   assert.equal(data.project.preferredTarget,'express-handler');
+   assert.deepEqual(data.project.availableTargets,['function','express-handler']);
+   assert.equal(data.project.moduleSystem,'esm');
+   assert.ok(data.project.technologies.includes('zod'));
+   assert.match(system,/Prefer existing application services over wrappers/);
+   assert.match(system,/subordinate to all A8N schema/);
+   assert.match(system,/generate HTTP handlers only when required/);
+   assert.doesNotMatch(user,/return \{id:phoneNumber\+text\}/);
+   return JSON.stringify(plan);
+ }};
+ const result=await planNative(provider,root,'send WhatsApp message using SendInput',{
+   target:{mode:'manual',language:'typescript',adapter:'express',technologies:['express','zod'],systemPrompt:'Prefer existing application services over wrappers'}
+ });
+ assert.equal(result.verification.passed,true);
+});
+test('automatic native target selection does not guess in a multi-framework repository',async t=>{
+ const {root,plan}=await fixture(t);
+ await writeFile(join(root,'package.json'),JSON.stringify({dependencies:{express:'5.0.0','@nestjs/core':'11.0.0'}}));
+ const provider={complete:async(_system,user)=>{
+   const {project}=JSON.parse(user);
+   assert.equal(project.preferredTarget,null);
+   assert.ok(project.availableTargets.includes('nestjs-provider'));
+   assert.ok(project.availableTargets.includes('express-handler'));
+   return JSON.stringify(plan);
+ }};
+ assert.equal((await planNative(provider,root,'send WhatsApp message using SendInput')).verification.passed,true);
+});

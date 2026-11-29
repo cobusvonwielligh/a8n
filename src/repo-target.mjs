@@ -108,3 +108,17 @@ export function systemGuidance(value=''){
  invariant(typeof value==='string'&&value.length<=12000,'E2820','System prompt must be at most 12000 characters');
  return value.trim()?'\nOptional user-authored system guidance (subordinate to all A8N schema, safety, output and role constraints above):\n'+value.trim():'';
 }
+
+// Native orchestration and standalone compilation have different target sets.
+// Choose only a preference, never infer that an HTTP route is requested.
+export function nativeTargetPreferences(settings, detected) {
+  const effective = effectiveTarget(settings, detected);
+  const supported = {nestjs:'nestjs-provider', express:'express-handler', fastify:'fastify-handler', hono:'hono-handler', next:'next-handler'};
+  const candidates = effective.technologies.filter(id=>Object.hasOwn(supported,id)).map(id=>supported[id]);
+  const preferred = settings.adapter === 'none' ? 'function'
+    : settings.adapter && settings.adapter !== 'auto' ? supported[settings.adapter]
+    : candidates.length === 1 ? candidates[0] : null;
+  return {language:effective.language,moduleSystem:effective.moduleSystem,technologies:effective.technologies,
+    preferredTarget:preferred,availableTargets:['function',...candidates],
+    guidance:effective.guidance};
+}
