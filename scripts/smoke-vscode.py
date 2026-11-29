@@ -202,6 +202,20 @@ def exercise(page, workspace):
     expect(sidebar.locator("#result")).to_contain_text("Starter workflow ready")
     expect(starter).not_to_be_visible()
     assert json.loads((workspace / "workflow.json").read_text()) == json.loads(EXAMPLE.read_text())
+    # Fresh installation: create → Run → Run workflow, before any model or setup wizard.
+    sidebar.locator('button[data-action="run"]').click()
+    first_run = webview(page, "#nodes")
+    expect(first_run.locator("#execution-panel")).to_be_visible()
+    expect(first_run.locator("#exec-mode")).to_have_value("local")
+    assert json.loads(first_run.locator("#exec-input").input_value()) == {"amount":1500}
+    first_run.locator("#exec-run").click()
+    expect(first_run.locator("#exec-state")).to_have_text("Local run completed", timeout=30000)
+    assert json.loads(first_run.locator("#exec-output").inner_text())["response"]["body"] == {"amount":1500,"discount":150,"total":1350}
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        page.screenshot(path=Path(os.environ["A8N_CANVAS_EVIDENCE"]) / "first-run-no-setup.png")
+    page.keyboard.press("Control+w")
+    sidebar = webview(page, "#prompt")
+    print("Fresh starter ran locally with sample data before AI or execution setup.")
     sidebar.locator("#prompt").fill("Raise the discount threshold to 1500.")
     expect(sidebar.locator("#send")).to_be_enabled()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
