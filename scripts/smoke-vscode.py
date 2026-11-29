@@ -264,7 +264,7 @@ def exercise(page, workspace):
         select.value = id;
         select.dispatchEvent(new Event('change'));
       }
-      return ['save', 'params', 'disabled', 'posX', 'posY', 'move', 'target', 'output', 'input', 'connect', 'disconnect']
+      return ['save', 'params', 'disabled', 'posX', 'posY', 'move']
         .filter(id => !document.getElementById(id).disabled);
     }""", [branch["id"], third["id"]])
     assert not stale_controls, f"Inspector controls enabled during selection: {stale_controls}"
@@ -315,12 +315,26 @@ def exercise(page, workspace):
     file = workspace / "workflow.json"
     stored = json.loads(file.read_text())["nodes"][0]
     assert stored["parameters"] == updated and stored["disabled"]
-    canvas.locator("#target").select_option(branch["id"])
-    canvas.locator("#disconnect").click()
+    # Wire edits use actual node ports, not numeric inspector controls.
+    assert canvas.locator('#target, #output, #input, #connect, #disconnect').count() == 0
+    output = canvas.locator('.port-hit[data-direction="output"][data-node="'+start["id"]+'"][data-index="0"]')
+    target = canvas.locator('.port-hit[data-direction="input"][data-node="'+branch["id"]+'"][data-index="0"]')
+    expect(canvas.locator('.port-hit[data-node="'+branch["id"]+'"][data-direction="output"]')).to_have_count(2)
+    output.click()
+    expect(canvas.locator('#wire-hint')).to_contain_text('destination input')
+    canvas.locator('#wire-cancel').click()
+    expect(canvas.locator('#wire-cancel')).to_be_hidden()
+    wire = canvas.locator('.edge-hit[data-source="'+start["id"]+'"][data-target="'+branch["id"]+'"]')
+    wire.focus()
+    page.keyboard.press('Enter')
+    canvas.locator('#wire-remove').click()
     expect(save).to_be_enabled()
     connections = json.loads(file.read_text())["connections"]
     assert not connections.get(start["name"], {}).get("main", [[]])[0]
-    canvas.locator("#connect").click()
+    # Reverse-order selection works as well.
+    target.click()
+    expect(canvas.locator('#wire-hint')).to_contain_text('source output')
+    output.click()
     expect(save).to_be_enabled()
     assert json.loads(file.read_text())["connections"][start["name"]] == original["connections"][start["name"]]
 
