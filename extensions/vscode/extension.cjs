@@ -7,6 +7,7 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
+const { integrationFiles,previewSummary,reviewText,applySummary } = require('./integration-review.cjs');
 
 const { secretName, cliEnvironment, commandDiagnostic } = require('./cli-environment.cjs');
 
@@ -168,23 +169,24 @@ function activate(context) {
     const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Planning native integration',cancellable:true},(progress,token)=>cli(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model],{...auth,...timeoutEnvironment()},prompt,{progress,token}));
     if(!response)return;
     const preview=JSON.parse(response);
-    nativePreview={...preview,prompt:draft};
+    integrationFiles(preview);nativePreview={...preview,prompt:draft};
     if(!preview.verification.passed){result('Native integration failed typechecking · '+preview.verification.total+' diagnostics. No files changed.');return;}
     recordProgress('Native integration passed project typechecking.');
-    result('Verified integration preview: '+preview.plan.file+'. Review code before applying.');
+    result('Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
     if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus');
   }
   async function integrationAction(name){
     if(!nativePreview)return;
     if(name==='integrationDiscard'){nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
-    if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument({language:'typescript',content:nativePreview.code});await vscode.window.showTextDocument(doc,{preview:true});return;}
+    if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument(reviewText(nativePreview));await vscode.window.showTextDocument(doc,{preview:true});return;}
     if(name!=='integrationApply'||!nativePreview.verification.passed)return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before applying the integration.');
     const preview=nativePreview;
     const applied=JSON.parse(await cli(['integration','apply','--stdin','--yes'],{},JSON.stringify({plan:preview.plan,revision:preview.revision})));
-    nativePreview=undefined;result('Integration created: '+applied.file);
+    nativePreview=undefined;result(applySummary(applied,preview));
+    if(applied.rolledBack===true)return;
     if(preview.prompt!==undefined)await view?.webview.postMessage({type:'sent',prompt:preview.prompt});
-    await vscode.window.showTextDocument(vscode.Uri.file(path.join(root(),applied.file)));
+    const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await vscode.window.showTextDocument(vscode.Uri.file(first));
   }
   async function compileSelected(f){
     const target=JSON.parse(await cli(['workspace','target']));
@@ -266,6 +268,7 @@ function activate(context) {
       if(['integrationReview','integrationApply','integrationDiscard'].includes(name)){await integrationAction(name);return;}
       if(name==='integrate'){await integrate(draft);return;}
       if(name==='configure'){await configure();return;}
+      if(name==='testN8n'){n8nLabel='Testing…';refresh();try{const page=JSON.parse(await cli(['n8n','list']));if(!Array.isArray(page.workflows))throw new Error('Invalid workflow list');n8nLabel='Connected';result('n8n connection verified · '+page.workflows.length+(page.nextCursor?'+':'')+' accessible workflows.');}catch(error){n8nLabel='Connection failed';throw error;}return;}
       if(name==='select'){await select();return;}
       if(name==='adopt'){await adopt();return;}
       if(name==='profile'){await profile();return;}
@@ -326,7 +329,7 @@ function activate(context) {
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,nativePreview:nativePreview?{file:nativePreview.plan.file,steps:nativePreview.plan.steps.map(s=>s.service+'.'+s.method),passed:nativePreview.verification.passed,diagnostics:nativePreview.verification.total}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,nativePreview:nativePreview?previewSummary(nativePreview):null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;
@@ -364,7 +367,7 @@ function activate(context) {
         if(m.action==='targetSave'&&(!m.target||typeof m.target!=='object'||JSON.stringify(m.target).length>64000))return;
         busy=true;refresh();try{await sendTarget(v,m.action==='targetSave'?m.target:undefined);}finally{busy=false;refresh();}return;
       }
-      if(['integrationReview','integrationApply','integrationDiscard'].includes(m.action)){await action(m.action);return;}
+      if(['integrationReview','integrationApply','integrationDiscard','testN8n'].includes(m.action)){await action(m.action);return;}
       if(!actions.includes(m.action))return;
       if(m.prompt!==undefined&&(!['generate','team','team10','integrate'].includes(m.action)||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000))return;
       await action(m.action,m.prompt);

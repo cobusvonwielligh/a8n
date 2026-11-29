@@ -86,3 +86,7 @@ Brand asset refresh only; retains the v0.1.8 execution console and compiler beha
 ### Context intelligence iteration: local evidence review
 
 The composer can inspect its current prompt's retrieved repository evidence before submitting to a provider. This is a local index/retrieval call, not an AI request. Editing the prompt invalidates stale preview responses. Installed VS Code Playwright coverage checks the relevant service and method appear and no model request occurs. Pending combined CI verification. Context evidence is a preview of retrieval, not proof of eventual binding or delivery.
+
+### Multi-file review compatibility
+
+The extension host accepts the additive native preview files[] shape and falls back to version-1 single-file plans. It displays proposed file changes and opens review code/diffs. The engine remains responsible for transactional application, revision validation and backups; those features are not provided by this UI adapter. Saved n8n connection testing is separate from re-entering credentials. Pending combined CI.

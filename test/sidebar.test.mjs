@@ -123,3 +123,5 @@ test('local evidence inspection sends no provider request and ignores stale resp
 test('review actions cannot accidentally submit the prompt form',()=>{
  const html=sidebar.renderSidebar();for(const id of ['integration-open','integration-apply','integration-discard','inspect-context'])assert.ok(html.includes('<button type="button" id="'+id+'"'));
 });
+
+test('multi-file review and saved n8n test controls are rendered',()=>{const html=sidebar.renderSidebar();assert.match(html,/id="integration-files"/);assert.match(html,/data-action="testN8n"/);assert.doesNotMatch(html,/Creates a new file only/);});
