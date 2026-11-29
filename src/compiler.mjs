@@ -149,7 +149,7 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
     const line = (depth, s) => lines.push('  '.repeat(depth) + s);
     const reserved = new Set(['input', functionName, 'read', 'finite', 'num', 'str', 'bool', 'Object', 'Array', 'Number', 'Math', 'Boolean', 'Error', 'WorkflowInputError', 'arguments', 'eval', 'undefined', 'NaN', 'Infinity', 'await', 'yield', 'let', 'const', 'var', 'if', 'else', 'return', 'default', 'new', 'class', 'function', 'import', 'export', 'switch', 'case', 'try', 'catch', 'finally', 'throw', 'for', 'while', 'do', 'break', 'continue', 'with', 'debugger', 'delete', 'typeof', 'void', 'in', 'instanceof', 'this', 'super', 'extends', 'true', 'false', 'null', 'enum', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'static', 'as', 'satisfies']);
     function allocate(preferred, names) {
-        let base = /^[A-Za-z_][A-Za-z0-9_]*$/.test(preferred) && !reserved.has(preferred)
+        let base = typeof preferred === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(preferred) && !reserved.has(preferred)
             ? preferred : 'value';
         let name = base, suffix = 2;
         while (names.has(name) || reserved.has(name)) name = base + suffix++;
@@ -171,7 +171,13 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
         if (n.kind === 'assign') {
             // Evaluate fields in their original order. Reuse only previously
             // computed expressions on this exact input record.
-            if (n.next.kind === 'return') {
+            const identities = [];
+            let terminal = n.next;
+            while (terminal.kind === 'identity') {
+                identities.push(terminal);
+                terminal = terminal.next;
+            }
+            if (terminal.kind === 'return') {
                 const entries = [];
                 for (const f of n.fields) {
                     const value = typed(f.expr, f.type);
@@ -183,8 +189,12 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
                     }
                     entries.push(f.name === local ? local : f.name + ': ' + local);
                 }
-                mappings.push({nodeId:n.next.id,nodeName:n.next.name,bodyLine:lines.length+1});
-                line(depth, 'return { status: ' + n.next.status + ', body: { ' + entries.join(', ') + ' } };');
+                for (const identity of identities) {
+                    mappings.push({ nodeId: identity.id, nodeName: identity.name, bodyLine: lines.length + 1 });
+                    line(depth, '// No Operation: preserve the current item.');
+                }
+                mappings.push({ nodeId: terminal.id, nodeName: terminal.name, bodyLine: lines.length + 1 });
+                line(depth, 'return { status: ' + terminal.status + ', body: { ' + entries.join(', ') + ' } };');
                 return;
             }
             const v = allocate(mappedName(n.name), names);
@@ -209,9 +219,9 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
             const condition = n.conditions ? '[' + n.conditions.map(compare).join(', ') + '].'
                 + (n.combinator === 'and' ? 'every' : 'some') + '(Boolean)' : compare(n);
             line(depth, 'if (' + condition + ') {');
-            emit(n.yes, input, depth + 1, fields, bindings, new Set(names));
+            emit(n.yes, input, depth + 1, fields, new Map(bindings), new Set(names));
             line(depth, '} else {');
-            emit(n.no, input, depth + 1, fields, bindings, new Set(names));
+            emit(n.no, input, depth + 1, fields, new Map(bindings), new Set(names));
             line(depth, '}');
             return;
         }
