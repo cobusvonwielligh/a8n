@@ -17,7 +17,10 @@ let run=0;
 const runtime=nonce=>`// a8n fake runtime ${nonce}
 const meta = new Map(), tests = []; let seq = 0;
 export const record = (target, types) => meta.set(target, types);
-export const paramTypes = (target) => meta.get(target) ?? [];
+const injects = new Map();
+// @Inject(token) on a constructor parameter overrides the emitted design:paramtypes entry.
+export const inject = (target, index, token) => { const m = injects.get(target) ?? new Map(); m.set(index, token); injects.set(target, m); };
+export const paramTypes = (target) => { const types = [...(meta.get(target) ?? [])]; for (const [i, t] of injects.get(target) ?? []) types[i] = t; return types; };
 export const tests_ = tests;
 export function describe(name, fn) { fn(); }
 export function it(name, fn) { tests.push({ name, fn }); }
@@ -64,7 +67,7 @@ function valueImports(m){const sf=ts.createSourceFile(m.path,m.code,ts.ScriptTar
 async function load(modules){
  const rt=url(runtime(++run)),generated=new Set(modules.map(m=>own(m.path))),stubs=new Map(),urls=new Map();
  for(const m of modules)for(const i of valueImports(m))if(!generated.has(i.key)){const s=stubs.get(i.key)??new Set();i.names.forEach(n=>s.add(n));stubs.set(i.key,s);}
- const special={'express':n=>'export const '+n+' = undefined;','fastify':n=>'export const '+n+' = undefined;','@nestjs/common':n=>'export const '+n+' = () => (target) => target;','@nestjs/testing':n=>'export { '+n+' } from '+JSON.stringify(rt)+';','vitest':n=>'export { '+n+' } from '+JSON.stringify(rt)+';'};
+ const special={'express':n=>'export const '+n+' = undefined;','fastify':n=>'export const '+n+' = undefined;','@nestjs/common':n=>n==='Inject'?'import { inject as __a8nInject } from '+JSON.stringify(rt)+';\nexport const Inject = (token) => (target, key, index) => __a8nInject(target, index, token);':'export const '+n+' = () => (target) => target;','@nestjs/testing':n=>'export { '+n+' } from '+JSON.stringify(rt)+';','vitest':n=>'export { '+n+' } from '+JSON.stringify(rt)+';'};
  const stubUrl=new Map([...stubs].map(([k,names])=>[k,url([...names].sort().map(n=>special[k]?special[k](n):'export class '+n+' {}\nObject.defineProperty('+n+', "a8nToken", { value: '+JSON.stringify(k+'#'+n)+' });').join('\n'))]));
  for(const m of modules){
   const out=compile(m.code,m.path,spec=>{const k=keyOf(m.path,spec);if(generated.has(k)){invariant(urls.has(k),'E2948','Generated modules must load in dependency order');return urls.get(k);}return stubUrl.get(k);});
@@ -75,7 +78,7 @@ async function load(modules){
  }
  return {runtime:await import(rt),urls};
 }
-const tokenOf=s=>own(s.file)+'#'+s.symbol;
+const tokenOf=s=>s.token?own(s.token.file)+'#'+s.token.symbol:own(s.file)+'#'+s.symbol;
 // Runs the generated workflow against fakes keyed by plan service name.
 export async function fakeRun(preview,{input,fakes,parse=body=>body}){
  const plan=preview.plan,main=preview.files.find(f=>f.role==='workflow')??preview.files[0];
