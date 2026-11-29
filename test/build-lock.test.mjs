@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildFile } from '../src/project.mjs';
 import { hash } from '../src/util.mjs';
 
@@ -47,7 +47,7 @@ test('build rechecks output after staging and restores previous artifacts if a l
     };
     syncBuiltinESMExports();
   `);
-  await assert.rejects(exec(process.execPath,['--import',hook,cli,'build',example,'--out',dir,'--function-name','changed']), /Output changed during build/);
+  await assert.rejects(exec(process.execPath,['--import',pathToFileURL(hook).href,cli,'build',example,'--out',dir,'--function-name','changed']), /Output changed during build/);
   assert.equal(await readFile(join(dir,'workflow.mjs'),'utf8'),'user edit');
   assert.equal(await readFile(join(dir,'workflow.ts'),'utf8'),oldTs);
   assert.equal(await readFile(join(dir,'manifest.json'),'utf8'),oldManifest);

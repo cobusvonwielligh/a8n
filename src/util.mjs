@@ -11,6 +11,20 @@ export const own = (x, k) => Object.hasOwn(x, k);
 export const canonical = x => Array.isArray(x) ? x.map(canonical) : isObject(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, canonical(x[k])])) : x;
 export const hash = x => createHash('sha256').update(typeof x === 'string' ? x : JSON.stringify(canonical(x))).digest('hex');
 export const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
+// On Windows, replacing a file fails with EPERM/EACCES/EBUSY while another
+// process (an indexer, antivirus or a concurrent reader) briefly holds the
+// target. Retry those transient errors a bounded number of times there; other
+// platforms and other errors fail immediately, exactly as before.
+const TRANSIENT = new Set(['EPERM', 'EACCES', 'EBUSY']);
+export async function replaceFile(source, target, { platform = process.platform, attempts = 8, delay = 15, move = rename } = {}) {
+    for (let i = 1; ; i++) {
+        try { return await move(source, target); }
+        catch (e) {
+            if (platform !== 'win32' || !TRANSIENT.has(e?.code) || i >= attempts) throw e;
+            await new Promise(r => setTimeout(r, delay * i));
+        }
+    }
+}
 export async function writeAtomic(file, text, { exclusive = false } = {}) {
     await mkdir(dirname(file), { recursive: true });
     const tmp = `${file}.${randomUUID()}.tmp`;
@@ -19,7 +33,7 @@ export async function writeAtomic(file, text, { exclusive = false } = {}) {
         try { await handle.writeFile(text); }
         finally { await handle.close(); }
         if (exclusive) await link(tmp, file);
-        else await rename(tmp, file);
+        else await replaceFile(tmp, file);
     } finally {
         await unlink(tmp).catch(e => { if (e.code !== 'ENOENT') throw e; });
     }
