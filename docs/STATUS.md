@@ -99,6 +99,24 @@ Includes Claude's baseline retrieval test correction unchanged and stacked UI ch
 
 The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursively under test/, excluding fixture applications and generated directories. Tests still explicitly load and compile fixtures. This prevents Node from treating NestJS application decorators and parameter properties as standalone tests and avoids platform-dependent shell globbing. Pending combined CI.
 
+### Native integration: real-runtime proof (opt-in) and crash recovery
+
+Live-proven on a Windows dev host (Node 24.22.1) with `A8N_REAL_RUNTIME=1 node --test test/native-real-runtime.test.mjs`. The test needs network access for `npm ci` from committed lockfiles. It is skipped in the default `npm test` and is **not in CI**; adding it as a CI job is proposed for Codex.
+- **NestJS** (`fixtures/native-nest-real`; @nestjs/common, core and testing 10.4.22, reflect-metadata 0.2.2, rxjs 7.8.2, jest 29.7.0, ts-jest 29.4.15, typescript 5.8.3):
+  - The generated workflow, module edit and spec typecheck against the real Nest and Jest declarations.
+  - Real Jest with ts-jest ran 3 tests in 2 suites and all passed: the generated `order.workflow.spec.ts`, plus a hand-written DI proof.
+  - In the DI proof, `Test.createTestingModule({imports:[OrdersModule]})` resolves `OrderWorkflow` from the *modified* module. `execute()` runs the real `OrdersService` logic, with only the database and payment gateway faked, and returns the expected order. Without the provider, resolution fails.
+  - Swapping two arguments in the workflow makes the generated spec fail under real Jest.
+- **Express 4.22.3** (`fixtures/native-express-real`): the generated handler is compiled with real tsc. It serves real HTTP over TCP on an ephemeral port: 200 with the expected JSON, and 400 through `next(error)` for an invalid body.
+- **Fastify 5.12.8** (`fixtures/native-fastify-real`): the compiled handler answers `app.inject`: 200 with the expected JSON, and 400 for an invalid body.
+- Still unverified:
+  - Vitest at runtime.
+  - Prisma or any real database.
+  - A full Nest HTTP application bootstrap (`NestFactory`).
+  - Linux and macOS for the real-runtime test.
+
+Crash recovery: `rollbackNative` recovers interrupted applies (`pending`) and interrupted undo (`rollback-incomplete`) file by file. Files edited after the crash are reported in `conflicts[]` and never touched. `statusNative().recovery` lists interrupted operations. The native lock records its pid and host, and a lock is cleared only when its holder is provably dead on the same host. This is tested by killing a child process at four stages. Power loss during an atomic rename itself relies on the filesystem's rename atomicity and is not tested.
+
 ### Native integration: synchronisation and graph view model
 
 - Applied v2 integrations are recorded in `.a8n/integrations/<sha256(file)>.json` with the plan, revision and generated output, and no timestamps. `statusNative` reports each one as in-sync, user-edited, missing or stale-plan. Stale-plan detection re-runs checker binding and emission. `updateNative` performs a conservative line-based three-way update: overlapping or adjacent hunks conflict and block apply. It is not a semantic or AST merge.
@@ -118,7 +136,7 @@ The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursiv
 Implemented and tested offline: checker-based binding for v1 and v2 plans, the v2 `nestjs-provider` and `function` targets, `when` guards and escaped literals in the grammar, multi-file preview `files[]` with unified diffs, AST-positioned `@Module` registration, generated Jest/Vitest specs, revision-checked apply with backups in `.a8n/backups/<revision>/`, rollback after a post-apply typecheck failure, and `rollbackNative` and `discardNative`.
 
 Unverified or limited:
-- Real `@nestjs/*`, Jest, Vitest and Prisma packages are not installed in tests. The fixture uses type-only stubs, so generated specs are typechecked but have not been executed by a real Jest or Vitest run.
+- The default offline suite uses type-only stubs. Real Nest, Jest, Express and Fastify runs exist only in the opt-in real-runtime test above. Vitest and Prisma have not been run for real.
 - Module reachability ignores dynamic modules (`forRoot()`), `forwardRef`, custom provider tokens and barrels re-exporting modules. Conservative results are surfaced as review items or diagnostics, never silently.
 - Symlink refusal is tested only on hosts that permit symlink creation (CI Linux). It is skipped on Windows without the privilege.
 - Concurrency control covers A8N writers through the `.a8n` lock only. External editors are detected only by before-hash checks.
