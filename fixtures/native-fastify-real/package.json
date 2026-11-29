@@ -1,0 +1,12 @@
+{
+  "name": "orders-fastify-real",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "fastify": "5.12.8"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.8.3"
+  }
+}
