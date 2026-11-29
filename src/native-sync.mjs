@@ -4,7 +4,9 @@
 // Deterministic: no timestamps. One previous record is kept for rollback.
 import { readFile, unlink, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import { hash, invariant, writeAtomic } from './util.mjs';
+import { hash, invariant, writeAtomic as writeOnce } from './util.mjs';
+// Windows can briefly lock a just-written file (indexers, antivirus); retry the rename a bounded number of times.
+const writeAtomic=async(file,text,options)=>{for(let i=0;;i++){try{return await writeOnce(file,text,options);}catch(e){if(process.platform!=='win32'||!['EPERM','EBUSY','EACCES'].includes(e.code)||i>=4||options?.exclusive)throw e;await new Promise(r=>setTimeout(r,25*(i+1)));}}};
 import { splitLines, diffLines, joinLines } from './native-patch.mjs';
 
 const dir=root=>join(root,'.a8n','integrations');

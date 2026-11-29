@@ -99,6 +99,12 @@ Includes Claude's baseline retrieval test correction unchanged and stacked UI ch
 
 The npm test command now discovers *.test.mjs, *.test.cjs and *.test.js recursively under test/, excluding fixture applications and generated directories. Tests still explicitly load and compile fixtures. This prevents Node from treating NestJS application decorators and parameter properties as standalone tests and avoids platform-dependent shell globbing. Pending combined CI.
 
+### Native integration: synchronisation and graph view model
+
+- Applied v2 integrations are recorded in `.a8n/integrations/<sha256(file)>.json` with the plan, revision and generated output, and no timestamps. `statusNative` reports each one as in-sync, user-edited, missing or stale-plan. Stale-plan detection re-runs checker binding and emission. `updateNative` performs a conservative line-based three-way update: overlapping or adjacent hunks conflict and block apply. It is not a semantic or AST merge.
+- `planGraph` / `graphToPlan` map plans to an editable canvas graph and back. Round trips are property-tested on 300 seeded plans. Graph edits are re-validated by the checker. The VS Code canvas does not render this graph yet (Codex).
+- Unverified: merges of real-world user edits beyond the tested cases, and concurrent external editors during update (detected only by before-hash checks).
+
 ### v0.2.3 Workflow Intelligence and v0.2.4 Production Intelligence (native integration)
 
 - The repair loop re-retrieves context from source-free checker feedback through `retrieveProject(index, prompt, {feedback})`. It is still bounded to three attempts with one provider request each.
