@@ -74,7 +74,7 @@ function exportsOf(checker,cls,depth=0){const info=classOf(cls)&&moduleInfo(chec
 
 // Registers `provider` in a Nest module. Missing service providers are resolved
 // only via a unique project module that exports them, and are flagged for review.
-export function registerProvider(program,root,{module,provider,services,ext}){
+export function registerProvider(program,root,{module,provider,services,ext,update=false}){
  const checker=program.getTypeChecker(),sf=program.getSourceFile(resolve(root,module.file)),diagnostics=[],review=[];
  if(!sf)return {diagnostics:[{code:'UNRESOLVED_FILE',role:'module',file:module.file}]};
  const cls=sf.statements.find(s=>ts.isClassDeclaration(s)&&s.name?.text===module.symbol&&s.modifiers?.some(m=>m.kind===ts.SyntaxKind.ExportKeyword));
@@ -85,7 +85,8 @@ export function registerProvider(program,root,{module,provider,services,ext}){
  const moduleSymbol=checker.getSymbolAtLocation(sf),taken=new Set((moduleSymbol?checker.getSymbolsInScope(cls,ts.SymbolFlags.Value|ts.SymbolFlags.Alias):[]).map(s=>s.name));
  const add=(key,name,order)=>{const p=info.prop(key);if(!p){edits.push(...appendTo(sf,info.meta.properties,info.meta.properties.pos,key+': ['+name+']',nl,order));return;}
   const arr=info.list(key);if(!arr){diagnostics.push({code:'UNSUPPORTED_MODULE_SHAPE',role:'module',field:key});return;}edits.push(...appendTo(sf,arr.elements,arr.elements.pos,name,nl,order));};
- if(taken.has(provider.name))diagnostics.push({code:'NAME_CONFLICT',role:'module',symbol:provider.name});
+ const registered=update&&!!local(provider.name);
+ if(taken.has(provider.name)&&!registered)diagnostics.push({code:'NAME_CONFLICT',role:'module',symbol:provider.name});
  const provided=info.ids('providers'),imported=info.ids('imports');
  const reachable=new Set([...provided,...imported.flatMap(s=>exportsOf(checker,s))]);
  const projectModules=program.getSourceFiles().filter(f=>!f.isDeclarationFile&&!relative(root,f.fileName).startsWith('..')).flatMap(f=>f.statements.filter(ts.isClassDeclaration).map(c=>({c,f}))).map(({c,f})=>({c,f,info:moduleInfo(checker,c),symbol:c.name&&checker.getSymbolAtLocation(c.name)})).filter(x=>x.info?.meta&&x.symbol);
@@ -104,14 +105,16 @@ export function registerProvider(program,root,{module,provider,services,ext}){
   add('imports',name,order++);reachable.add(s.symbol);
   review.push({code:'MODULE_IMPORT_ADDED',symbol:name,file,reason:s.className+' is not provided by '+module.symbol+' or its imports; '+name+' is the only project module exporting it.'});
  }
- if(provided.some(s=>s.name===provider.name))diagnostics.push({code:'ALREADY_REGISTERED',role:'module',symbol:provider.name});
- add('providers',provider.name,order++);
- if(module.exports)add('exports',provider.name,order++);
- imports.push({name:provider.name,spec:specifier(module.file,provider.file,ext)});
+ // Update mode keeps an existing registration; it only adds newly required module imports.
+ const inProviders=provided.some(s=>s.name===provider.name);
+ if(inProviders&&!update)diagnostics.push({code:'ALREADY_REGISTERED',role:'module',symbol:provider.name});
+ if(!inProviders)add('providers',provider.name,order++);
+ if(module.exports&&!info.ids('exports').some(s=>s.name===provider.name))add('exports',provider.name,order++);
+ if(!registered)imports.push({name:provider.name,spec:specifier(module.file,provider.file,ext)});
  const decls=sf.statements.filter(ts.isImportDeclaration),lastImport=decls[decls.length-1];
  const quote=lastImport?lastImport.moduleSpecifier.getText(sf)[0]:"'",semi=lastImport?sf.text.slice(lastImport.getStart(sf),lastImport.end).trimEnd().endsWith(';')?';':'':';';
  const importText=imports.map(i=>'import { '+i.name+' } from '+quote+i.spec+quote+semi);
- if(lastImport)edits.push({pos:lastImport.end,text:importText.map(t=>nl+t).join(''),order:-1});
+ if(!imports.length);else if(lastImport)edits.push({pos:lastImport.end,text:importText.map(t=>nl+t).join(''),order:-1});
  else edits.push({pos:0,text:importText.join(nl)+nl+nl,order:-1});
  return {diagnostics,review,after:diagnostics.length?undefined:applyEdits(sf.text,edits)};
 }
@@ -190,4 +193,6 @@ export async function rollbackPatch(root,revision){
  manifest.state='rolled-back';await writeAtomic(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
  return {revision,restored:plan.filter(f=>f.status==='modified').map(f=>f.path),removed:plan.filter(f=>f.status==='new').map(f=>f.path),backup:relative(root,dir).split(sep).join('/')};
 }
-export { stat, rm };
+// Line helpers shared with the three-way merge in native-sync.mjs.
+export const splitLines=lines,diffLines=myers;
+export const joinLines=l=>l.map(x=>x.endsWith(EOL_MISSING)?x.slice(0,-1):x+'\n').join('');

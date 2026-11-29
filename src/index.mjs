@@ -27,4 +27,4 @@ export { buildSymbolGraph, dependencyClosure } from './symbol-graph.mjs';
 export { expandQuery, lexiconTerms } from './context-expansion.mjs';
 export { requireSupportedIntent } from './intent.mjs';
 
-export { emitNativePlan, previewNative, applyNative, planNative, rollbackNative, discardNative } from './native-integration.mjs';
+export { emitNativePlan, previewNative, applyNative, planNative, rollbackNative, discardNative, updateNative, statusNative } from './native-integration.mjs';
