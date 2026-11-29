@@ -70,6 +70,9 @@ export function recoverNativePlan(raw,source){
  const end=list.at(-1);let value;
  if(plan.target==='express-handler'){
   bad(ts.isExpressionStatement(end)&&ts.isCallExpression(end.expression)&&end.expression.arguments.length===1&&end.expression.expression.getText(file)==='res.json','Expected generated response');value=end.expression.arguments[0];
+ }else if(plan.target==='hono-handler'||plan.target==='next-handler'){
+  const ret=ts.isReturnStatement(end)?end.expression:undefined,receiver=plan.target==='hono-handler'?'context.json':'Response.json';
+  bad(ret&&ts.isCallExpression(ret)&&ret.arguments.length===1&&ret.expression.getText(file)===receiver,'Expected generated JSON response');value=ret.arguments[0];
  }else{bad(ts.isReturnStatement(end),'Expected a return statement');value=end.expression;}
  return normalizePlan({...plan,steps,returns:expression(value)});
 }

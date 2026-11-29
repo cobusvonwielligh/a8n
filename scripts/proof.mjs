@@ -18,12 +18,12 @@ function run(name,cmd,args,cwd=root){
   // spaces (C:\Users\Ryzen PC\...) would split. Quote them for cmd.exe only.
   const shell=process.platform==='win32'&&cmd.endsWith('.cmd');
   const quote=a=>/[\s"&|<>^()%!]/.test(a)?'"'+a.replace(/"/g,'""')+'"':a;
-  const p=spawnSync(shell?quote(cmd):cmd,shell?args.map(quote):args,{cwd,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024,shell});
+  const p=spawnSync(shell?quote(cmd):cmd,shell?args.map(quote):args,{cwd,encoding:'utf8',timeout:name==='test-suite'?360000:120000,maxBuffer:16*1024*1024,shell});
   const log=`$ ${cmd} ${args.join(' ')}\n${p.stdout??''}${p.stderr??''}${p.error?.message??''}`;
   const filename=`${String(report.steps.length+1).padStart(2,'0')}-${name}.log`;
   writeFileSync(join(out,filename),log);report.steps.push({name,passed:p.status===0,exitCode:p.status,log:filename});
   console.log(`${p.status===0?'PASS':'FAIL'} ${name}`);
-  if(p.status!==0)throw new Error(`${name} failed; see ${filename}`);
+  if(p.status!==0){console.error(log.slice(-16000));throw new Error(`${name} failed; see ${filename}`);}
   return p.stdout;
 }
 try{

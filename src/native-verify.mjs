@@ -85,6 +85,9 @@ export async function fakeRun(preview,{input,fakes,parse=body=>body}){
  const {runtime:rt,urls}=await load([{path:main.path,code:main.after}]),mod=await import(urls.get(own(main.path)));
  if(plan.version===1||plan.target==='function')return {result:await mod[plan.name](input,fakes)};
  if(plan.target==='fastify-handler'){try{return {result:await mod[plan.name](fakes,parse)({body:input})};}catch(error){return {error};}}
+ if(plan.target==='hono-handler'||plan.target==='next-handler'){
+  try{const request={json:async()=>input},response=await mod[plan.name](fakes,parse)(plan.target==='hono-handler'?{req:request,json:value=>Response.json(value)}:request);return {result:await response.json()};}catch(error){return {error};}
+ }
  if(plan.target==='express-handler'){const out={};await mod[plan.name](fakes,parse)({body:input},{json:v=>{out.result=v;}},e=>{out.error=e;});return out;}
  const Cls=mod[plan.name];invariant(typeof Cls==='function','E2948','Generated class is not exported');
  const byToken=new Map(plan.services.map(s=>[tokenOf(s),s.name])),injected=rt.paramTypes(Cls).map(p=>byToken.get(p?.a8nToken));

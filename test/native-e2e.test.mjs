@@ -134,3 +134,23 @@ test('Prettier keeps the fastify handler byte-identical when available',async t=
  const root=await project(t,'native-fastify');await cp(dir,join(root,'node_modules/prettier'),{recursive:true});await writeFile(join(root,'.prettierrc'),JSON.stringify({singleQuote:true,trailingComma:'all'}));
  const p=await previewNative(root,{...expressPlan(),target:'fastify-handler'});assert.equal(p.formatter?.name,'prettier');assert.equal(p.code,FASTIFY);
 });
+
+for(const target of ['next-handler','hono-handler'])test(target+': typechecked request factory, parser, source round trip and rollback',async t=>{
+ const root=await project(t,'native-fastify'),config=JSON.parse(await readFile(join(root,'tsconfig.json'),'utf8'));
+ if(target==='hono-handler'){
+  const {mkdir}=await import('node:fs/promises');
+  await mkdir(join(root,'types/hono'),{recursive:true});
+  await writeFile(join(root,'types/hono/index.d.ts'),'export interface Context { req: { json(): Promise<unknown> }; json(value: unknown): Response; }');
+  config.compilerOptions.paths.hono=['types/hono/index.d.ts'];await writeFile(join(root,'tsconfig.json'),JSON.stringify(config));
+ }
+ const plan={...expressPlan(),target},p=await previewNative(root,plan);
+ assert.equal(p.verification.passed,true,JSON.stringify(p.verification));assert.match(p.code,/parse\(await .*\.json\(\)\)/);
+ const fakes={pricing:{quote:a=>a-10},orders:{save:async(c,tot)=>({id:c,total:tot})}};
+ assert.deepEqual(await fakeRun(p,{input:{customerId:'c',amount:50},fakes}),{result:{id:'c',total:40}});
+ const invalid=await fakeRun(p,{input:{},fakes,parse:()=>{throw new Error('invalid body');}});assert.equal(invalid.error.message,'invalid body');
+ await applyNative(root,plan,p.revision);
+ const {sourceGraphNative}=await import('../src/native-integration.mjs');
+ const imported=await sourceGraphNative(root,plan.file);assert.deepEqual(imported.diagnostics,[]);assert.equal(imported.preview.verification.passed,true);
+ assert.equal(imported.preview.files.length,0);
+ await rollbackNative(root,p.revision);await assert.rejects(readFile(join(root,plan.file)),{code:'ENOENT'});
+});
