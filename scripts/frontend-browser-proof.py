@@ -132,6 +132,11 @@ def exercise_frontends(page, workspace, playwright, webview):
                 catalog_button.click()
                 if not was_open:
                     disclosure.locator("summary").click()
+            # Preserve legitimate non-frontend technology selections.
+            frontend_labels = {entry[0] for entry in TARGETS}
+            active = sidebar.locator("#target-pills button[aria-pressed='true']")
+            expected_selection = set(active.all_text_contents())
+            assert expected_selection & frontend_labels == {label}, expected_selection
             guidance = sidebar.locator("#system-prompt")
             if not guidance.is_visible():
                 guidance.locator("xpath=..").locator("summary").click()
@@ -146,7 +151,9 @@ def exercise_frontends(page, workspace, playwright, webview):
             expect(sidebar.locator("#target-detect")).to_be_enabled(timeout=60000)
             expect(sidebar.locator("#target-status")).to_contain_text("Context ready.", timeout=60000)
             assert sidebar.locator("#target-mode").input_value() == "manual"
-            assert set(sidebar.locator("#target-pills button[aria-pressed='true']").all_text_contents()) == {label}
+            actual_selection = set(sidebar.locator("#target-pills button[aria-pressed='true']").all_text_contents())
+            assert actual_selection == expected_selection, {"expected": sorted(expected_selection), "actual": sorted(actual_selection)}
+            assert actual_selection & frontend_labels == {label}, actual_selection
             expect(guidance).to_have_value(system_prompt)
             # Other framework packages can remain installed. Only the selected
             # framework is a frontend candidate in the request.

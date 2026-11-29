@@ -170,7 +170,12 @@ function compileStrictTypeScriptBatch(sources) {
         const sourcePath = join(tmpdir(), `a8n-differential-${process.pid}-${label}.ts`);
         return { label, source, sourcePath, outputPath: sourcePath.replace(/\.ts$/, '.js') };
     });
-    const sourceFiles = new Map(records.map(record => [record.sourcePath, record.source]));
+    // TypeScript calls the host with normalized forward-slash paths, even on Windows.
+    const canonical = file => {
+        const normalized = file.replaceAll('\\', '/');
+        return ts.sys.useCaseSensitiveFileNames ? normalized : normalized.toLowerCase();
+    };
+    const sourceFiles = new Map(records.map(record => [canonical(record.sourcePath), record.source]));
     const options = {
         strict: true,
         target: ts.ScriptTarget.ES2022,
@@ -183,12 +188,12 @@ function compileStrictTypeScriptBatch(sources) {
     const originalReadFile = host.readFile.bind(host);
     const originalGetSourceFile = host.getSourceFile.bind(host);
     const outputs = new Map();
-    host.fileExists = file => sourceFiles.has(file) || originalFileExists(file);
-    host.readFile = file => sourceFiles.get(file) ?? originalReadFile(file);
-    host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) => sourceFiles.has(file)
-        ? ts.createSourceFile(file, sourceFiles.get(file), languageVersion, true)
+    host.fileExists = file => sourceFiles.has(canonical(file)) || originalFileExists(file);
+    host.readFile = file => sourceFiles.get(canonical(file)) ?? originalReadFile(file);
+    host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) => sourceFiles.has(canonical(file))
+        ? ts.createSourceFile(file, sourceFiles.get(canonical(file)), languageVersion, true)
         : originalGetSourceFile(file, languageVersion, onError, shouldCreateNewSourceFile);
-    host.writeFile = (file, content) => outputs.set(file, content);
+    host.writeFile = (file, content) => outputs.set(canonical(file), content);
     const program = ts.createProgram(records.map(record => record.sourcePath), options, host);
     const diagnostics = ts.getPreEmitDiagnostics(program);
     assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
@@ -199,7 +204,7 @@ function compileStrictTypeScriptBatch(sources) {
     const emitted = program.emit();
     assert.equal(emitted.emitSkipped, false, 'strict TypeScript emit');
     return new Map(records.map(record => {
-        const js = outputs.get(record.outputPath);
+        const js = outputs.get(canonical(record.outputPath));
         assert.ok(js, `strict TypeScript output for ${record.label}`);
         return [record.label, js];
     }));
