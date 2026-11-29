@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { previewNative, applyNative, updateNative, statusNative, rollbackNative } from '../src/native-integration.mjs';
+import { previewNative, applyNative, updateNative, statusNative, rollbackNative, sourceGraphNative } from '../src/native-integration.mjs';
 import { merge3 } from '../src/native-sync.mjs';
 import { runGeneratedSpec } from '../src/native-verify.mjs';
 
@@ -107,4 +107,23 @@ test('overlapping user and plan edits conflict and are never written',async t=>{
  await assert.rejects(updateNative(root,plan({literal:'SPRING'}),u.revision),{code:'E2946'});
  assert.equal(await readFile(join(root,WF),'utf8'),userText);
  await assert.rejects(updateNative(root,{...plan(),file:'src/orders/other.workflow.ts'}),{code:'E2943'});
+});
+
+test('source-to-graph adopts supported literal edits, updates spec and rolls back without losing hand edits',async t=>{
+ const {root,p}=await applied(t),file=join(root,WF),source=p.files[0].after.replace(OLD_LINE,NEW_LINE);
+ await writeFile(file,source);const imported=await sourceGraphNative(root,WF);
+ assert.deepEqual(imported.diagnostics,[]);assert.equal(imported.preview.verification.passed,true);
+ assert.deepEqual(imported.preview.plan.steps[1].args[1],{literal:'SPRING'});
+ assert.equal(imported.preview.files.find(f=>f.path===WF).adopted,true);
+ assert.equal(await readFile(file,'utf8'),source);
+ const u=await updateNative(root,imported.preview.plan,imported.preview.revision);
+ assert.equal((await statusNative(root)).integrations[0].state,'in-sync');
+ assert.equal(await readFile(file,'utf8'),source);await rollbackNative(root,u.revision);
+ assert.equal(await readFile(file,'utf8'),source);assert.equal((await statusNative(root)).integrations[0].revision,p.revision);
+});
+test('source-to-graph rejects unrepresentable wrapper or executable edits without writes',async t=>{
+ const {root,p}=await applied(t),file=join(root,WF);
+ for(const source of [p.files[0].after.replace(OLD_LINE,OLD_LINE.replace('input.couponCode',"input.couponCode ?? 'VIP'")),p.files[0].after.replace('export class OrderWorkflow','export class OrderWorkflow extends Object')]){
+  await writeFile(file,source);const result=await sourceGraphNative(root,WF);assert.equal(result.preview,null);assert.ok(result.diagnostics.length);assert.equal(await readFile(file,'utf8'),source);
+ }
 });

@@ -193,13 +193,13 @@ function activate(context) {
         guard();
         if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before validating the graph.');
         const graph=editedGraph(snapshot.graph,m.graph);
-        const response=JSON.parse(await cli(['integration','graph-preview','--stdin'],{},JSON.stringify(graph)));
+        const response=JSON.parse(await cli(['integration',snapshot.update?'graph-update':'graph-preview','--stdin'],{},JSON.stringify(graph)));
         if(!response.preview?.verification?.passed||!response.preview.graph){
           await post({type:'invalid',diagnostics:response.diagnostics??[],verification:response.preview?.verification});return;
         }
         integrationFiles(response.preview);
         if(closed||nativePreview!==snapshot||root()!==workspace)return;
-        snapshot=nativePreview={...response.preview,prompt:snapshot.prompt};
+        snapshot=nativePreview={...response.preview,prompt:snapshot.prompt,update:snapshot.update};
         result('Edited native graph verified · '+integrationFiles(snapshot).length+' files. Review code before applying.');
         await post({type:'graph',graph:snapshot.graph,verified:true});
       }catch(error){await post({type:'error',message:error.message});}
@@ -216,14 +216,22 @@ function activate(context) {
       const rolled=JSON.parse(await cli(['integration','rollback','--stdin','--yes'],{},JSON.stringify({revision:receipt.revision})));
       lastApplied=undefined;result('Integration rolled back · '+rolled.restored.length+' restored · '+rolled.removed.length+' removed.');return;
     }
+    if(name==='integrationSourceGraph'){
+      if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before importing the native graph.');
+      const state=JSON.parse(await cli(['integration','status']));
+      const choice=await vscode.window.showQuickPick(state.integrations.map(i=>({label:i.file,description:i.state})),{placeHolder:'Select an applied native integration'});if(!choice)return;
+      const response=JSON.parse(await cli(['integration','source-graph','--stdin'],{},JSON.stringify({file:choice.label})));
+      if(!response.preview?.verification?.passed)throw new Error('Source cannot be synchronized: '+JSON.stringify(response.diagnostics??response.verification));
+      nativePreview={...response.preview,update:true};await nativeCanvas();result('Native source graph loaded. Validate edits and review changes before applying.');return;
+    }
     if(!nativePreview)return;
     if(name==='integrationGraph'){await nativeCanvas();return;}
-    if(name==='integrationDiscard'){if(nativePreview.plan.version===2)await cli(['integration','discard','--stdin'],{},JSON.stringify({revision:nativePreview.revision}));nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
+    if(name==='integrationDiscard'){if(nativePreview.plan.version===2&&!nativePreview.update)await cli(['integration','discard','--stdin'],{},JSON.stringify({revision:nativePreview.revision}));nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
     if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument(reviewText(nativePreview));await vscode.window.showTextDocument(doc,{preview:true});return;}
-    if(name!=='integrationApply'||!nativePreview.verification.passed)return;
+    if(name!=='integrationApply'||!nativePreview.verification.passed||(nativePreview.update&&!nativePreview.files.length))return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before applying the integration.');
     const preview=nativePreview;
-    const applied=JSON.parse(await cli(['integration','apply','--stdin','--yes'],{},JSON.stringify({plan:preview.plan,revision:preview.revision})));
+    const applied=JSON.parse(await cli(['integration',preview.update?'update':'apply','--stdin','--yes'],{},JSON.stringify({plan:preview.plan,revision:preview.revision})));
     nativePreview=undefined;result(applySummary(applied,preview));
     if(applied.rolledBack===true)return;
     if(preview.plan.version===2&&applied.backup&&/^[0-9a-f]{64}$/.test(applied.revision??''))lastApplied={revision:applied.revision,count:integrationFiles(preview).length};
@@ -307,7 +315,7 @@ function activate(context) {
         result('Starter workflow ready. Open workflow canvas to edit, or Compile TypeScript to build. No AI key or n8n connection required.');
         return;
       }
-      if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback'].includes(name)){await integrationAction(name);return;}
+      if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback','integrationSourceGraph'].includes(name)){await integrationAction(name);return;}
       if(name==='integrate'){await integrate(draft);return;}
       if(name==='configure'){await configure();return;}
       if(name==='testN8n'){n8nLabel='Testing…';refresh();try{const page=JSON.parse(await cli(['n8n','list']));if(!Array.isArray(page.workflows))throw new Error('Invalid workflow list');n8nLabel='Connected';result('n8n connection verified · '+page.workflows.length+(page.nextCursor?'+':'')+' accessible workflows.');}catch(error){n8nLabel='Connection failed';throw error;}return;}
@@ -371,7 +379,7 @@ function activate(context) {
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,nativePreview:nativePreview?{...previewSummary(nativePreview),hasGraph:nativePreview.graph?.version===1}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,nativePreview:nativePreview?{...previewSummary(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;
@@ -409,7 +417,7 @@ function activate(context) {
         if(m.action==='targetSave'&&(!m.target||typeof m.target!=='object'||JSON.stringify(m.target).length>64000))return;
         busy=true;refresh();try{await sendTarget(v,m.action==='targetSave'?m.target:undefined);}finally{busy=false;refresh();}return;
       }
-      if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback','testN8n'].includes(m.action)){await action(m.action);return;}
+      if(['integrationReview','integrationGraph','integrationApply','integrationDiscard','integrationStatus','integrationRollback','integrationSourceGraph','testN8n'].includes(m.action)){await action(m.action);return;}
       if(!actions.includes(m.action))return;
       if(m.prompt!==undefined&&(!['generate','team','team10','integrate'].includes(m.action)||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000))return;
       await action(m.action,m.prompt);

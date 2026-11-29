@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { planNative, previewNative, applyNative, rollbackNative, discardNative, updateNative, statusNative, indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
+import { planNative, previewNative, applyNative, rollbackNative, discardNative, updateNative, statusNative, sourceGraphNative, indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { graphToPlan } from '../src/native-graph.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
@@ -33,6 +33,8 @@ Inspect and deliver
   a8n integrate --stdin --yes               AI plan and typecheck native service integration
   a8n integration preview --stdin           Preview declarative integration plan
   a8n integration graph-preview --stdin     Validate edited native graph and preview patches
+  a8n integration graph-update --stdin      Validate graph edits for an applied integration
+  a8n integration source-graph --stdin       Recover a tracked integration graph from TypeScript
   a8n integration apply --stdin --yes       Apply verified plan and revision from preview
   a8n integration status                    Inspect applied native integrations
   a8n integration update --stdin            Preview a v2 update plan
@@ -248,15 +250,16 @@ async function run(args, promptOverride, sessionContext) {
     if(rest[0]==='rollback'){invariant(opts.yes,'E2403','Review rollback before applying');print(await rollbackNative(process.cwd(),data.revision));return;}
     if(rest[0]==='discard'){print(await discardNative(process.cwd(),data.revision));return;}
     if(rest[0]==='update'){if(opts.yes){invariant(typeof data.revision==='string','E2403','A reviewed update revision is required');print(await updateNative(process.cwd(),data.plan,data.revision));}else{invariant(data.revision===undefined,'E2403','Use --yes to apply a reviewed revision');print(await updateNative(process.cwd(),data.plan));}return;}
-    if(rest[0]==='graph-preview'){
+    if(rest[0]==='source-graph'){print(await sourceGraphNative(process.cwd(),data.file));return;}
+    if(rest[0]==='graph-preview'||rest[0]==='graph-update'){
       const {plan,diagnostics}=await graphToPlan(data,process.cwd());
       if(!plan||diagnostics.length){print({diagnostics,preview:null});return;}
-      const preview=await previewNative(process.cwd(),plan);
+      const preview=rest[0]==='graph-update'?await updateNative(process.cwd(),plan):await previewNative(process.cwd(),plan);
       print({diagnostics:preview.diagnostics??[],preview});return;
     }
     if(rest[0]==='preview'){print(await previewNative(process.cwd(),data));return;}
     if(rest[0]==='apply'){invariant(opts.yes,'E2403','Review the verified integration before applying');print(await applyNative(process.cwd(),data.plan,data.revision));return;}
-    invariant(false,'E2400','Choose integration preview, graph-preview, apply, status, update, rollback or discard');
+    invariant(false,'E2400','Choose integration preview, graph-preview, graph-update, source-graph, apply, status, update, rollback or discard');
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }

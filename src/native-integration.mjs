@@ -6,7 +6,8 @@ import { indexProject, retrieveProject } from './project-index.mjs';
 import * as projectIndex from './project-index.mjs';
 import { formatArtifacts } from './project-format.mjs';
 import { loadConfig, createProject, projectDiagnostics, bindPlan } from './native-check.mjs';
-import { normalizePlan, v1View } from './native-plan.mjs';
+import { recoverNativePlan, equivalentNativeSource } from './native-source.mjs';
+import { normalizePlan, v1View, projectFile } from './native-plan.mjs';
 import { importExtension } from './native-emit-common.mjs';
 import { emitNestProvider } from './native-emit-nest.mjs';
 import { emitFunction } from './native-emit-function.mjs';
@@ -108,10 +109,28 @@ async function previewV2(root,raw,{record=null}={}){
  diagnostics.push(...conflicts.map(c=>({code:'MERGE_CONFLICT',file:c.path,...(c.base?{base:c.base}:{reason:c.reason})})));
  if(diagnostics.length&&!conflicts.length)return failed();
  const changed=files.filter(Boolean);
+ // An adopted source edit may already equal the newly generated code. Include
+ // the unchanged workflow as an explicit review/rollback anchor, so a spec-only
+ // update cannot leave the recorded graph or revision pointing to the old plan.
+ if(record&&hash(normalizePlan(record.plan))!==hash(plan)&&main.current!==null&&!changed.some(f=>f.role==='workflow')&&equivalentNativeSource(main.current,mainCode.code))changed.unshift(fileEntry(plan.file,main.current,main.current,{role:'workflow',adopted:true}));
  const overlay=new Map(changed.map(f=>[resolve(root,f.path),f.after]));
  const checked=projectDiagnostics(createProject(root,overlay,{config,oldProgram:base}),root);
  const code=changed.find(f=>f.role==='workflow')?.after??main.current??generated.get(plan.file);
  return {plan:raw,code,files:changed,diagnostics,review,graph:planGraph(plan,{facts}),...(record?{conflicts,generated:Object.fromEntries(generated)}:{}),...(formatter.length?{formatter:formatter[0]}:{}),verification:{...checked,passed:checked.passed&&!conflicts.length,binding:[]},revision:revision(changed)};
+}
+// Read-only source-to-graph preview for tracked integrations. All source
+// semantics must be representable by re-emitting the recovered plan.
+export async function sourceGraphNative(root,file){
+ root=await realpath(root);invariant(projectFile(file),'E2948','Invalid tracked integration path');
+ const record=await readRecord(root,file);invariant(record,'E2943','No tracked integration for this file');
+ const dest=await safeTarget(root,file,{exists:true}),source=await readFile(dest,'utf8');
+ try{
+  const plan=recoverNativePlan(record.plan,source),preview=await previewV2(root,plan,{record});
+  if(!preview.verification.passed)return {preview:null,diagnostics:preview.diagnostics,verification:preview.verification};
+  invariant(equivalentNativeSource(source,preview.generated[file]),'E2948','Source contains edits outside the representable native graph');
+  invariant(source===await readFile(dest,'utf8'),'E2943','Source changed during graph import');
+  return {preview,diagnostics:[],recordRevision:record.revision};
+ }catch(error){if(error.code==='E2948'||error.code==='E2941')return {preview:null,diagnostics:[{code:error.code,message:error.message}]};throw error;}
 }
 export async function previewNative(root,plan){
  root=await realpath(root);
