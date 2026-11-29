@@ -175,7 +175,7 @@ Three-way merge needs a common synced base. Older sync sidecars must first be br
 
 The HTTP target is a local standalone service with JSON-only POST, a 1 MiB body limit, input error handling and no dependencies. Its adapter-level error responses are A8N-defined, not guaranteed identical to n8n; only the supported valid-input subset is a candidate for equivalence.
 
-Use `--team --rounds 3 --fixtures fixtures.json` to allow bounded repair with human-authored acceptance fixtures. Without `--fixtures`, the test-designer runs once. Fixtures stay fixed across repair rounds; each extra round can make three further provider calls, and provider-level or invalid-author errors still fail closed rather than retry indefinitely. No live provider validation has been performed.
+Use `--team --rounds 3 --fixtures fixtures.json` to allow bounded repair with human-authored acceptance fixtures. Without `--fixtures`, the test-designer runs once. Fixtures stay fixed across repair rounds; each extra round can make three further provider calls, and provider-level or invalid-author errors still fail closed rather than retry indefinitely. The local live-model retrieval gate evaluates a pinned, grammar-constrained Qwen model; this is not evidence of hosted or live multi-role generation quality. Use --max-requests and --max-concurrency to bound team invocations.
 
 For linked live sandbox proof, publish the reviewed saved workflow in the real n8n editor, then run:
 
@@ -198,3 +198,9 @@ The output in `dist/proof` contains logs, native acceptance results, generated a
 From a source checkout, run `node scripts/benchmark-compiler.mjs`. The benchmark loads the six-node discount workflow once, warms up each operation 100 times and measures 1,000 calls per operation. It checks the SHA-256 hash of every compiled result outside the timed interval.
 
 One run with compiler 0.0.2, Node v24.22.3, Linux 6.18.57 x64 and an Intel Xeon Platinum 8573C averaged 0.204 ms for analysis and 0.292 ms for compilation including analysis. The compiled output hash was `2c43c8ea3e04800d3cb89c3a98b5488331767e4f885b1eb6663da2d5c8fb3d4b`.
+
+## Native graph and source synchronization (v0.3.0)
+
+In a trusted local Git workspace, use `a8n integrate --stdin --yes` and supply requirements on stdin; add `--expand-query` for an extra model request containing the requirements only. A8N returns a typed preview, not an applied change. The declared v2 targets are function, nestjs-provider, express-handler, fastify-handler, hono-handler and next-handler. HTTP factories require a caller-supplied parser and manual registration.
+
+The sidebar opens the native graph for editing. Add or remove calls/guards, edit data ports, validate and review the file changes. For a previously applied integration, select Open applied native graph, which parses the tracked source and checks re-emission equivalence. Unsupported edits or conflicts are rejected. The CLI exposes `a8n integration source-graph --stdin` (JSON with file), `a8n integration graph-update --stdin` (graph JSON), and revision-checked update/rollback. Backups may contain source; keep them local.

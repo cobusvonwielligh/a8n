@@ -11,7 +11,7 @@
 
 A8N turns supported editable n8n workflows into deterministic native code and can plan typed orchestration against existing project services. Start locally, inspect repository context, add AI when needed, and review generated code before shipping.
 
-> **v0.2.0 development candidate:** repository intelligence, context evidence and typed native integration. See [Releases](https://github.com/cobusvonwielligh/a8n/releases) for verified packages.
+> **v0.3.0:** context-aware native workflow studio, editable native orchestration and bidirectional tracked-source synchronization. See [Releases](https://github.com/cobusvonwielligh/a8n/releases) for published, verified packages.
 
 ## Install
 
@@ -20,7 +20,7 @@ A8N turns supported editable n8n workflows into deterministic native code and ca
 | Interface | Installation |
 | --- | --- |
 | VS Code | Install [A8N from the Marketplace](https://marketplace.visualstudio.com/items?itemName=a8nexus-dev.a8nexus-workflow-studio). Alternatively:  Get `a8n.vsix` from [Releases](https://github.com/cobusvonwielligh/a8n/releases) when available, or download a successful [CI build](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml). In VS Code choose **Extensions > Install from VSIX**. |
-| CLI | Get `a8nexus-0.2.0.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.2.0.tgz`. |
+| CLI | Get `a8nexus-0.3.0.tgz` from the same release or CI build. Run `npm install -g ./a8nexus-0.3.0.tgz`. |
 
 CI downloads require a GitHub account. Extract the `a8n-build-node-22` ZIP first; the CLI archive is inside `proof/`.
 
@@ -65,6 +65,7 @@ The [CI pipeline](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.y
 - [Architecture](docs/ARCHITECTURE.md)
 - [Brand identity and artwork](docs/BRAND.md)
 - [Verification](docs/PROOF.md)
+- [v0.3.0 release scope and gates](docs/RELEASE-0.3.0.md)
 - [Changelog](CHANGELOG.md)
 
 A8N is experimental. Native compilation supports the documented node subset only. Review workflow data before sending it to an AI provider; use dedicated n8n sandboxes. MIT license; n8n is separately licensed.

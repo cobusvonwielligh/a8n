@@ -1,8 +1,12 @@
 # A8N - Status and release gates
 
-## Current development snapshot
+## v0.3.0 release scope
 
-- Zero npm runtime dependencies. Node.js 22+ compiler/CLI; output is strict TypeScript and ESM JavaScript.
+See [the consolidated release contract](RELEASE-0.3.0.md) for current functionality and limitations. The sections below preserve historical development evidence; historical limitations are not necessarily current.
+
+## Historical development snapshot
+
+- Node.js 22+ compiler/CLI with bundled TypeScript 5.8.3; output is strict TypeScript and ESM JavaScript.
 - Compiler-compatible node versions: Webhook 2, Edit Fields (Set) 3.4, If 2.2, Respond to Webhook 1.4, No Operation 1. Unconnected Sticky Note nodes are ignored for code emission but preserved in workflow source.
 - One POST webhook, one item, tree-shaped control flow, no joins/fan-out/cycles, strict scalar mapping and one numeric/string/boolean condition per branch. Numeric arithmetic and property paths use an explicit restricted grammar; no `eval`.
 - Valid JSON object body with correctly typed fields, finite numeric results, static response status. Arbitrary n8n coercion, null/missing values, exceptional HTTP responses and engine-specific errors are **not** equivalent by contract yet. The compiler rejects unsupported configurations, but equivalent behaviour of the accepted subset still needs live tests.

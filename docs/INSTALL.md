@@ -13,7 +13,7 @@ The extension bundles its own engine; no npm install is required. Node.js is sti
 
 ## CLI
 
-Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.1.10.tgz`. Check `a8n --version` and run `a8n start` in your project.
+Download the versioned `a8nexus-*.tgz` from Releases or the CI artifact's `proof/` folder, then run `npm install -g ./a8nexus-0.3.0.tgz`. Check `a8n --version` and run `a8n start` in your project.
 
 ## Optional connections
 
@@ -53,7 +53,7 @@ Open Execute in the workflow canvas. Local native code evaluates the current com
 
 ## Context intelligence
 
-Open A8N in a trusted Git workspace. The project index records exported declarations and architecture evidence. The composer can inspect relevant files locally before submission. Use Native project integration to generate a typed service orchestration preview. Review code, Apply or Discard. The v1 native engine creates one new TypeScript file and checks the existing project's TypeScript configuration; multi-file review support alone does not implement transactional multi-file writes. Actual delivery, payment or persistence depends on real project service implementations, not on a payload or a successful typecheck. See [Context research](CONTEXT-RESEARCH.md).
+Open A8N in a trusted Git workspace. The project index records exported declarations and architecture evidence. The composer can inspect relevant files locally before submission. Use Native project integration to generate a typed service orchestration preview. Review code, Apply or Discard. The v1 engine creates a single file; v2 supports multi-file previews, revision-checked apply/update, rollback and typed graph editing. Open applied native graph imports representable tracked TypeScript edits. No source is replaced without review. Actual delivery, payment or persistence depends on real project service implementations, not on a payload or a successful typecheck. See [Context research](CONTEXT-RESEARCH.md).
 
 ### Native integration lifecycle
 

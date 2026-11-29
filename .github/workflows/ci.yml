@@ -159,6 +159,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:18084/health
           A8N_MODEL_TIMEOUT_MS=120000 node scripts/live-retrieval-benchmark.mjs > live-retrieval.json
+          node -e 'const r=require("./live-retrieval.json"); console.log(JSON.stringify({model:r.model,queries:r.queries,liveResponses:r.liveResponses,baseline:r.baseline,expanded:r.expanded}))'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

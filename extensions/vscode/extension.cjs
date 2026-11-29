@@ -197,7 +197,7 @@ function activate(context) {
         if(!response.preview?.verification?.passed||!response.preview.graph){
           await post({type:'invalid',diagnostics:response.diagnostics??[],verification:response.preview?.verification});return;
         }
-        integrationFiles(response.preview);
+        integrationFiles({...response.preview,update:snapshot.update});
         if(closed||nativePreview!==snapshot||root()!==workspace)return;
         snapshot=nativePreview={...response.preview,prompt:snapshot.prompt,update:snapshot.update};
         result('Edited native graph verified · '+integrationFiles(snapshot).length+' files. Review code before applying.');
