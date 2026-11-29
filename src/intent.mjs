@@ -23,10 +23,13 @@ export function requireSupportedIntent(prompt){
 // The standalone compiler remains effect-free. Route only positively detected
 // client frameworks to the independently typechecked native integration path.
 export function promptRoute(prompt,settings,detected){
- const effect=externalEffect(prompt);
+ const effect=externalEffect(prompt)??(/\b(?:update|set|write to|save to|persist to|use|using)\b[^.!?\n]{0,55}\b(?:state store|zustand|redux|pinia|svelte store|store)\b/i.test(String(prompt??''))?'state':undefined);
  if(!effect)return {mode:'workflow'};
  const requested=promptTargetIntent(prompt),effective=effectiveTarget(settings,detected);
- const framework=requested.adapter??effective.adapter;
+ const candidates=effective.technologies.filter(id=>['react','vue','svelte'].includes(id)&&detected.technologies.includes(id));
+ // Next.js may coexist with React. A single detected client framework is
+ // actionable when auto-selection has no unique server/client adapter.
+ const framework=requested.adapter??effective.adapter??(settings.adapter==='auto'&&candidates.length===1?candidates[0]:undefined);
  if(!['react','vue','svelte'].includes(framework)||!detected.technologies.includes(framework))return {mode:'workflow'};
  invariant((requested.language??effective.language)!=='javascript','E2940','Project-native integration currently requires TypeScript declarations; native JavaScript is not supported.',{reason:'native-typescript-required'});
  return {mode:'native',framework,effect};

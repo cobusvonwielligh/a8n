@@ -44,7 +44,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2945: 'Integration path or backup failed containment validation.',
     E2946: 'Integration update conflicts with user edits. Resolve conflicts before applying.',
     E2947: 'Rollback refused because an applied file or backup changed. Your current edits were not intentionally overwritten.',
-    E2940: 'Native integration could not be verified. Check indexed declarations, target path and TypeScript project errors. No existing files were overwritten.',
+    E2940: 'Native integration could not be verified. Ensure exported input types and typed API/store methods exist in the workspace, then inspect prompt context evidence and TypeScript errors. No existing files were overwritten.',
     E2930: 'Project index unavailable. Check workspace access and local Git/TypeScript installation.',
     E2931: 'The standalone workflow compiler cannot perform external actions. Select Use my existing code to plan against your typed API, repository or store. No workflow was replaced. Preparing a payload is not equivalent to performing the action.',
     E2920: 'Enter a valid JSON object up to 256 KiB.',

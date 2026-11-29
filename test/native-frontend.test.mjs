@@ -72,6 +72,11 @@ test('BMI persistence and store update route to typed React integration, with fa
  const cli=fileURLToPath(new URL('../bin/a8nexus.mjs',import.meta.url));
  assert.deepEqual(JSON.parse(execFileSync(process.execPath,[cli,'workspace','prompt-route','--stdin'],{cwd:root,input:prompt,encoding:'utf8'})),{mode:'native',framework:'react',effect:'persistence'});
  assert.deepEqual(promptRoute('Calculate BMI',defaultTarget(),detected),{mode:'workflow'});
+ assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:[...detected.technologies,'next']}),{mode:'native',framework:'react',effect:'persistence'});
+ assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:[...detected.technologies,'vue']}),{mode:'workflow'});
+ assert.deepEqual(promptRoute(prompt,{...defaultTarget(),adapter:'none'},detected),{mode:'workflow'});
+ assert.deepEqual(promptRoute('Update BMI in the state store',defaultTarget(),detected),{mode:'native',framework:'react',effect:'state'});
+ for(const framework of ['vue','svelte'])assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:['typescript',framework]}),{mode:'native',framework,effect:'persistence'});
  assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:['typescript']}),{mode:'workflow'});
  assert.throws(()=>promptRoute(prompt+' using JavaScript',defaultTarget(),detected),{code:'E2940'});
  await writeFile(join(root,'src/api/bmi.ts'),`export interface BmiInput { bmi: number }

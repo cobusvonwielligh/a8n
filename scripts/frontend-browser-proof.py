@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import time
 from urllib.request import urlopen
@@ -24,6 +25,17 @@ TARGETS = [
     ("Vue", "vue", "vue-composable", "useCheckout", "composables"),
     ("Svelte", "svelte", "svelte-controller", "createCheckout", "controllers"),
 ]
+BMI_PROMPT = "create new workflow for sending the BMI info to a database and using a store"
+BMI_PLAN = {"version": 2, "target": "react-hook", "name": "useSaveBmi",
+    "file": "src/client/hooks/save-bmi.ts",
+    "input": {"file": "src/client/bmi.ts", "symbol": "BmiInput"},
+    "output": {"file": "src/client/bmi.ts", "symbol": "BmiRecord"},
+    "services": [{"name": "api", "file": "src/client/bmi.ts", "symbol": "BmiApi"},
+                 {"name": "store", "file": "src/client/bmi.ts", "symbol": "BmiStore"}],
+    "steps": [{"id": "saved", "service": "api", "method": "saveBmi", "args": [{"ref": "input", "path": []}]},
+              {"id": "stored", "service": "store", "method": "setRecord", "args": [{"ref": "saved", "path": []}]}],
+    "returns": {"ref": "saved", "path": []}}
+
 PACKAGES = {
     "react": "19.0.0", "react-dom": "19.0.0", "@types/react": "19.0.12",
     "vue": "3.5.13", "svelte": "5.20.0", "vite": "6.2.0",
@@ -62,6 +74,9 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
     for _, _, _, _, folder in TARGETS:
         (client / folder).mkdir(parents=True, exist_ok=True)
     shutil.copy(FIXTURE / "api.ts", client / "api.ts")
+    shutil.copy(FIXTURE / "bmi.ts", client / "bmi.ts")
+    shutil.copy(FIXTURE / "bmi.html", workspace / "bmi.html")
+    shutil.copy(FIXTURE / "bmi-app.mjs", workspace / "bmi-app.mjs")
     for filename in ["index.html", "app.mjs", "checkout.svelte"]:
         shutil.copy(FIXTURE / filename, workspace / filename)
     # The temporary workspace previously exercised NestJS using declaration
@@ -87,12 +102,16 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             system_prompts.append(body["messages"][0]["content"])
             requirement = request["requirements"]
             tech = next((tech for tech in plans if requirement.startswith("Frontend proof " + tech + ":")), None)
-            if not tech:
+            if requirement == BMI_PROMPT:
+                candidate = BMI_PLAN
+            elif tech:
+                candidate = plans[tech]
+            else:
                 model_failures.append("Unexpected requirement")
                 self.send_response(400)
                 self.end_headers()
                 return
-            result = json.dumps({"choices": [{"message": {"content": json.dumps(plans[tech])}}]}).encode()
+            result = json.dumps({"choices": [{"message": {"content": json.dumps(candidate)}}]}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(result)))
@@ -210,6 +229,29 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             sidebar = webview(page, "#prompt")
             if not sidebar.locator("#target-detect").is_visible():
                 sidebar.locator(".target-disclosure > summary").click()
+            if tech == "react":
+                bmi_file = workspace / BMI_PLAN["file"]
+                assert not bmi_file.exists()
+                sidebar.locator("#roles").select_option("generate")
+                sidebar.locator("#prompt").fill(BMI_PROMPT)
+                count = len(requested)
+                sidebar.locator("#send").click()
+                expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=60000)
+                expect(sidebar.locator("#integration-files")).to_contain_text(BMI_PLAN["file"])
+                assert len(requested) == count + 1
+                assert requested[-1]["requirements"] == BMI_PROMPT
+                assert requested[-1]["project"]["requiredTarget"] == "react-hook"
+                assert not bmi_file.exists()
+                sidebar.locator("#integration-apply").click()
+                expect(sidebar.locator("#result")).to_have_text("Integration created: " + BMI_PLAN["file"], timeout=60000)
+                expect(sidebar.locator("#prompt")).to_have_value("")
+                assert len(requested) == count + 1
+                assert "await services.api.saveBmi(input)" in bmi_file.read_text()
+                assert "services.store.setRecord(saved)" in bmi_file.read_text()
+                report["bmi"] = {"prompt": BMI_PROMPT, "applied": True, "sha256": hashlib.sha256(bmi_file.read_bytes()).hexdigest(), "browser": False}
+                shutil.copy(bmi_file, evidence / "bmi-generated.ts")
+                save()
+                sidebar = webview(page, "#prompt")
         assert not model_failures
         assert len(report["cases"]) == len(TARGETS), report
     finally:
@@ -287,6 +329,7 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
                     assert hashlib.sha256(generated_evidence.read_bytes()).hexdigest() == case["sha256"]
                     assert hashlib.sha256((workspace / case["generatedPath"]).read_bytes()).hexdigest() == case["sha256"]
                     save()
+                exercise_bmi_browser(app, url, workspace, report, evidence)
                 assert not errors, errors
                 assert len(report["cases"]) == len(TARGETS) and all(case["browser"] for case in report["cases"]), report
                 app.screenshot(path=evidence / "frontend-browser.png")
@@ -307,3 +350,59 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
                 vite.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 vite.kill()
+
+
+def exercise_bmi_browser(app, url, workspace, report, evidence):
+    # Synthetic records in a separate, temporary SQLite file; no user database.
+    db = workspace / "bmi-proof.sqlite"
+    with sqlite3.connect(db) as connection:
+        connection.execute("CREATE TABLE bmi (id INTEGER PRIMARY KEY, value REAL NOT NULL)")
+    origin = url.rstrip("/")
+    class Api(BaseHTTPRequestHandler):
+        def do_POST(self):
+            data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            status = 503 if data["bmi"] < 0 else 200
+            if status == 200:
+                with sqlite3.connect(db) as connection:
+                    cursor = connection.execute("INSERT INTO bmi(value) VALUES (?)", (data["bmi"],))
+                    result = {"id": str(cursor.lastrowid), "bmi": data["bmi"]}
+            else:
+                result = {"error": "database unavailable"}
+            body = json.dumps(result).encode()
+            self.send_response(status)
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        def log_message(self, *_):
+            pass
+    api = ThreadingHTTPServer(("127.0.0.1", 0), Api)
+    thread = Thread(target=api.serve_forever, daemon=True)
+    thread.start()
+    try:
+        app.goto(url + "bmi.html?port=" + str(api.server_port), wait_until="networkidle")
+        result = app.get_by_role("status")
+        expect(result).to_have_text("ready")
+        app.get_by_role("button", name="Save BMI").click()
+        expect(result).to_have_text("saved:1")
+        expect(app.locator("#stored")).to_have_text("1:23.4")
+        with sqlite3.connect(db) as connection:
+            assert connection.execute("SELECT id,value FROM bmi ORDER BY id").fetchall() == [(1, 23.4)]
+        app.get_by_role("button", name="Reject BMI").click()
+        expect(result).to_have_text("error: database unavailable")
+        expect(app.locator("#stored")).to_have_text("1:23.4")
+        with sqlite3.connect(db) as connection:
+            assert connection.execute("SELECT id,value FROM bmi ORDER BY id").fetchall() == [(1, 23.4)]
+        app.get_by_role("button", name="Save BMI").click()
+        expect(result).to_have_text("saved:2")
+        expect(app.locator("#stored")).to_have_text("2:23.4")
+        with sqlite3.connect(db) as connection:
+            assert connection.execute("SELECT id,value FROM bmi ORDER BY id").fetchall() == [(1, 23.4), (2, 23.4)]
+        assert hashlib.sha256((workspace / BMI_PLAN["file"]).read_bytes()).hexdigest() == report["bmi"]["sha256"]
+        report["bmi"].update({"browser": True, "sqlite": True, "failurePreservedStore": True, "recovery": True})
+        app.screenshot(path=evidence / "bmi-browser.png")
+    finally:
+        api.shutdown()
+        api.server_close()
+        thread.join(timeout=5)
