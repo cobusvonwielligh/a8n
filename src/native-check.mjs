@@ -87,6 +87,7 @@ export function bindPlan(program,root,plan){
   if(!valueBinding(r.symbol)&&!(r.symbol.flags&(ts.SymbolFlags.Interface|ts.SymbolFlags.TypeAlias|ts.SymbolFlags.Class|ts.SymbolFlags.Enum)))return diag('NOT_A_TYPE',{role,symbol:ref.symbol});
   return referenceType(r.symbol,ref);};
  const input=typeRef(plan.input,'input');if(input)facts.scope.set('input',{type:input});
+ if(js&&input&&(input.flags&ts.TypeFlags.Any))diag('UNTYPED_INPUT',{role:'input'});
  const output=plan.output?typeRef(plan.output,'output'):undefined;
  for(const s of plan.services){
   const r=resolveExport(program,root,s);if(r.missing){diag(r.missing,{role:'service',service:s.name,symbol:s.symbol,file:s.file});continue;}
@@ -130,8 +131,9 @@ export function bindPlan(program,root,plan){
   const required=decls.filter(x=>!checker.isOptionalParameter(x)).length;
   if(step.args.length<required||step.args.length>params.length)return diag(step.args.length<required?'TOO_FEW_ARGUMENTS':'TOO_MANY_ARGUMENTS',{...where,method:step.method,expected:required===params.length?String(required):required+'-'+params.length,actual:String(step.args.length)});
   let ok=true;
-  step.args.forEach((a,i)=>{const at={...where,param:i};const t=valueOf(a,at);if(!t){ok=false;return;}const pt=checker.getTypeOfSymbol(params[i]);if(!checker.isTypeAssignableTo(t,pt)){ok=false;mismatch('TYPE_MISMATCH',t,pt,at);}});
+  step.args.forEach((a,i)=>{const at={...where,param:i};const t=valueOf(a,at);if(!t){ok=false;return;}const pt=checker.getTypeOfSymbol(params[i]);if(js&&((t.flags|pt.flags)&ts.TypeFlags.Any)){ok=false;diag('UNTYPED_ARGUMENT',at);return;}if(!checker.isTypeAssignableTo(t,pt)){ok=false;mismatch('TYPE_MISMATCH',t,pt,at);}});
   const r=thenable(checker,checker.getReturnTypeOfSignature(sig));
+  if(js&&(r.awaited.flags&ts.TypeFlags.Any)){diag('UNTYPED_RETURN',where);return false;}
   failed.delete(step.id);
   facts.steps.set(step.id,{thenable:r.thenable,type:r.awaited,returns:show(r.awaited)});
   scope.set(step.id,{type:r.awaited});
