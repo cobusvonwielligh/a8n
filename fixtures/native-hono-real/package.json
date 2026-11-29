@@ -1,0 +1,13 @@
+{
+  "name": "orders-hono-real",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "hono": "4.13.23"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "5.8.3"
+  }
+}
