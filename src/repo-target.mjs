@@ -139,9 +139,9 @@ export function promptTargetIntent(prompt){
   const extra=explicitMatches(prompt,/\b(?:typescript|javascript|tsx|jsx|ts|js)\s*(?:,|\band\b|\bor\b|\/)\s*(typescript|javascript|tsx|jsx|ts|js)(?![\w-]|\.[\w])/gi,s=>['typescript','ts'].includes(s)?'typescript':['javascript','js'].includes(s)?'javascript':s);
   for(const value of extra)if(!languages.includes(value))languages.push(value);
  }
- invariant(adapters.length<=1,'E2820','Multiple requested frameworks; specify one output target');
- invariant(languages.length<=1,'E2820','Multiple requested output languages; specify JavaScript or TypeScript');
- invariant(!languages.some(l=>l==='tsx'||l==='jsx'),'E2820','Component JSX/TSX output is not supported; request a React hook in JavaScript or TypeScript');
+ invariant(adapters.length<=1,'E2820','Multiple requested frameworks; specify one output target',{reason:'ambiguous-framework'});
+ invariant(languages.length<=1,'E2820','Multiple requested output languages; specify JavaScript or TypeScript',{reason:'ambiguous-language'});
+ invariant(!languages.some(l=>l==='tsx'||l==='jsx'),'E2820','Component JSX/TSX output is not supported; request a React hook in JavaScript or TypeScript',{reason:'unsupported-component'});
  return {adapter:adapters[0],language:languages[0]};
 }
 export function resolvePromptTarget(settings,detected,prompts=[]){
@@ -153,7 +153,7 @@ export function resolvePromptTarget(settings,detected,prompts=[]){
   adapter??=requested.adapter;language??=requested.language;
  }
  if(adapter!==undefined){
-  invariant(adapter==='none'||adapterFrameworks.includes(adapter),'E2821','Requested framework has no standalone adapter; choose a supported target or use project-native integration');
+  invariant(adapter==='none'||adapterFrameworks.includes(adapter),'E2821','Requested framework has no standalone adapter; choose a supported target or use project-native integration',{reason:'unsupported-framework'});
   effective.adapter=adapter==='none'?null:adapter;
   effective.requestedAdapter=adapter;
   if(adapter!=='none'&&!effective.technologies.includes(adapter))effective.technologies.push(adapter);

@@ -55,7 +55,7 @@ test('frontend planner receives native target and keeps existing client contract
 
 test('explicit React context rejects a generic native plan then retries with a hook',async t=>{
  const root=await fixture(t,'react','hooks'),p=plan('react-hook','useCheckout','hooks');let calls=0;
- const provider={complete:async(system,user)=>{calls++;const request=JSON.parse(user);assert.equal(request.project.requiredTarget,'react-hook');return JSON.stringify(calls===1?{...p,target:'function',name:'checkout'}:p);}};
+ const provider={complete:async(system,user)=>{calls++;const request=JSON.parse(user);assert.equal(request.project.requiredTarget,'react-hook');if(calls===1)return 'not JSON';if(calls===2)return JSON.stringify({...p,target:'function',name:'checkout'});return '\x60\x60\x60json\n'+JSON.stringify(p)+'\n\x60\x60\x60';}};
  const result=await planNative(provider,root,'Create checkout in the context of React using TypeScript and CheckoutApi and CheckoutInput');
- assert.equal(calls,2);assert.equal(result.plan.target,'react-hook');assert.match(result.code,/useCallback/);
+ assert.equal(calls,3);assert.equal(result.plan.target,'react-hook');assert.match(result.code,/useCallback/);
 });

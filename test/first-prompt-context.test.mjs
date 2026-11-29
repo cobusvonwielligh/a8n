@@ -92,4 +92,9 @@ test('actual prompt request and subsequent auto build honor React and JavaScript
  assert.equal(JSON.parse(built.stdout).manifest.framework,'react');
  assert.match(await readFile(join(dir,'generated/integration.mjs'),'utf8'),/useCallback/);
  assert.equal((await ws.target(undefined,{includeIndex:false})).effective.adapter,'express');
+ const direct=await run(dir,['generate','direct.json','--yes','--prompt','Generate a discount workflow for Hono using TypeScript','--provider','ollama','--model','test-model','--base-url','http://127.0.0.1:'+server.address().port],{A8N_MODEL_CACHE:'off'});
+ assert.equal(direct.code,0,direct.stderr);
+ assert.equal(JSON.parse(requests.at(-1).messages[1].content).context.project.adapter,'hono');
+ const directBuild=await run(dir,['build','direct.json','--out',join(dir,'direct-output')]);assert.equal(directBuild.code,0,directBuild.stderr);assert.equal(JSON.parse(directBuild.stdout).manifest.framework,'hono');
+ const core=await run(dir,['build','direct.json','--framework','none','--out',join(dir,'core-output')]);assert.equal(core.code,0,core.stderr);assert.equal(JSON.parse(core.stdout).manifest.framework,undefined);
 });

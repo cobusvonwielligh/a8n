@@ -263,7 +263,7 @@ function activate(context) {
     const target=JSON.parse(await cli(['workspace','target',f]));
     const format=vscode.workspace.getConfiguration('a8nexus').get('formatWithProjectPrettier',true)?'auto':'none';
     const file=await contained(f);
-    const args=['build',file,'--format',format,...(target.effective.adapter?['--framework',target.effective.adapter]:[])];
+    const args=['build',file,'--format',format,'--framework',target.effective.adapter??'none'];
     let built;
     try{built=JSON.parse(await cli(args));}
     catch(error){

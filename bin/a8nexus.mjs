@@ -9,6 +9,7 @@ import { planNative, previewNative, applyNative, rollbackNative, discardNative, 
 import { graphToPlan } from '../src/native-graph.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
+import { defaultTarget, promptTargetIntent, resolvePromptTarget } from '../src/repo-target.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
 import { readJson, writeJson, invariant, hash } from '../src/util.mjs';
 const examplePath = fileURLToPath(new URL('../examples/discount/workflow.json', import.meta.url));
@@ -26,7 +27,7 @@ Create and revise
 Inspect and deliver
   a8n check FILE                            Check compiler compatibility
   a8n inspect FILE                          Inspect graph and compatibility
-  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|express|fastify|next|hono|react|vue|svelte] [--format auto|prettier|none] [--diff]
+  a8n build FILE --out DIR [--contract FILE] [--preset http] [--framework auto|none|express|fastify|next|hono|react|vue|svelte] [--format auto|prettier|none] [--diff]
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
@@ -318,7 +319,12 @@ async function run(args, promptOverride, sessionContext) {
     const provider = createProvider({ ...cacheOptions, provider: opts.provider ?? process.env.A8N_PROVIDER, model: opts.model ?? process.env.A8N_MODEL, baseUrl: opts['base-url'] });
     const repository=opts.context?retrieveProject(await indexProject(opts.context),prompt):undefined;
     if(repository)reportGeneration('Retrieved '+repository.items.length+' relevant repository files ('+repository.engine+')');
-    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history,repository} : opts.context ? {...(await new Workspace(opts.context).target(undefined,{includeIndex:false})).effective,repository} : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
+    const explicit=sessionContext?{}:promptTargetIntent(prompt);
+    const hasExplicit=explicit.adapter!==undefined||explicit.language!==undefined;
+    const directWorkspace=new Workspace(opts.context??process.cwd());
+    // Without --context, send only explicit output intent, not repository metadata.
+    const directTarget=sessionContext?undefined:opts.context?(await directWorkspace.target(undefined,{includeIndex:false,prompts:[prompt]})).effective:hasExplicit?resolvePromptTarget(defaultTarget(),{technologies:[],language:null,moduleSystem:null},[prompt]):undefined;
+    const input = { signal: generation.signal, prompt, example: await readJson(examplePath), existing, context: sessionContext ? {project:sessionContext.target?.effective,previousRequirements:sessionContext.history,repository} : opts.context ? {...directTarget,repository} : directTarget ? {project:directTarget} : undefined, systemPrompt: sessionContext?.target?.config.systemPrompt??'' };
     let workflow;
     if (opts.team) {
       const reportFile = `${f}.team-report.json`;
@@ -354,13 +360,29 @@ async function run(args, promptOverride, sessionContext) {
       generation.signal.throwIfAborted();
       await writeJson(f, workflow);
     });
+    if(!sessionContext&&hasExplicit){
+      try{await directWorkspace.record(f,{prompt,workflowHash:hash(await readJson(f)),provider:provider.provider,model:provider.model,teamSize:opts.team?Number(opts['team-size']??5):1});}
+      catch{reportGeneration('Workflow saved, but explicit output intent could not be recorded locally. Use --framework when building.');}
+    }
     print({ workflow: f, nodes: workflow.nodes.length, verified: false, ...(opts.team ? { teamReport: `${f}.team-report.json`, nativeAcceptance: true } : {}) }); return;
   }
   if (cmd === 'inspect') { print(inspectDraft(await readJson(f))); return; }
   if (cmd === 'check') { const ir = analyse(await readJson(f)); if (human) summary('Compatible', ir.name + ' · POST /' + ir.graph.path);
     else print({ compilable: true, name: ir.name, route: ir.graph.path }); return; }
   if (cmd === 'build') {
-    const framework=opts.framework==='auto'?(await new Workspace().target(undefined,{includeIndex:false,file:f})).effective.adapter??undefined:opts.framework;
+    let framework=opts.framework;
+    if(framework==='none')framework=undefined;
+    else if(framework==='auto'||framework===undefined){
+      const ws=new Workspace();
+      if(framework==='auto')framework=(await ws.target(undefined,{includeIndex:false,file:f})).effective.adapter??undefined;
+      else{
+        const entries=await ws.history(f).catch(e=>{if(e.code==='E2800')return [];throw e;});
+        if(entries.length){
+          const target=(await ws.target(undefined,{includeIndex:false,prompts:entries.map(e=>e.prompt)})).effective;
+          if(target.requestedAdapter!==undefined)framework=target.adapter??undefined;
+        }
+      }
+    }
     const build = await buildFile(f, opts.out ?? join(dirname(f), 'generated'), { functionName: opts['function-name'], contract: opts.contract ? await readJson(opts.contract) : undefined, preset: opts.preset ?? 'library', framework, format:opts.format??'none', diff:opts.diff });
     if (opts.diff) process.stdout.write(build.patch);
     else if (human) summary('Built', Object.keys(build.manifest.artifacts).length + ' artifacts → ' + build.output);

@@ -107,6 +107,8 @@ function commandDiagnostic(command, stderr, exitSignal) {
     'artifact-conflict':'An existing output file was modified or is not managed by A8N.'
   };
   const reason=diagnostic?.details?.reason;
+  const targetHints={'ambiguous-framework':'Specify one output framework in the prompt.', 'ambiguous-language':'Specify JavaScript or TypeScript, not both.', 'unsupported-component':'JSX and TSX component output is not supported. Request a React hook in JavaScript or TypeScript.', 'unsupported-framework':'This framework has no standalone adapter. Choose a supported framework or use project-native integration.'};
+  if(['E2820','E2821'].includes(code)&&typeof reason==='string'&&Object.hasOwn(targetHints,reason))hint=targetHints[reason];
   const recoverable=command==='build'&&['E2300','E2600','E2821'].includes(code)&&typeof reason==='string'&&Object.hasOwn(recoveryReasons,reason);
   if(recoverable)hint=recoveryReasons[reason]+' Generate in a new folder to preserve existing files.';
   const role = diagnostic?.details?.role;

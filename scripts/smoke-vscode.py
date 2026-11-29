@@ -73,12 +73,12 @@ def exercise_prompt(page, sidebar, workspace):
                         "--team-size", "1", "--rounds", "1"], cwd=workspace, check=True,
                        capture_output=False)
         prompt = sidebar.locator("#prompt")
-        prompt.fill("Rename this workflow Installed extension first prompt.")
+        prompt.fill("Rename this workflow Installed extension first prompt in the context of React using JavaScript.")
         sidebar.locator("#roles").select_option("generate")
         sidebar.locator("#send").click()
         expect(sidebar.locator("#error")).to_contain_text("E2000", timeout=30000)
         expect(sidebar.locator("#recovery-hint")).to_contain_text("credentials")
-        expect(prompt).to_have_value("Rename this workflow Installed extension first prompt.")
+        expect(prompt).to_have_value("Rename this workflow Installed extension first prompt in the context of React using JavaScript.")
         assert file.read_bytes() == original
         expect(sidebar.locator("#send")).to_be_enabled()
         sidebar.locator("#send").click()
@@ -95,6 +95,8 @@ def exercise_prompt(page, sidebar, workspace):
         assert json.loads(file.read_text())["name"] == candidate["name"]
         assert len(requests) == 2 and all(p == "/v1/chat/completions" for p, _ in requests)
         assert all(b["model"] == "a8n-smoke" for _, b in requests)
+        assert all(json.loads(b["messages"][1]["content"])["context"]["project"]["adapter"] == "react" for _, b in requests)
+        assert all(json.loads(b["messages"][1]["content"])["context"]["project"]["language"] == "javascript" for _, b in requests)
         if evidence:
             page.screenshot(path=Path(evidence) / "prompt-success.png")
         print("Installed VSIX: prompt sent without modal, authentication failure preserved draft, retry displayed activity and saved valid workflow.")
@@ -528,8 +530,8 @@ def exercise(page, workspace):
     expect(canvas.locator("#compareEdit")).to_be_visible()
     expect(canvas.locator("#open")).to_be_visible()
     canvas.locator("#build").click()
-    # Exact tab title: a substring match also accepts an earlier src/send.workflow.ts tab.
-    expect(page.locator(".tab.active").filter(has_text=re.compile(r"(?<![\w.])workflow\.ts\b"))).to_be_visible(timeout=20000)
+    # The earlier prompt requested React/JavaScript despite saved TS defaults.
+    expect(page.locator(".tab.active").filter(has_text=re.compile(r"(?<![\w.])integration\.mjs\b"))).to_be_visible(timeout=20000)
 
     # Run the exact module produced by the button, in the temporary project.
     generated = workspace / "generated/workflow.mjs"
@@ -541,6 +543,8 @@ def exercise(page, workspace):
                 break
         assert time.monotonic() < deadline, "Build did not write a manifest matching generated/workflow.mjs"
         time.sleep(0.1)
+    assert json.loads(manifest.read_text())["framework"] == "react"
+    assert "useCallback" in (workspace / "generated/integration.mjs").read_text()
     runner = """import { runWorkflow } from './generated/workflow.mjs';
 console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount}}))));"""
     output = subprocess.check_output(["node", "--input-type=module", "-e", runner],

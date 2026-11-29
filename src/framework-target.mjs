@@ -12,11 +12,11 @@ function emitClientAdapter(framework,language){
   '// Keep the compiled workflow on the server; this module only calls the supplied transport.',
   ...(react?['import { useCallback } from "react";']:[]),
   ...(ts?['import type { Json, WorkflowResponse } from "./workflow.js";',
-   'export type WorkflowTransport = (body: Json) => Promise<WorkflowResponse>;']:[]),
+   'export type WorkflowTransport<Input = Json, Output = WorkflowResponse> = (body: Input) => Promise<Output>;']:[]),
   '',
-  'export function '+name+'(transport'+(ts?': WorkflowTransport':'')+') {',
-  react?'  return useCallback(async (body'+(ts?': Json':'')+') => transport(body), [transport]);'
-   :'  return async (body'+(ts?': Json':'')+') => transport(body);',
+  'export function '+name+(ts?'<Input = Json, Output = WorkflowResponse>':'')+'(transport'+(ts?': WorkflowTransport<Input, Output>':'')+') {',
+  react?'  return useCallback(async (body'+(ts?': Input':'')+') => transport(body), [transport]);'
+   :'  return async (body'+(ts?': Input':'')+') => transport(body);',
   '}',''
  ].join('\n');
 }
