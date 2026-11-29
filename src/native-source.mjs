@@ -1,7 +1,7 @@
 // Conservative reverse compiler for the generated orchestration subset.
 // Never executes project code. Full re-emission comparison rejects unrepresented edits.
 import ts from 'typescript';
-import {normalizePlan} from './native-plan.mjs';
+import {normalizePlan,frontendTargets} from './native-plan.mjs';
 import {invariant} from './util.mjs';
 const bad=(condition,message)=>invariant(condition,'E2948',message);
 function parse(source){
@@ -34,13 +34,17 @@ function body(file,plan){
  const fn=file.statements.find(s=>ts.isFunctionDeclaration(s)&&s.name?.text===plan.name);
  bad(fn?.body,'Generated workflow function not found');
  if(plan.target==='function')return [...fn.body.statements];
- const ret=fn.body.statements.find(ts.isReturnStatement),arrow=ret?.expression;
+ const ret=fn.body.statements.find(ts.isReturnStatement);let arrow=ret?.expression;
+ if(plan.target==='react-hook'){
+  bad(arrow&&ts.isCallExpression(arrow)&&ts.isIdentifier(arrow.expression)&&arrow.expression.text==='useCallback'&&arrow.arguments.length===2,'Expected the generated React callback');
+  arrow=arrow.arguments[0];
+ }
  bad(arrow&&ts.isArrowFunction(arrow)&&ts.isBlock(arrow.body),'Generated request handler not found');
  let list=[...arrow.body.statements];
  if(plan.target==='express-handler'){
   bad(list.length===1&&ts.isTryStatement(list[0]),'Generated Express try block not found');list=[...list[0].tryBlock.statements];
  }
- if(list.length&&ts.isVariableStatement(list[0])&&list[0].declarationList.declarations[0]?.name.getText(file)==='input')list.shift();
+ if(!frontendTargets.includes(plan.target)&&list.length&&ts.isVariableStatement(list[0])&&list[0].declarationList.declarations[0]?.name.getText(file)==='input')list.shift();
  return list;
 }
 function call(statement,old,plan){

@@ -71,12 +71,31 @@ export function parseValue(value) {
     invariant(i === ts.length, 'E1200', `Unexpected expression token: ${peek()}`);
     return result;
 }
-export function emitExpr(e, variable) { switch (e.kind) {
-    case 'literal': return JSON.stringify(e.value);
-    case 'path': return e.path.length ? `read(${variable}, ${JSON.stringify(e.path)})` : variable;
-    case 'unary': return `finite(-num(${emitExpr(e.value, variable)}))`;
-    case 'math': return `finite(Math.${e.method}(num(${emitExpr(e.value, variable)})))`;
-    case 'round': return `finite(Math.round(num(${emitExpr(e.value, variable)})))`;
-    case 'binary': return `finite(num(${emitExpr(e.left, variable)}) ${e.op} num(${emitExpr(e.right, variable)}))`;
-    default: throw new Error('Invalid expression IR');
-} }
+// The analysis pass proves mapped fields are closed scalar records. Avoid
+// checking those values twice; external request fields still go through guards.
+export function emitExpr(e, variable, fields = null, bindings = new Map()) {
+    const numeric = value => emitTypedExpr(value, variable, 'number', fields, bindings);
+    switch (e.kind) {
+        case 'literal': return JSON.stringify(e.value);
+        case 'path': return fields && e.path.length === 1
+            ? variable + '.' + e.path[0]
+            : e.path.length ? `read(${variable}, ${JSON.stringify(e.path)})` : variable;
+        case 'unary': return `finite(-(${numeric(e.value)}))`;
+        case 'math': return `finite(Math.${e.method}(${numeric(e.value)}))`;
+        case 'round': return `finite(Math.round(${numeric(e.value)}))`;
+        case 'binary': return `finite(${numeric(e.left)} ${e.op} ${numeric(e.right)})`;
+        default: throw new Error('Invalid expression IR');
+    }
+}
+export const expressionKey = (e, type) => JSON.stringify([type, e]);
+export function emitTypedExpr(e, variable, type, fields = null, bindings = new Map()) {
+    const existing = bindings.get(expressionKey(e, type));
+    if (existing) return existing;
+    const expression = emitExpr(e, variable, fields, bindings);
+    const proven = e.kind === 'literal' ? typeof e.value
+        : e.kind === 'path' ? fields?.get(e.path[0])
+        : 'number';
+    if (proven === type) return expression;
+    const guard = { number: 'num', string: 'str', boolean: 'bool' }[type];
+    return `${guard}(${expression})`;
+}

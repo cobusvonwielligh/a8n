@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, cp, rm, readFile, writeFile, access, chmod, symlink, unlink, rename, readdir } from 'node:fs/promises';
+import { mkdtemp, cp, rm, readFile, writeFile, access, chmod, symlink, unlink, rename, readdir, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -304,4 +304,24 @@ test('generated files are stable under Prettier with NestJS defaults when Pretti
  assert.equal(formatted.formatter?.name,'prettier');
  assert.equal(formatted.files[0].after,plain.files[0].after);assert.equal(formatted.files[2].after,plain.files[2].after);
  assert.equal(formatted.files[1].after,MODULE_AFTER,'existing module is edited, never reformatted');
+});
+
+test('Nest integration emits its test in the repository test directory with the existing suffix',async t=>{
+ const root=await project(t);
+ await mkdir(join(root,'tests'));
+ await writeFile(join(root,'tests/orders.test.ts'),'export {};');
+ await writeFile(join(root,'tests/payments.test.ts'),'export {};');
+ const config=JSON.parse(await readFile(join(root,'tsconfig.json'),'utf8'));
+ config.include=[...(config.include??['src/**/*.ts']),'tests/**/*.ts'];
+ await writeFile(join(root,'tsconfig.json'),JSON.stringify(config));
+ const p=await previewNative(root,plan());
+ assert.equal(p.verification.passed,true,JSON.stringify(p.verification));
+ const spec=p.files.find(f=>f.role==='spec');
+ assert.equal(spec.path,'tests/order.workflow.test.ts');
+ assert.match(spec.after,/from '..\/src\/orders\/order\.workflow'/);
+ assert.equal(spec.placement.path,spec.path);
+ await applyNative(root,p.plan,p.revision);
+ assert.equal(await readFile(join(root,spec.path),'utf8'),spec.after);
+ await rollbackNative(root,p.revision);
+ await assert.rejects(access(join(root,spec.path)),{code:'ENOENT'});
 });

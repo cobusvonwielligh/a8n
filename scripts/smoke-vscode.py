@@ -14,6 +14,7 @@ import time
 from urllib.request import urlopen
 
 from playwright.sync_api import Error, expect, sync_playwright
+from importlib import import_module
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/discount/workflow.json"
@@ -264,7 +265,7 @@ def exercise(page, workspace):
         select.value = id;
         select.dispatchEvent(new Event('change'));
       }
-      return ['save', 'params', 'disabled', 'posX', 'posY', 'move', 'target', 'output', 'input', 'connect', 'disconnect']
+      return ['save', 'params', 'disabled', 'posX', 'posY', 'move']
         .filter(id => !document.getElementById(id).disabled);
     }""", [branch["id"], third["id"]])
     assert not stale_controls, f"Inspector controls enabled during selection: {stale_controls}"
@@ -315,14 +316,64 @@ def exercise(page, workspace):
     file = workspace / "workflow.json"
     stored = json.loads(file.read_text())["nodes"][0]
     assert stored["parameters"] == updated and stored["disabled"]
-    canvas.locator("#target").select_option(branch["id"])
-    canvas.locator("#disconnect").click()
+    # Wire edits use actual node ports, not numeric inspector controls.
+    assert canvas.locator('#target, #output, #input, #connect, #disconnect').count() == 0
+    output = canvas.locator('.port-hit[data-direction="output"][data-node="'+start["id"]+'"][data-index="0"]')
+    target = canvas.locator('.port-hit[data-direction="input"][data-node="'+branch["id"]+'"][data-index="0"]')
+    expect(canvas.locator('.port-hit[data-node="'+branch["id"]+'"][data-direction="output"]')).to_have_count(2)
+    before_cancel = file.read_bytes()
+    output.click()
+    expect(canvas.locator('#wire-hint')).to_contain_text('destination input')
+    target.scroll_into_view_if_needed()
+    destination_box = target.bounding_box()
+    page.mouse.move(destination_box['x'] + destination_box['width']/2, destination_box['y'] + destination_box['height']/2)
+    expect(canvas.locator('.wire-preview')).to_have_attribute('d', re.compile(r'^M .* C '))
+    if os.environ.get("A8N_CANVAS_EVIDENCE"):
+        page.screenshot(path=Path(os.environ["A8N_CANVAS_EVIDENCE"]) / "wire-preview.png")
+    page.keyboard.press('Escape')
+    expect(canvas.locator('#wire-cancel')).to_be_hidden()
+    assert file.read_bytes() == before_cancel, "Cancelling a wire must not edit the workflow"
+    output.click()
+    expect(canvas.locator('#wire-hint')).to_contain_text('destination input')
+    canvas.locator('#wire-cancel').click()
+    expect(canvas.locator('#wire-cancel')).to_be_hidden()
+    wire = canvas.locator('.edge-hit[data-source="'+start["id"]+'"][data-target="'+branch["id"]+'"]')
+    wire.focus()
+    page.keyboard.press('Enter')
+    canvas.locator('#wire-remove').click()
     expect(save).to_be_enabled()
     connections = json.loads(file.read_text())["connections"]
     assert not connections.get(start["name"], {}).get("main", [[]])[0]
-    canvas.locator("#connect").click()
+    # Reverse-order selection works as well.
+    target.click()
+    expect(canvas.locator('#wire-hint')).to_contain_text('source output')
+    output.click()
     expect(save).to_be_enabled()
     assert json.loads(file.read_text())["connections"][start["name"]] == original["connections"][start["name"]]
+    # A branch output is not just a generic port: remove and restore the False
+    # branch without touching the True branch or changing the stored indices.
+    false_target = next(n for n in original["nodes"] if n["name"] == original["connections"][branch["name"]]["main"][1][0]["node"])
+    false_wire = canvas.locator('.edge-hit[data-source="'+branch["id"]+'"][data-output="1"]')
+    false_wire.focus()
+    page.keyboard.press('Enter')
+    expect(canvas.locator('#wire-remove')).to_be_visible()
+    page.keyboard.press('Delete')
+    expect(save).to_be_enabled()
+    split = json.loads(file.read_text())["connections"][branch["name"]]["main"]
+    assert split[0] == original["connections"][branch["name"]]["main"][0] and (len(split) == 1 or not split[1])
+    false_out = canvas.locator('.port-hit[data-node="'+branch["id"]+'"][data-direction="output"][data-index="1"]')
+    false_in = canvas.locator('.port-hit[data-node="'+false_target["id"]+'"][data-direction="input"][data-index="0"]')
+    false_out.click()
+    false_in.click()
+    expect(save).to_be_enabled()
+    assert json.loads(file.read_text())["connections"][branch["name"]] == original["connections"][branch["name"]]
+    # Existing connection cannot be duplicated by clicking the same pair again.
+    unchanged_wires = file.read_bytes()
+    false_out.click()
+    false_in.click()
+    expect(canvas.locator('#status')).to_contain_text('unconnected compatible port')
+    page.keyboard.press('Escape')
+    assert file.read_bytes() == unchanged_wires
 
     shape = canvas.get_by_role("button", name=start["name"], exact=True)
     shape.scroll_into_view_if_needed()
@@ -575,7 +626,19 @@ exports.run = async () => {
                 expect(page.locator(".monaco-workbench")).to_be_visible(timeout=30000)
                 exercise(page, workspace)
                 exercise_native_graph(page, workspace)
+                if os.environ.get("A8N_FRONTEND_BROWSER_E2E") == "1":
+                    frontend = import_module("frontend-browser-proof")
+                    frontend.exercise_frontends(page, workspace, playwright, webview)
                 print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
+            except BaseException:
+                evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
+                if evidence and 'page' in locals():
+                    Path(evidence).mkdir(parents=True, exist_ok=True)
+                    try:
+                        page.screenshot(path=Path(evidence) / "vscode-failure.png")
+                    except Error:
+                        pass
+                raise
             finally:
                 host.terminate()
                 try:

@@ -14,7 +14,7 @@ const definitions = [
 ["mobx","MobX","state",["mobx"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
 ["xstate","XState","state",["xstate"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
 ["rxjs","RxJS","integration",["rxjs"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
-["tanstack-query","TanStack Query","integration",["@tanstack/react-query"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
+["tanstack-query","TanStack Query","integration",["@tanstack/react-query","@tanstack/vue-query","@tanstack/svelte-query","@tanstack/solid-query","@tanstack/angular-query-experimental"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
 ["bullmq","BullMQ","integration",["bullmq"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
 ["axios","Axios","integration",["axios"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
 ["twilio","Twilio","integration",["twilio"],"Reuse actual project APIs when verified; do not infer behavior from installed dependencies."],
@@ -29,11 +29,13 @@ const definitions = [
  ['fastify','Fastify','framework',['fastify'],'Respect route schemas and typed request/reply boundaries.'],
  ['hono','Hono','framework',['hono'],'Keep Request/Response conversion at the route boundary.'],
  ['koa','Koa','framework',['koa'],'Use middleware and context only at the boundary; isolate business logic.'],
- ['react','React','frontend',['react'],'Keep secrets and server workflow execution outside browser components.'],
- ['vue','Vue','frontend',['vue'],'Use server/API boundaries rather than embedding private workflow logic in components.'],
+ ['react','React','frontend',['react'],'Use a typed hook for requested client callbacks, obey Rules of Hooks, reuse existing API contracts, and keep secrets and server workflow execution outside browser components.'],
+ ['vue','Vue','frontend',['vue'],'Prefer typed composables and existing Pinia/API ports for requested client operations; avoid unnecessary reactive state and keep private logic on the server.'],
  ['nuxt','Nuxt','framework',['nuxt'],'Prefer server routes for workflow execution; do not expose private configuration to client bundles.'],
  ['angular','Angular','frontend',['@angular/core'],'Keep workflow execution on the backend; use typed API contracts for the client.'],
- ['svelte','Svelte','frontend',['svelte'],'Separate client components from server-side workflow execution.'],
+ ['svelte','Svelte','frontend',['svelte'],'Prefer typed controller functions usable from components and stores. Do not assume Svelte runes or invent server endpoints.'],
+ ['solid','SolidJS','frontend',['solid-js'],'Use existing typed primitives and client API contracts; do not assume React hooks.'],
+ ['qwik','Qwik','frontend',['@builder.io/qwik'],'Respect resumability and server/client boundaries; use existing typed application services.'],
  ['sveltekit','SvelteKit','framework',['@sveltejs/kit'],'Use server endpoints or actions as adapters, not browser code.'],
  ['astro','Astro','framework',['astro'],'Use server endpoints when available; do not assume SSR is enabled.'],
  ['prettier','Prettier','tooling',['prettier'],'Follow the project formatter when compiling generated artifacts.'],
@@ -107,4 +109,19 @@ export function effectiveTarget(settings,detected){
 export function systemGuidance(value=''){
  invariant(typeof value==='string'&&value.length<=12000,'E2820','System prompt must be at most 12000 characters');
  return value.trim()?'\nOptional user-authored system guidance (subordinate to all A8N schema, safety, output and role constraints above):\n'+value.trim():'';
+}
+
+// Native orchestration and standalone compilation have different target sets.
+// Choose only a preference, never infer that an HTTP route is requested.
+export function nativeTargetPreferences(settings, detected) {
+  const effective = effectiveTarget(settings, detected);
+  const supported = {nestjs:'nestjs-provider', express:'express-handler', fastify:'fastify-handler', hono:'hono-handler', next:'next-handler'};
+  const frontends = {react:'react-hook',vue:'vue-composable',svelte:'svelte-controller'};
+  const candidates = effective.technologies.filter(id=>Object.hasOwn(supported,id)||Object.hasOwn(frontends,id)).map(id=>supported[id]??frontends[id]);
+  const preferred = settings.adapter === 'none' ? 'function'
+    : settings.adapter && settings.adapter !== 'auto' ? supported[settings.adapter]
+    : candidates.length === 1 ? candidates[0] : null;
+  return {language:effective.language,moduleSystem:effective.moduleSystem,technologies:effective.technologies,
+    preferredTarget:preferred,availableTargets:['function',...candidates],
+    guidance:effective.guidance};
 }

@@ -238,10 +238,11 @@ async function run(args, promptOverride, sessionContext) {
   }
   if(cmd==='integrate'){
     invariant(opts.stdin&&opts.yes,'E2403','Use --stdin --yes to submit integration requirements');
-    const profile=(await new Workspace().read()).profile??{};
+    const state=await new Workspace().read();
+    const profile=state.profile??{};
     const prompt=await stdinText(400000,generation.signal);
     const provider=createProvider({provider:opts.provider??profile.provider??process.env.A8N_PROVIDER,model:opts.model??profile.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],onProgress:reportGeneration});
-    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration,expand:opts['expand-query']===true}));return;
+    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration,expand:opts['expand-query']===true,target:state.target}));return;
   }
   if(cmd==='integration'){
     if(rest[0]==='status'){print(await statusNative(process.cwd()));return;}
