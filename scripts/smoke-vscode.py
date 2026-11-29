@@ -13,7 +13,7 @@ import tempfile
 import time
 from urllib.request import urlopen
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/discount/workflow.json"
@@ -23,8 +23,12 @@ def webview(page, selector):
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         for frame in page.frames:
-            if frame.locator(selector).count() and frame.locator(selector).first.is_visible():
-                return frame
+            try:
+                if frame.locator(selector).count() and frame.locator(selector).first.is_visible():
+                    return frame
+            except Error as error:
+                if "Frame was detached" not in str(error):
+                    raise
         page.wait_for_timeout(100)
     raise AssertionError(f"Webview control did not appear: {selector}")
 
@@ -422,6 +426,99 @@ console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount
     print("The canvas-compiled module returned totals 1200 and 1350 for inputs 1200 and 1500.")
 
 
+def exercise_native_graph(page, workspace):
+    # Run after the n8n canvas assertions: adding NestJS must not alter their target selection.
+    shutil.copytree(ROOT / "fixtures/native-nest", workspace, dirs_exist_ok=True)
+    config = workspace / "tsconfig.json"
+    tsconfig = json.loads(config.read_text())
+    tsconfig["exclude"] = ["src/orders.store.ts"]
+    config.write_text(json.dumps(tsconfig))
+    module = workspace / "src/orders/orders.module.ts"
+    workflow = workspace / "src/orders/order.workflow.ts"
+    spec = workspace / "src/orders/order.workflow.spec.ts"
+    original = module.read_bytes()
+    plan = {
+        "version": 2, "target": "nestjs-provider", "name": "OrderWorkflow",
+        "file": "src/orders/order.workflow.ts",
+        "input": {"file": "src/orders/dto/create-order.dto.ts", "symbol": "CreateOrderDto"},
+        "output": {"file": "src/orders/order.entity.ts", "symbol": "Order"},
+        "services": [
+            {"name": "orders", "file": "src/orders/orders.service.ts", "symbol": "OrdersService"},
+            {"name": "payments", "file": "src/payments/payments.service.ts", "symbol": "PaymentsService"},
+        ],
+        "steps": [
+            {"id": "validated", "service": "orders", "method": "validate", "args": [{"ref": "input", "path": []}]},
+            {"id": "priced", "service": "orders", "method": "applyDiscount", "args": [{"ref": "validated", "path": []}, {"ref": "input", "path": ["couponCode"]}]},
+            {"id": "payment", "service": "payments", "method": "charge", "args": [{"ref": "priced", "path": ["total"]}, {"ref": "input", "path": ["currency"]}, {"ref": "input", "path": ["customerId"]}]},
+            {"id": "completed", "service": "orders", "method": "complete", "args": [{"ref": "priced", "path": []}, {"ref": "payment", "path": []}]},
+        ],
+        "returns": {"ref": "completed", "path": []},
+        "module": {"file": "src/orders/orders.module.ts", "symbol": "OrdersModule"},
+    }
+    requests = []
+    class Model(BaseHTTPRequestHandler):
+        def do_POST(self):
+            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            result = json.dumps({"choices": [{"message": {"content": json.dumps(plan)}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(result)))
+            self.end_headers()
+            self.wfile.write(result)
+        def log_message(self, *_):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 11434), Model)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        sidebar = webview(page, "#prompt")
+        sidebar.locator("#prompt").fill("Create an order workflow using OrdersService and PaymentsService")
+        sidebar.locator("#roles").select_option("integrate")
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=60000)
+        expect(sidebar.locator("#integration-files li")).to_have_count(3)
+        expect(sidebar.locator("#integration-graph")).to_be_enabled()
+        sidebar.locator("#integration-graph").click()
+        canvas = webview(page, "#native-graph")
+        expect(canvas.locator("#title")).to_have_text("OrderWorkflow")
+        expect(canvas.locator(".node")).to_have_count(6)
+        canvas.locator("#nodes").select_option("priced")
+        method = canvas.get_by_label("Method", exact=True)
+        method.fill("nonexistentMethod")
+        method.press("Tab")
+        canvas.locator("#validate").click()
+        expect(canvas.locator("#status")).to_contain_text("UNKNOWN_METHOD", timeout=60000)
+        assert module.read_bytes() == original and not workflow.exists() and not spec.exists()
+        method.fill("applyDiscount")
+        method.press("Tab")
+        arg = canvas.get_by_label("arg:1", exact=True)
+        arg.fill('{"literal":"SPRING"}')
+        arg.press("Tab")
+        canvas.locator("#validate").click()
+        expect(canvas.locator("#status")).to_contain_text("Verified.", timeout=60000)
+        assert module.read_bytes() == original and not workflow.exists() and not spec.exists()
+        assert len(requests) == 1, "Graph validation must not contact the model"
+        evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
+        if evidence:
+            page.screenshot(path=Path(evidence) / "native-graph.png")
+        sidebar = webview(page, "#prompt")
+        expect(sidebar.locator("#integration-apply")).to_be_enabled()
+        sidebar.locator("#integration-apply").click()
+        expect(sidebar.locator("#result")).to_contain_text("Integration applied: 3 reviewed files", timeout=60000)
+        assert "SPRING" in workflow.read_text() and spec.exists()
+        assert module.read_bytes() != original
+        expect(sidebar.locator("#integration-rollback")).to_be_enabled()
+        sidebar.locator("#integration-rollback").click()
+        expect(sidebar.locator("#result")).to_contain_text("Integration rolled back", timeout=60000)
+        assert module.read_bytes() == original and not workflow.exists() and not spec.exists()
+        assert len(requests) == 1
+        print("Installed VSIX: native graph rejection, edit, multi-file apply and byte-exact rollback passed.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def main():
     binary = os.environ["VSCODE_BINARY"]
     archive = os.environ.get("VSCODE_VSIX")
@@ -477,6 +574,7 @@ exports.run = async () => {
                 page = browser.contexts[0].pages[0]
                 expect(page.locator(".monaco-workbench")).to_be_visible(timeout=30000)
                 exercise(page, workspace)
+                exercise_native_graph(page, workspace)
                 print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
             finally:
                 host.terminate()

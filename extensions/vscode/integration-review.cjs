@@ -12,7 +12,7 @@ function integrationFiles(preview){
 }
 function previewSummary(preview){
  const files=integrationFiles(preview);
- return {file:files[0].path,files:files.map(({path,status})=>({path,status})),steps:(preview.plan?.steps??[]).map(s=>[s.service,s.method].filter(Boolean).join('.')),hasGraph:preview.graph?.version===1,passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
+ return {file:files[0].path,files:files.map(({path,status})=>({path,status})),steps:(preview.plan?.steps??[]).map(s=>[s.service,s.method].filter(Boolean).join('.')),passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
 }
 function reviewText(preview){
  const files=integrationFiles(preview);

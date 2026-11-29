@@ -16,6 +16,11 @@ test('CLI native lifecycle previews, applies, tracks, updates and rolls back exa
  const preview=run(['preview','--stdin'],plan);assert.equal(preview.verification.passed,true);assert.equal(preview.files.length,3);await assert.rejects(access(join(cwd,plan.file)),{code:'ENOENT'});
  assert.equal(run(['discard','--stdin'],{revision:preview.revision}).discarded,true);
  assert.equal(run(['apply','--stdin'],{plan,revision:preview.revision},1).error,'E2403');
+ const malformed=structuredClone(preview.graph);malformed.edges=malformed.edges.filter(e=>!(e.to==='return'&&e.port==='next'));
+ const rejected=run(['graph-preview','--stdin'],malformed);assert.equal(rejected.preview,null);assert.equal(rejected.diagnostics[0].code,'INVALID_ORDER');
+ const edited=structuredClone(preview.graph);edited.edges=edited.edges.filter(e=>!(e.to==='priced'&&e.port==='arg:1'));edited.nodes.find(n=>n.id==='priced').literals.push({port:'arg:1',value:'SPRING'});
+ const graphResult=run(['graph-preview','--stdin'],edited);assert.deepEqual(graphResult.diagnostics,[]);assert.equal(graphResult.preview.verification.passed,true);assert.equal(graphResult.preview.files.length,3);assert.notEqual(graphResult.preview.revision,preview.revision);assert.match(graphResult.preview.code,/SPRING/);assert.deepEqual(await readFile(mod),before);await assert.rejects(access(join(cwd,plan.file)),{code:'ENOENT'});
+ assert.equal(run(['apply','--stdin','--yes'],{plan:graphResult.preview.plan,revision:preview.revision},1).error,'E2943');
  const applied=run(['apply','--stdin','--yes'],{plan,revision:preview.revision});assert.equal(applied.revision,preview.revision);assert.ok(applied.backup);
  assert.equal(run(['status']).integrations[0].state,'in-sync');
  const changed=structuredClone(plan);changed.steps[1].args[1]={literal:'SPRING'};
