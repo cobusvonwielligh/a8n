@@ -1,30 +1,94 @@
-// Original bounded lexical/graph retrieval. Inspired by repository-level
-// retrieval research; no third-party implementation copied.
-const stop=new Set('the and for with this that from create make workflow using should please into when existing implement add need want project code'.split(' '));
-const terms=s=>String(s??'').replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().match(/[a-z][a-z0-9]{1,}/g)??[];
-const normalized=w=>w.length>4&&w.endsWith('ies')?w.slice(0,-3)+'y':w.length>4&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w;
-const tokens=s=>terms(s).filter(w=>!stop.has(w)).map(normalized);
-const symbolText=s=>[s.name,...(s.parameters??[]).flatMap(p=>[p.name,p.type]),s.returns,...(s.fields??[]).flatMap(p=>[p.name,p.type]),...(s.methods??[]).flatMap(m=>[m.name,m.returns,...(m.parameters??[]).flatMap(p=>[p.name,p.type])])].join(' ');
-export function rankRepository(files,prompt,{limit=12,maxBytes=16000}={}){
- const query=new Set(tokens(prompt));
- const docs=files.map(f=>{
-  const weighted=[...tokens(f.path).flatMap(w=>[w,w,w]),...f.symbols.flatMap(s=>tokens(symbolText(s)).flatMap(w=>[w,w])),...(f.architecture?.roles??[]).flatMap(r=>tokens(r.pattern+' '+(r.symbol??''))),...(f.architecture?.stores??[]).flatMap(s=>tokens(s.name+' '+s.fields.map(x=>x.name).join(' ')))];
-  return {f,weighted,set:new Set(weighted)};
+// Symbol-granular retrieval. Original implementation informed by RepoGraph
+// (ego-graphs around matched symbols), Aider's repo map (graph ranking under a
+// budget) and RepoCoder (iterative re-retrieval from generation feedback).
+// No third-party implementation copied.
+//
+// rankRepository(files, prompt, {limit, maxBytes, exclude, boost, feedback})
+//   exclude:  [path]                         never returned
+//   boost:    [path | SymbolName]            extra seed mass
+//   feedback: {unresolved:[name], diagnostics:[{code, symbol?, file?}], exclude:[path]}
+//     codes:  UNKNOWN_METHOD NOT_EXPORTED UNRESOLVED_FILE UNKNOWN_FIELD TYPE_MISMATCH
+//             OPTIONAL_MISMATCH PRIVATE_METHOD PROVIDER_UNAVAILABLE or a numeric TS code
+// -> {items:[{path,patterns,stores,dependencies,symbols,reason,explain}], bytes}
+import { buildSymbolGraph, dependencyClosure } from './symbol-graph.mjs';
+const stop=new Set('the and for with this that from create make workflow using should please into when existing implement add need want project code then'.split(' '));
+const split=w=>w.replace(/([A-Z]+)([A-Z][a-z])/g,'$1 $2').replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().match(/[a-z][a-z0-9]{1,}/g)??[];
+// camelCase/snake_case parts plus the joined compound, so 'WhatsApp' also matches 'whatsapp'.
+const terms=s=>(String(s??'').match(/[A-Za-z][A-Za-z0-9]*/g)??[]).flatMap(w=>{const p=split(w);return p.length>1&&w.length<=40?[...p,w.toLowerCase()]:p;});
+// Light stemming: plural, -ing, -ed, -ment/-ation are folded to a shared stem.
+const normalized=w=>{if(w.length>4&&w.endsWith('ies'))return w.slice(0,-3)+'y';if(w.length>5&&w.endsWith('ing'))w=w.slice(0,-3);else if(w.length>4&&w.endsWith('ed'))w=w.slice(0,-2);else if(w.length>4&&w.endsWith('s')&&!w.endsWith('ss'))w=w.slice(0,-1);if(w.length>6&&w.endsWith('ment'))w=w.slice(0,-4);else if(w.length>6&&w.endsWith('ation'))w=w.slice(0,-5);else if(w.length>5&&w.endsWith('e'))w=w.slice(0,-1);return w;};
+const tokens=s=>terms(s).filter(w=>!stop.has(w)).map(normalized).filter(w=>w.length>1&&!stop.has(w));
+const cmp=(a,b)=>a<b?-1:a>b?1:0;
+const params=ps=>(ps??[]).flatMap(p=>[p.name,p.type,p.typeText]);
+const symbolText=s=>[s.name,...params(s.parameters),s.returns,s.returnsText,...(s.fields??[]).flatMap(p=>[p.name,p.type,p.typeText]),...(s.methods??[]).flatMap(m=>[m.name,m.returns,m.returnsText,...params(m.parameters)]),...(s.decorators??[]),...(s.constructorParams??[]).flatMap(p=>[p.name,p.typeText??p.type])].join(' ');
+// Edge weights [forward, reverse]. Dependencies are favoured over callers.
+const WEIGHT={import:[1,.4],contains:[1,.6],reexport:[.5,.5],inject:[1,.3],call:[1,.3],construct:[.8,.3],type:[.8,.3],extends:[.7,.3],implements:[.5,.2],'module-provider':[.7,.5],'module-import':[.5,.3],'module-controller':[.6,.4],'module-export':[.4,.3]};
+const FEEDBACK={UNKNOWN_METHOD:'members',PRIVATE_METHOD:'members',NOT_EXPORTED:'exports',UNRESOLVED_FILE:'exports',UNKNOWN_FIELD:'types',TYPE_MISMATCH:'types',OPTIONAL_MISMATCH:'types',PROVIDER_UNAVAILABLE:'modules',2339:'types',2551:'types',2345:'types',2322:'types',2741:'types',2554:'members',2555:'members',2341:'members',2305:'exports',2724:'exports',2459:'exports',2307:'exports',2304:'exports'};
+const CLOSURE_DECAY=.5;
+const r4=x=>Math.round(x*1e4)/1e4;
+function documents(files){
+ const docs=[];
+ for(const f of files){
+  docs.push({id:f.path,file:f.path,kind:'file',words:[...tokens(f.path).flatMap(w=>[w,w,w]),...(f.architecture?.roles??[]).flatMap(r=>tokens(r.pattern+' '+(r.symbol??''))),...(f.architecture?.stores??[]).flatMap(s=>tokens(s.name+' '+s.fields.map(x=>x.name).join(' '))),...(f.reexports??[]).flatMap(r=>tokens(r.name))]});
+  for(const s of f.symbols??[]){
+   const id=f.path+'#'+s.name;
+   docs.push({id,file:f.path,kind:s.kind,name:s.name,module:!!s.module,words:[...tokens(s.name).flatMap(w=>[w,w,w]),...tokens(symbolText({...s,name:''})).flatMap(w=>[w])]});
+   for(const m of s.methods??[])docs.push({id:id+'.'+m.name,file:f.path,kind:'method',name:m.name,owner:s.name,words:[...tokens(m.name).flatMap(w=>[w,w,w]),...tokens([m.returns,m.returnsText,...params(m.parameters)].join(' '))]});
+  }
+ }
+ return docs;
+}
+export function rankRepository(files,prompt,{limit=12,maxBytes=16000,exclude=[],boost=[],feedback}={}){
+ // Sorted input: ranking never depends on caller or file-system order.
+ const list=[...(files??[])].filter(f=>typeof f?.path==='string').sort((a,b)=>cmp(a.path,b.path));
+ const fb=feedback&&typeof feedback==='object'?feedback:{};
+ const strings=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'&&x.length<=200).slice(0,50):[];
+ const diagnostics=Array.isArray(fb.diagnostics)?fb.diagnostics.filter(d=>d&&typeof d==='object').slice(0,50):[];
+ const unresolved=[...strings(fb.unresolved),...diagnostics.map(d=>d.symbol).filter(x=>typeof x==='string'&&x.length<=200)];
+ const banned=new Set([...strings(exclude),...strings(fb.exclude)]);
+ const emphasis=new Set(diagnostics.map(d=>FEEDBACK[d.code]).filter(Boolean));
+ const query=new Set([...tokens(prompt),...unresolved.flatMap(tokens)]);
+ const docs=documents(list),index=new Map(docs.map((d,i)=>[d.id,i]));
+ const df=new Map();for(const d of docs)for(const w of new Set(d.words))if(query.has(w))df.set(w,(df.get(w)??0)+1);
+ const avg=docs.reduce((n,d)=>n+d.words.length,0)/Math.max(1,docs.length)||1;
+ const matched=docs.map(()=>[]);
+ const lexical=docs.map((d,i)=>{let score=0;const tf=new Map();for(const w of d.words)if(query.has(w))tf.set(w,(tf.get(w)??0)+1);for(const [w,n] of [...tf].sort((a,b)=>cmp(a[0],b[0]))){matched[i].push(w);const q=df.get(w)??0;score+=Math.log(1+(docs.length-q+.5)/(q+.5))*n*2.2/(n+1.2*(.25+.75*d.words.length/avg));}return score;});
+ const top=Math.max(0,...lexical)||1;
+ // Feedback and boosts: exact names and paths become strong seeds (RepoCoder-style re-query).
+ const extra=docs.map(()=>0),lower=new Set(unresolved.map(s=>s.toLowerCase())),boosts=new Set(strings(boost));
+ docs.forEach((d,i)=>{
+  if(d.name&&(lower.has(d.name.toLowerCase())||lower.has(((d.owner?d.owner+'.':'')+d.name).toLowerCase())))extra[i]+=2*top;
+  if(d.owner&&lower.has(d.owner.toLowerCase())&&emphasis.has('members'))extra[i]+=top;
+  if(boosts.has(d.file)&&d.kind==='file'||d.name&&boosts.has(d.name))extra[i]+=top;
+  for(const g of diagnostics)if(typeof g.file==='string'&&g.file===d.file&&d.kind==='file')extra[i]+=.5*top;
+  if(lexical[i]>0||extra[i]>0){if(emphasis.has('types')&&d.kind==='type')extra[i]+=.5*(lexical[i]+extra[i]);if(emphasis.has('modules')&&d.module)extra[i]+=top;}
  });
- const df=new Map();for(const d of docs)for(const w of d.set)if(query.has(w))df.set(w,(df.get(w)??0)+1);
- const avg=docs.reduce((n,d)=>n+d.weighted.length,0)/Math.max(1,docs.length)||1;
- const lexical=docs.map(d=>{let score=0;for(const w of query){const tf=d.weighted.filter(x=>x===w).length;if(tf)score+=Math.log(1+(docs.length-(df.get(w)??0)+.5)/((df.get(w)??0)+.5))*tf*2.2/(tf+1.2*(.25+.75*d.weighted.length/avg));}return score;});
- const sum=lexical.reduce((a,b)=>a+b,0);if(!sum)return {items:[],bytes:0};
- const byPath=new Map(files.map((f,i)=>[f.path,i])),links=files.map(()=>new Map());
- // Import edges carry more weight toward dependencies than toward callers.
- for(let i=0;i<files.length;i++)for(const p of files[i].dependencies??[]){const j=byPath.get(p);if(j===undefined||j===i)continue;links[i].set(j,1);links[j].set(i,.4);}
- const seed=lexical.map(x=>x/sum);let rank=[...seed];
- for(let step=0;step<16;step++){const next=seed.map(x=>x*.35);let dangling=0;for(let i=0;i<rank.length;i++){const total=[...links[i].values()].reduce((a,b)=>a+b,0);if(!total){dangling+=rank[i];continue;}for(const [j,w] of links[i])next[j]+=.65*rank[i]*w/total;}rank=next.map((v,i)=>v+.65*dangling*seed[i]);}
- const ranked=files.map((f,i)=>({f,i,value:rank[i]*.65+seed[i]*.35})).filter(x=>x.value>0).sort((a,b)=>b.value-a.value||a.f.path.localeCompare(b.f.path));
- const score=s=>tokens(s).filter(w=>query.has(w)).length;
- const items=[];let bytes=0;
- for(const {f,i} of ranked){if(items.length>=Math.max(1,Math.min(30,limit)))break;
-  const entry={path:f.path,patterns:(f.architecture?.roles??[]).slice(0,12),stores:(f.architecture?.stores??[]).slice(0,5),dependencies:(f.dependencies??[]).slice(0,12),symbols:[...f.symbols].sort((a,b)=>score(symbolText(b))-score(symbolText(a))||a.name.localeCompare(b.name)).slice(0,10).map(s=>({...s,...(s.methods?{methods:[...s.methods].sort((a,b)=>score(symbolText(b))-score(symbolText(a))||a.name.localeCompare(b.name)).slice(0,8)}:{})})),reason:lexical[i]>0?'intent-match':'dependency'};
+ if(emphasis.has('modules'))docs.forEach((d,i)=>{if(d.module)extra[i]+=.5*top;});
+ const seedRaw=docs.map((_,i)=>lexical[i]+extra[i]),sum=seedRaw.reduce((a,b)=>a+b,0);
+ if(!sum)return {items:[],bytes:0};
+ const graph=buildSymbolGraph(list),links=docs.map(()=>[]);
+ for(const e of graph.edges){const a=index.get(e.from),b=index.get(e.to),w=WEIGHT[e.kind];if(a===undefined||b===undefined||!w)continue;links[a].push([b,w[0]]);links[b].push([a,w[1]]);}
+ const totals=links.map(l=>l.reduce((n,[,w])=>n+w,0));
+ const seed=seedRaw.map(x=>x/sum);let rank=[...seed];
+ for(let step=0;step<20;step++){const next=seed.map(x=>x*.35);let dangling=0;for(let i=0;i<rank.length;i++){if(!totals[i]){dangling+=rank[i];continue;}for(const [j,w] of links[i])next[j]+=.65*rank[i]*w/totals[i];}rank=next.map((v,i)=>v+.65*dangling*seed[i]);}
+ // Per-file aggregation over file, symbol and member nodes.
+ const perFile=new Map();
+ docs.forEach((d,i)=>{const f=perFile.get(d.file)??{graph:0,seed:0,lexical:0,matched:new Set(),best:[]};f.graph+=rank[i];f.seed+=seed[i];f.lexical+=lexical[i];for(const w of matched[i])f.matched.add(w);if(d.kind!=='file')f.best.push([rank[i]*.65+seed[i]*.35,d.owner??d.name,d.owner?d.name:null]);perFile.set(d.file,f);});
+ const ranked=list.map(f=>({f,s:perFile.get(f.path),value:perFile.get(f.path).graph*.65+perFile.get(f.path).seed*.35})).filter(x=>x.value>1e-9&&!banned.has(x.f.path)).sort((a,b)=>b.value-a.value||cmp(a.f.path,b.f.path));
+ // Transitive DI closure of the strongest intent matches inherits a decayed share of the anchor score.
+ const anchors=ranked.filter(x=>x.s.seed>0).slice(0,3),score=new Map(ranked.map(x=>[x.f.path,{value:x.value}])),closure=new Map();
+ for(const a of anchors)for(const c of dependencyClosure(graph,[a.f.path],{depth:2,limit:6})){if(banned.has(c.file))continue;if(!closure.has(c.file))closure.set(c.file,{via:c.via,from:c.from,depth:c.depth});const v=a.value*CLOSURE_DECAY**c.depth,cur=score.get(c.file);if(!cur||v>cur.value)score.set(c.file,{value:v,via:c});}
+ const byPath=new Map(list.map(f=>[f.path,f]));
+ const order=[...score].sort((x,y)=>y[1].value-x[1].value||cmp(x[0],y[0])).map(([path,s])=>({path,via:s.via}));
+ const items=[];let bytes=0;const max=Math.max(1,Math.min(30,limit));
+ for(const {path,via} of order){if(items.length>=max)break;
+  const f=byPath.get(path),s=perFile.get(path)??{graph:0,seed:0,lexical:0,matched:new Set(),best:[]};
+  const weightOf=new Map();for(const [v,owner,member] of s.best){const k=owner;weightOf.set(k,Math.max(weightOf.get(k)??0,v));if(member)weightOf.set(owner+'.'+member,v);}
+  const symbols=[...(f.symbols??[])].sort((a,b)=>(weightOf.get(b.name)??0)-(weightOf.get(a.name)??0)||cmp(a.name,b.name)).slice(0,10).map(sym=>({...sym,...(sym.methods?{methods:[...sym.methods].sort((a,b)=>(weightOf.get(sym.name+'.'+b.name)??0)-(weightOf.get(sym.name+'.'+a.name)??0)||cmp(a.name,b.name)).slice(0,8)}:{})}));
+  const reason=s.seed>0?'intent-match':'dependency';
+  const top=[...s.best].sort((a,b)=>b[0]-a[0]||cmp(String(a[1])+a[2],String(b[1])+b[2])).slice(0,3).filter(x=>x[0]>0).map(x=>x[2]?x[1]+'.'+x[2]:x[1]);
+  const explain={reason:via?'closure:'+via.via:reason,lexical:r4(s.lexical),seed:r4(s.seed),graph:r4(s.graph),score:r4(s.graph*.65+s.seed*.35),matched:[...s.matched].sort().slice(0,12),symbols:top,...(closure.has(path)?{closure:closure.get(path)}:{}),...(s.seed>0&&lexical.every((_,i)=>docs[i].file!==path||lexical[i]===0)?{feedback:true}:{})};
+  const entry={path,patterns:(f.architecture?.roles??[]).slice(0,12),stores:(f.architecture?.stores??[]).slice(0,5),dependencies:(f.dependencies??[]).slice(0,12),symbols,reason,explain};
   const size=Buffer.byteLength(JSON.stringify(entry))+1;if(bytes+size>maxBytes)continue;items.push(entry);bytes+=size;
  }
  return {items,bytes};

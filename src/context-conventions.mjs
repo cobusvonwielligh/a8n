@@ -54,7 +54,7 @@ const styled=(feature,style)=>style==='camel'?feature.replace(/-([a-z0-9])/g,(_,
 export function suggestPlacement(index,{kind,feature,target}={}){
  const c=index?.conventions??discoverConventions(index?.files??[]);
  const f=kebab(feature);
- if(!['workflow','spec','provider'].includes(kind)||!/^[a-z][a-z0-9-]{0,40}$/.test(f))return {path:null,evidence:['Invalid placement request'],confidence:'none',exists:false};
+ if(!['workflow','spec','provider','module'].includes(kind)||!/^[a-z][a-z0-9-]{0,40}$/.test(f))return {path:null,evidence:['Invalid placement request'],confidence:'none',exists:false};
  const known=new Set((index?.files??[]).map(x=>x.path)),evidence=[];
  const style=c.naming.case.value??'kebab';
  if(c.naming.case.value)evidence.push(`file names are ${style}-case (${c.naming.case.count}/${c.naming.case.total})`);
@@ -69,7 +69,13 @@ export function suggestPlacement(index,{kind,feature,target}={}){
   const p=colocated?base.replace(/(\.[cm]?[jt]sx?)$/i,sfx+'$1'):'test/'+posix.basename(base).replace(/(\.[cm]?[jt]sx?)$/i,sfx+'$1');
   return {path:p,evidence,confidence:c.specs.placement.confidence,exists:known.has(p)};
  }
- const role=kind==='workflow'?'workflow':(c.naming.suffixes.find(s=>s.suffix==='service')?'service':'provider');
+ if(kind==='module'){
+  // Prefer the existing @Module class for the feature; registration edits go there.
+  const hit=c.modules.filter(m=>posix.basename(posix.dirname(m.file)).toLowerCase()===f||kebab(m.name.replace(/Module$/,''))===f).sort((a,b)=>cmp(a.file,b.file))[0];
+  if(hit)return {path:hit.file,symbol:hit.name,evidence:[...evidence,`existing @Module class ${hit.name} with ${hit.providers} providers`],confidence:'high',exists:true};
+  if(!c.modules.length)return {path:null,evidence:[...evidence,'no @Module classes indexed'],confidence:'none',exists:false};
+ }
+ const role=kind==='workflow'?'workflow':kind==='module'?'module':(c.naming.suffixes.find(s=>s.suffix==='service')?'service':'provider');
  const dir=c.layout.featureDirs.find(d=>posix.basename(d).toLowerCase()===f||kebab(posix.basename(d))===f);
  let folder;
  if(dir){folder=dir;evidence.push(`existing feature directory ${dir}`);}
