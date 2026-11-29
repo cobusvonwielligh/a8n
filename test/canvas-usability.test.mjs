@@ -14,9 +14,10 @@ test('scalar edits preserve string, boolean and numeric types without silent coe
  assert.equal(canvas.scalarValue('boolean',false),false);
  for(const input of ['', ' ', 'abc','Infinity','1e999'])assert.throws(()=>canvas.scalarValue('number',input));
 });
-test('advanced canvas actions and exact coordinates are disclosed on demand, scripts parse',()=>{
+test('canvas generation is always visible and exact coordinates remain optional; scripts parse',()=>{
  const html=canvas.renderCanvas();
- assert.match(html,/<details id="canvas-more"><summary>More actions<\/summary>/);
+ assert.match(html,/<div id="canvas-more" class="canvas-more-actions" role="group" aria-label="More actions">/);
+ assert.doesNotMatch(html,/<details id="canvas-more"/);
  assert.match(html,/<details id="position-details"><summary>Exact position<\/summary>/);
  assert.match(html,/id="sample-fields"/);assert.match(html,/id="raw-input"/);assert.match(html,/id="result-fields"/);
  const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];

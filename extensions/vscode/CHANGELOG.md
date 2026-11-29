@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+- Restore managed build upgrades from v0.3.0 and v0.4.0, resolving a manifest compatibility cause of E2300.
+- Explain recognized output conflicts and offer explicit generation into a new folder without overwriting manually edited code.
+- Keep Generate code, View edit diff and Open in n8n permanently visible in the workflow canvas; show generation progress and results.
+- Improve the full-width prompt context evidence disclosure and add compiler upgrade, output recovery and installed-extension UI regressions.
+
 ## 0.4.0
 
 - Task-first sidebar with plain-language workflow choices, contextual error recovery, and advanced AI review grouped separately.

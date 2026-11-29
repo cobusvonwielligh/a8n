@@ -80,7 +80,7 @@ function activate(context) {
       }
       let out='',err='';
       p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);
-      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{subscription?.dispose();reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{subscription?.dispose();if(controls)runCancel=undefined;if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);log.appendLine('[engine] '+diagnostic.message+' · exit '+String(code??signal??'unknown'));reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code}));});
+      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{subscription?.dispose();reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{subscription?.dispose();if(controls)runCancel=undefined;if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);log.appendLine('[engine] '+diagnostic.message+' · exit '+String(code??signal??'unknown'));reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code,recovery:diagnostic.recovery}));});
     });
   }
   async function showResult(text) {
@@ -262,10 +262,24 @@ function activate(context) {
   async function compileSelected(f){
     const target=JSON.parse(await cli(['workspace','target']));
     const format=vscode.workspace.getConfiguration('a8nexus').get('formatWithProjectPrettier',true)?'auto':'none';
-    const built=JSON.parse(await cli(['build',f,'--format',format,...(target.effective.adapter?['--framework',target.effective.adapter]:[])]));
-    if(built.manifest.formatter)result('Compiled with project-local Prettier '+built.manifest.formatter.version+'.');
+    const file=await contained(f);
+    const args=['build',file,'--format',format,...(target.effective.adapter?['--framework',target.effective.adapter]:[])];
+    let built;
+    try{built=JSON.parse(await cli(args));}
+    catch(error){
+      if(error.recovery!=='new-output')throw error;
+      const choice=await vscode.window.showWarningMessage(error.message+' Existing files will be kept.', 'Generate in new folder');
+      if(choice!=='Generate in new folder')throw error;
+      // Reserve a fresh directory atomically inside the verified workflow's parent.
+      const output=await fs.mkdtemp(path.join(path.dirname(file),'generated-a8n-'));
+      built=JSON.parse(await cli([...args,'--out',output]));
+    }
     const base=built.manifest.framework?'integration':'workflow';
-    await vscode.window.showTextDocument(vscode.Uri.file(path.join(built.output,base+(target.effective.language==='javascript'?'.mjs':'.ts'))));
+    const generated=await contained(path.join(built.output,base+(target.effective.language==='javascript'?'.mjs':'.ts')));
+    const message='Code generated: '+path.relative(root(),generated)+(built.manifest.formatter?' · Prettier '+built.manifest.formatter.version:'');
+    result(message);
+    await vscode.window.showTextDocument(vscode.Uri.file(generated));
+    return message;
   }
   async function canvas(f,openRun=false){
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
@@ -291,7 +305,7 @@ function activate(context) {
         await post({ type: 'status', text: 'Last canvas edit undone.' });
       }
       else if(m.action==='open'){const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');if(target.origin!==configured.origin)throw new Error('Editor origin does not match configured sandbox.');await vscode.env.openExternal(await vscode.env.asExternalUri(vscode.Uri.parse(url)));}
-      else if(m.action==='build'){await compileSelected(f);}
+      else if(m.action==='build'){const message=await compileSelected(f);await post({type:'buildResult',text:message});}
     }catch(e){if(!disposed)await post({type:'error',action:m.action,request:m.request,code:e.code,message:e.message});}}
     const runningActions=new Set();
     async function handleExecution(m){

@@ -66,7 +66,7 @@ export async function buildFile(file, out, { functionName = 'runWorkflow', contr
 async function readArtifact(directory, name) {
     const path = join(directory, name);
     try {
-        invariant((await lstat(path)).isFile(), 'E2300', `Output is not a file: ${name}`);
+        invariant((await lstat(path)).isFile(), 'E2300', `Output is not a file: ${name}`, {reason:'output-not-file',artifact:name});
         return await readFile(path, 'utf8');
     } catch (e) {
         if (e.code === 'ENOENT') return null;
@@ -79,7 +79,7 @@ async function installChanges(directory, changes, snapshots) {
     const stage = await mkdtemp(join(directory, '.a8n-build-'));
     const installed = [];
     async function recheck(name, expected) {
-        invariant(await readArtifact(directory, name) === expected, 'E2300', `Output changed during build: ${name}`);
+        invariant(await readArtifact(directory, name) === expected, 'E2300', `Output changed during build: ${name}`, {reason:'output-changed',artifact:name});
     }
     try {
         for (const { name, data, old } of changes) {
@@ -118,14 +118,14 @@ async function buildOutput(output, result, { functionName, contract, preset, fra
         files['server.mjs'] = emitHttpTarget(result.manifest.route,functionName);
         result.manifest.artifacts['server.mjs'] = hash(files['server.mjs']);
     } else {
-        invariant(!previous?.artifacts?.['server.mjs'], 'E2300','Previous build contains an HTTP server; use --preset http or a new output directory');
+        invariant(!previous?.artifacts?.['server.mjs'], 'E2300','Previous build contains an HTTP server; use --preset http or a new output directory',{reason:'previous-http'});
     }
     if (contract) {
         files['context.ts'] = emitContextAdapter(contract, functionName);
         result.manifest.contextHash = hash(contract);
         result.manifest.artifacts['context.ts'] = hash(files['context.ts']);
     } else {
-        invariant(!previous?.artifacts?.['context.ts'], 'E2600', 'Previous build contains a context adapter; supply the contract or use a new output directory');
+        invariant(!previous?.artifacts?.['context.ts'], 'E2600', 'Previous build contains a context adapter; supply the contract or use a new output directory',{reason:'previous-context'});
     }
     if(framework){
         files['integration.ts']=emitFrameworkAdapter(framework,functionName,'typescript');
@@ -133,7 +133,7 @@ async function buildOutput(output, result, { functionName, contract, preset, fra
         result.manifest.framework=framework;
         for(const name of ['integration.ts','integration.mjs'])result.manifest.artifacts[name]=hash(files[name]);
     }else{
-        invariant(!previous?.artifacts?.['integration.ts']&&!previous?.artifacts?.['integration.mjs'],'E2821','Previous build contains a framework adapter; select a framework or use a new output directory');
+        invariant(!previous?.artifacts?.['integration.ts']&&!previous?.artifacts?.['integration.mjs'],'E2821','Previous build contains a framework adapter; select a framework or use a new output directory',{reason:'previous-framework'});
     }
     await formatArtifacts(files,result.manifest,{mode:format,root:formatRoot,out:output});
     files['manifest.json'] = JSON.stringify(result.manifest, null, 2) + '\n';
@@ -148,10 +148,10 @@ async function buildOutput(output, result, { functionName, contract, preset, fra
         if (old !== null) {
             if (old === data) continue;
             if (name === 'manifest.json') {
-                invariant(['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9', '0.1.10', '0.2.0', pkg.version].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
-                    'E2300', 'Refusing to replace unrelated or changed manifest');
+                invariant(['0.0.1', '0.0.2', '0.0.3', '0.0.4', '0.1.0', '0.1.1', '0.1.2', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9', '0.1.10', '0.2.0', '0.3.0', '0.4.0', pkg.version].includes(previous?.compiler) && hash(JSON.parse(old)) === hash(previous),
+                    'E2300', 'Refusing to replace unrelated or changed manifest',{reason:'manifest-conflict'});
             } else {
-                invariant(previous?.artifacts?.[name] === hash(old), 'E2300', `Refusing to overwrite modified or non-generated ${name}`);
+                invariant(previous?.artifacts?.[name] === hash(old), 'E2300', `Refusing to overwrite modified or non-generated ${name}`,{reason:'artifact-conflict',artifact:name});
             }
         }
         changes.push({name,old:raw,data});

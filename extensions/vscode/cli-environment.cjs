@@ -32,6 +32,8 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2004: 'The request timed out. Check connectivity or increase A8N: Model Timeout Seconds in VS Code Settings.',
     E2100: 'Configure the n8n API key.',
     E2103: 'Remote workflow changed. Review sync status before pushing again.',
+    E2300: 'Generated output conflicts with an earlier build or existing files. Keep those files and generate in a new folder.',
+    E2600: 'An earlier build has a context adapter. Supply its contract or generate in a new folder.',
     E2400: 'Check the prompt input and selected workflow.',
     E2402: 'This workflow is local only. Push or adopt it before opening the full n8n editor. AI generation and compilation do not require n8n.',
     E2403: 'The operation requires confirmation before sending data or changing files.',
@@ -95,12 +97,24 @@ function commandDiagnostic(command, stderr, exitSignal) {
       : Number.isInteger(status) && status >= 500 && status <= 599 ? 'Remote service unavailable. Check service status.'
       : 'Check remote service and request configuration.';
   }
+  const recoveryReasons = {
+    'output-not-file':'An output path is not a regular file.',
+    'output-changed':'Output changed while generation was running.',
+    'previous-http':'The existing output includes an HTTP server.',
+    'previous-context':'The existing output includes a context adapter.',
+    'previous-framework':'The existing output includes a framework adapter.',
+    'manifest-conflict':'The existing manifest is not a recognised generated build.',
+    'artifact-conflict':'An existing output file was modified or is not managed by A8N.'
+  };
+  const reason=diagnostic?.details?.reason;
+  const recoverable=command==='build'&&['E2300','E2600','E2821'].includes(code)&&typeof reason==='string'&&Object.hasOwn(recoveryReasons,reason);
+  if(recoverable)hint=recoveryReasons[reason]+' Generate in a new folder to preserve existing files.';
   const role = diagnostic?.details?.role;
   if(code==='E2500'&&typeof role==='string'&&/^(architect|test-designer|workflow-author|workflow-reviewer|integration-reviewer|security-reviewer|boundary-reviewer|contract-reviewer|maintainability-reviewer|release-reviewer)$/.test(role))hint='Role '+role+' returned invalid structured output twice. Try single-role mode or another model.';
   const safeCommand = typeof command === 'string' && /^[a-z-]{1,32}$/.test(command) ? command : 'command';
   const message = 'A8N ' + safeCommand + ' failed' + (code ? ' (' + code + ')' : '') + '. ' +
     (exitSignal ? 'The CLI process stopped unexpectedly. Check the local runtime.' : hint || 'Check the A8N configuration and try again.');
-  return { code, message };
+  return { code, message, ...(recoverable?{recovery:'new-output'}:{}) };
 }
 function commandFailure(command, stderr) {
   return commandDiagnostic(command, stderr).message;
