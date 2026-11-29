@@ -26,4 +26,4 @@ export { indexProject, retrieveProject, suggestPlacement } from './project-index
 export { buildSymbolGraph, dependencyClosure } from './symbol-graph.mjs';
 export { requireSupportedIntent } from './intent.mjs';
 
-export { emitNativePlan, previewNative, applyNative, planNative } from './native-integration.mjs';
+export { emitNativePlan, previewNative, applyNative, planNative, rollbackNative, discardNative } from './native-integration.mjs';

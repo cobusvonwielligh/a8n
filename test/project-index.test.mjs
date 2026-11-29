@@ -231,3 +231,10 @@ test('conventions are counted evidence and drive placement suggestions',async t=
  // Empty repository: no evidence means no confidence, not a guess presented as fact.
  const empty=suggestPlacement({files:[]},{kind:'workflow',feature:'orders'});assert.equal(empty.confidence,'low');assert.ok(empty.evidence.some(e=>/no layout evidence/.test(e)));
 });
+test('module placement returns the existing feature @Module or a counted suggestion',async t=>{
+ const index=await indexProject(await repo(t,nest));
+ assert.deepEqual(suggestPlacement(index,{kind:'module',feature:'orders'}),{path:'src/orders/orders.module.ts',symbol:'OrdersModule',evidence:suggestPlacement(index,{kind:'module',feature:'orders'}).evidence,confidence:'high',exists:true});
+ assert.equal(suggestPlacement(index,{kind:'module',feature:'payments'}).path,'src/payments/payments.module.ts');
+ const fresh=suggestPlacement(index,{kind:'module',feature:'refunds'});assert.equal(fresh.path,'src/refunds/refunds.module.ts');assert.equal(fresh.exists,false);
+ assert.equal(suggestPlacement({files:[]},{kind:'module',feature:'orders'}).path,null);
+});
