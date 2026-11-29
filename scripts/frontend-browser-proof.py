@@ -177,7 +177,7 @@ def exercise_frontends(page, workspace, playwright, webview):
             assert system_prompt in system_prompts[-1], system_prompts[-1]
             page.screenshot(path=evidence / (tech + "-vscode-preview.png"))
             sidebar.locator("#integration-apply").click()
-            expect(sidebar.locator("#result")).to_contain_text("Integration applied: 1 reviewed file", timeout=60000)
+            expect(sidebar.locator("#result")).to_have_text("Integration created: " + p["file"], timeout=60000)
             expect(sidebar.locator("#prompt")).to_have_value("")
             assert len(requested) == count + 1, "Applying must not re-contact model"
             assert file.exists()
@@ -204,6 +204,7 @@ def exercise_frontends(page, workspace, playwright, webview):
             if not sidebar.locator("#target-detect").is_visible():
                 sidebar.locator(".target-disclosure > summary").click()
         assert not model_failures
+        assert len(report["cases"]) == len(TARGETS), report
     finally:
         server.shutdown()
         server.server_close()
@@ -254,8 +255,10 @@ def exercise_frontends(page, workspace, playwright, webview):
                     case["observed"] = ["customer:19", "error: declined", "customer:19"]
                     generated_evidence = evidence / (tech + "-generated.ts")
                     assert hashlib.sha256(generated_evidence.read_bytes()).hexdigest() == case["sha256"]
+                    assert hashlib.sha256((workspace / case["generatedPath"]).read_bytes()).hexdigest() == case["sha256"]
                     save()
                 assert not errors, errors
+                assert len(report["cases"]) == len(TARGETS) and all(case["browser"] for case in report["cases"]), report
                 app.screenshot(path=evidence / "frontend-browser.png")
                 report["passed"] = True
                 save()
