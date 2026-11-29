@@ -7,7 +7,9 @@ function parseInput(text){
  if(!body||typeof body!=='object'||Array.isArray(body))throw Error('Execution input must be a JSON object.');
  return body;
 }
-function executionDefaults(value){
+function executionDefaults(value,starter=false){
+ // Only the bundled starter receives known sample data. Never guess another workflow's input.
+ if(value===undefined&&starter===true)return {mode:'local',body:{amount:1500}};
  try{
   if(!value||!['local','remote'].includes(value.mode))throw Error('Invalid mode');
   return {mode:value.mode,body:parseInput(JSON.stringify(value.body))};

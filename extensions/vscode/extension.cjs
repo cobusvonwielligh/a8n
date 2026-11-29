@@ -150,8 +150,11 @@ function activate(context) {
     const configured=JSON.parse(await cli(['workspace','profile','--provider',provider,'--model',model.trim(),'--team-size',String(teamSize),'--rounds',String(rounds)]));
     setModelLabel(configured);result('AI profile saved. Use More actions → Model and prompts → Test AI connection to verify it.');return configured;
   }
+  function currentExecutionDefaults(file=workflow()){
+    return executionDefaults(context.workspaceState.get('executionDefaults'),typeof file==='string'&&file===context.workspaceState.get('starterWorkflow'));
+  }
   async function setup(){
-    const settings=await setupWizard({window:vscode.window,current:context.workspaceState.get('executionDefaults'),configureModel:profile,configureRemote:configure});
+    const settings=await setupWizard({window:vscode.window,current:currentExecutionDefaults(),configureModel:profile,configureRemote:configure});
     if(!settings)return;
     await context.workspaceState.update('executionDefaults',settings);
     result('Setup saved · '+(settings.mode==='remote'?'linked n8n sandbox':'local native execution')+'. Open Run to use your default input.');
@@ -259,7 +262,7 @@ function activate(context) {
     const post=m=>panel.webview.postMessage(m);
     let lastEdit,initial=true;
     const showGraph = graph => {
-      const run=initial?{...executionDefaults(context.workspaceState.get('executionDefaults')),open:openRun}:undefined;
+      const run=initial?{...currentExecutionDefaults(f),open:openRun}:undefined;
       initial=false;return post({type:'graph',graph,canUndo:!!lastEdit&&lastEdit.undo.revision===graph.revision,...(run?{run}:{})});
     };
     const reload = async () => showGraph(JSON.parse(await cli(['editor', 'snapshot', f])));
@@ -322,6 +325,7 @@ function activate(context) {
         const created=JSON.parse(await cli(['start']));
         const file=await contained(path.resolve(root(),created.selected));
         await context.workspaceState.update('workflow',file);
+        await context.workspaceState.update('starterWorkflow',file);
         result('Starter workflow ready. Open Canvas to edit or Run workflow to test locally. No AI key or n8n connection required.');
         return;
       }
@@ -390,7 +394,7 @@ function activate(context) {
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,executionMode:executionDefaults(context.workspaceState.get('executionDefaults')).mode,nativePreview:nativePreview?{...previewSummary(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,executionMode:currentExecutionDefaults(file).mode,nativePreview:nativePreview?{...previewSummary(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;
