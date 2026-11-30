@@ -22,3 +22,20 @@ The README, Marketplace and all extension webviews use the same approved PNG. On
 ## Product descriptor
 
 **Context-aware workflow studio.** Use this concise three-word descriptor in the root and extension READMEs. Use A8N for the product and A8Nexus for the primary brand heading where appropriate. Do not substitute promotional claims for the documented capabilities.
+
+## Documentation graphics
+
+Use the existing ribbon mark unchanged. Documentation graphics use rounded panels, thin emerald-to-teal borders and system typography. Use one consistent hierarchy: category, title, stages, outputs. Show counts and results from the workflow and fixtures, not illustrative success metrics.
+
+| Role | Dark | Light |
+| --- | --- | --- |
+| Panel | #0B1424 | #F5FBF9 |
+| Surface | #111E2E | #FFFFFF |
+| Border | #25443E | #C1DBD2 |
+| Text | #EAFFFA | #12342D |
+| Muted text | #A8C3C0 | #42675E |
+| Accent | #66DCC0 | #006047 |
+| Blocked | #FFABAB | #9E3030 |
+| Review | #F5D18A | #815600 |
+
+The [workflow gallery](../examples/README.md) uses this palette. Red and amber indicate blocked and review outcomes only; labels retain meaning without color. Keep images self-contained, with descriptive alt text and a light/dark variant or media query. Motion is optional, short, and respects reduced-motion preferences. Do not animate policy status or imply live execution.
