@@ -51,8 +51,9 @@ for(const f of p.files){
  else assert.equal(await readFile(resolve(root,f.path),'utf8'),f.before);
 }
 assert.deepEqual(applicationChanges(),[]);
-const midApply=new AbortController();
-await assert.rejects(apply(root,plan,p.revision,{signal:midApply.signal,onStage:stage=>{if(stage==='file:0')midApply.abort();}}),{name:'AbortError'});
+const midApply=new AbortController(),written=[];
+await assert.rejects(apply(root,plan,p.revision,{signal:midApply.signal,onStage:stage=>{if(stage.startsWith('file:')){written.push(stage);midApply.abort();}}}),{name:'AbortError'});
+assert.deepEqual(written,['file:0']);
 assert.deepEqual(applicationChanges(),[]);
 const a=await apply(root,plan,p.revision);
 try{

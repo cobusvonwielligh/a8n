@@ -209,12 +209,20 @@ export async function applyBmiSourceWiring(root,request,revision,{signal,onWritt
   invariant(p.revision===revision,'E2943','BMI project changed since review; preview again');
   invariant(p.verification.passed,'E2941','BMI source preview did not pass project verification');
   signal?.throwIfAborted();
-  const result=await writePatch(root,revision,p.files,{onWritten,onStage,verify:async()=>{
+  const result=await writePatch(root,revision,p.files,{onWritten,onStage:async stage=>{
+   await onStage?.(stage);
+   // Stop immediately at a write boundary; never cancel the rollback steps.
+   if(stage.startsWith('file:')||stage==='written')signal?.throwIfAborted();
+  },verify:async()=>{
    signal?.throwIfAborted();
    const index=await indexProject(root),config=loadConfig(root,{files:index.files.map(f=>f.path)});
    for(const f of p.files){
     const actual=await readFile(await safeTarget(root,f.path,{exists:true}),'utf8');
     invariant(hash(actual)===f.hash.after,'E2943','BMI source changed during apply',{file:f.path});
+   }
+   for(const path of Object.keys(evidence)){
+    if(p.files.some(f=>f.path===path))continue;
+    exact(path,await readFile(await safeTarget(root,path,{exists:true}),'utf8'));
    }
    const fileNames=[...new Set([...config.fileNames,...p.files.map(f=>resolve(root,f.path))])];
    const verification=projectDiagnostics(createProject(root,new Map(),{config:{...config,fileNames}}),root);
