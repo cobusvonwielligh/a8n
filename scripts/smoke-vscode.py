@@ -121,6 +121,11 @@ def exercise_prompt(page, sidebar, workspace):
         expect(sidebar.locator("#integration-apply")).to_be_enabled()
         assert len(requests) == native_start + 1, ("first native preview", len(requests) - native_start)
         expect(sidebar.locator("#integration-files")).to_contain_text("New · src/send.workflow.ts")
+        expect(sidebar.locator("#inline-review")).to_be_visible()
+        expect(sidebar.locator("#review-totals")).to_contain_text("1 file")
+        expect(sidebar.locator("#review-file-select")).to_have_value("0")
+        expect(sidebar.locator("#review-code")).to_contain_text("services.whatsapp.sendMessage")
+        assert not (workspace / "src/send.workflow.ts").exists(), "Inline review must not write files"
         assert not (workspace / "src/send.workflow.ts").exists()
         if evidence:
             page.screenshot(path=Path(evidence) / "integration-preview.png")

@@ -150,3 +150,25 @@ test('local persistence approval uses an explicit scaffold-only action and no gr
  assert.equal(v.el('integration-graph').hidden,false);
  assert.equal(v.state().prompt,'Save BMI to database');
 });
+
+test('inline file review preserves selection during status refresh and resets on new preview',()=>{
+ const v=webview(),entries=[
+  {path:'src/a.ts',status:'new',added:1,removed:0,format:'source',excerpt:'<img onerror=alert(1)>',truncated:false},
+  {path:'src/b.ts',status:'modified',added:2,removed:1,format:'diff',excerpt:'@@ -1 +1 @@\n-old\n+new',truncated:true}];
+ const data={type:'state',nativePreview:{passed:true,inlineReview:{revision:'first',entries}}};
+ v.receive(data);
+ assert.equal(v.el('inline-review').hidden,false);
+ assert.equal(v.el('review-code').textContent,entries[0].excerpt);
+ assert.match(v.el('review-totals').textContent,/2 files · \+3/);
+ v.el('review-file-select').value='1';v.el('review-file-select').dispatchEvent(new Event('change'));
+ assert.equal(v.el('review-code').textContent,entries[1].excerpt);
+ assert.equal(v.el('review-truncated').hidden,false);
+ v.receive({...data,busy:true});
+ assert.equal(v.el('review-file-select').value,'1');
+ assert.equal(v.el('review-file-select').disabled,true);
+ v.receive({type:'state',nativePreview:{passed:true,inlineReview:{revision:'second',entries}}});
+ assert.equal(v.el('review-file-select').value,'0');
+ v.receive({type:'state',nativePreview:null});
+ assert.equal(v.el('inline-review').hidden,true);
+ assert.equal(v.el('review-code').textContent,'');
+});
