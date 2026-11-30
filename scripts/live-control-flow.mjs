@@ -17,7 +17,15 @@ try{
  const matrix=comparisonReferenceMatrix(scenarios.comparisons);
  const matrixFixtures=join(root,'comparison-fixtures.json');
  await writeFile(matrixFixtures,JSON.stringify(matrix.fixtures));
- const comparisons=await verifyRevision(matrix.workflow,matrixFixtures,join(root,'comparisons'));
+ const errorProbes=[
+  {name:'numeric-string',body:{scenario:'number.equals',value:'7'}},
+  {name:'number-in-string-comparison',body:{scenario:'string.contains',value:7}},
+  {name:'number-in-boolean-comparison',body:{scenario:'boolean.equals',value:1}},
+  {name:'missing-comparison-value',body:{scenario:'string.contains'}},
+  {name:'missing-dispatch-field',body:{value:7}}
+ ];
+ const comparisons=await verifyRevision(matrix.workflow,matrixFixtures,join(root,'comparisons'),{errorProbes});
  assert.equal(comparisons.passed,true);assert.equal(comparisons.results.length,matrix.fixtures.length);
+ assert.equal(comparisons.errorBehavior.observations.length,errorProbes.length);
  console.log(JSON.stringify({...report,composite:second,comparisons,referenceProvenance:localCli?{version:'1.119.2'}:{image}},null,2));
 }finally{await rm(root,{recursive:true,force:true});}

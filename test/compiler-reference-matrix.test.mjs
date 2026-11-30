@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { once } from 'node:events';
+import { pathToFileURL } from 'node:url';
+import { emitHttpTarget } from '../src/http-target.mjs';
 import { compile } from '../src/compiler.mjs';
 import { comparisonReferenceMatrix } from '../scripts/compiler-reference-matrix.mjs';
 
@@ -63,4 +66,41 @@ test('invalid quoted expressions fail with E1200 rather than a JSON parser excep
     const condition = workflow.nodes.find(n => n.name === 'Select 0');
     condition.parameters.conditions.conditions[0].rightValue = '={{ "number.\\u0065quals" }}';
     assert.doesNotThrow(() => compile(workflow));
+});
+
+test('actual generated HTTP server rejects malformed matrix operands and recovers after each rejection', async () => {
+    const { workflow, fixtures } = matrix();
+    const compiled = compile(workflow);
+    const directory = await mkdtemp(join(tmpdir(), 'a8n-matrix-http-'));
+    let server;
+    try {
+        await writeFile(join(directory, 'workflow.mjs'), compiled.js);
+        await writeFile(join(directory, 'server.mjs'), emitHttpTarget(compiled.manifest.route, 'runWorkflow'));
+        const { createWorkflowServer } = await import(pathToFileURL(join(directory, 'server.mjs')).href);
+        server = createWorkflowServer();
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        const url = 'http://127.0.0.1:' + server.address().port + '/' + compiled.manifest.route;
+        const post = async body => {
+            const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
+            return { status: response.status, body: await response.json() };
+        };
+        for (const body of [
+            { scenario: 'number.equals', value: '7' },
+            { scenario: 'string.contains', value: 7 },
+            { scenario: 'boolean.equals', value: 1 },
+            { scenario: 'string.contains' },
+            { value: 7 }
+        ]) {
+            assert.deepEqual(await post(body), { status: 422, body: { error: 'Input violates workflow contract' } });
+            assert.deepEqual(await post(fixtures[0].body), fixtures[0].expected);
+        }
+    } finally {
+        if (server) {
+            server.closeAllConnections();
+            await new Promise(resolve => server.close(resolve));
+        }
+        await rm(directory, { recursive: true, force: true });
+    }
 });
