@@ -277,17 +277,20 @@ function activate(context) {
     if(preview.kind!=='persistence-scaffold'&&preview.prompt!==undefined)await view?.webview.postMessage({type:'sent',prompt:preview.prompt});
     const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await vscode.window.showTextDocument(vscode.Uri.file(first));
   }
-  async function compileSelected(f){
+  async function compileSelected(f,questions=inline,ensureActive=guard){
     const target=JSON.parse(await cli(['workspace','target',f]));
     const format=vscode.workspace.getConfiguration('a8nexus').get('formatWithProjectPrettier',true)?'auto':'none';
     const file=await contained(f);
     const args=['build',file,'--format',format,'--framework',target.effective.adapter??'none'];
+    const original=await fs.readFile(file);
     let built;
     try{built=JSON.parse(await cli(args));}
     catch(error){
       if(error.recovery!=='new-output')throw error;
-      const choice=await vscode.window.showWarningMessage(error.message+' Existing files will be kept.', 'Generate in new folder');
-      if(choice!=='Generate in new folder')throw error;
+      const choice=await questions.showInformationMessage(error.message+' Existing files will be kept.', 'Generate in new folder');
+      if(choice!=='Generate in new folder'){const message='Code generation cancelled. Existing files were kept.';result(message);return message;}
+      ensureActive();saved(file);
+      if(await contained(f)!==file||!original.equals(await fs.readFile(file)))throw new Error('Workflow changed while reviewing the build recovery. Refresh and generate again.');
       // Reserve a fresh directory atomically inside the verified workflow's parent.
       const output=await fs.mkdtemp(path.join(path.dirname(file),'generated-a8n-'));
       built=JSON.parse(await cli([...args,'--out',output]));
@@ -302,6 +305,8 @@ function activate(context) {
   async function canvas(f,openRun=false){
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
     let pending=Promise.resolve(),disposed=false;
+    function ensureActive(){guard();if(disposed)throw new Error('Canvas closed. Reopen it to continue.');}
+    const questions=inlineWindow({getView:()=>disposed?undefined:panel,focus:()=>panel.reveal(),guard:ensureActive});
     const post=m=>panel.webview.postMessage(m);
     let lastEdit,initial=true;
     const showGraph = graph => {
@@ -323,7 +328,7 @@ function activate(context) {
         await post({ type: 'status', text: 'Last canvas edit undone.' });
       }
       else if(m.action==='open'){const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');if(target.origin!==configured.origin)throw new Error('Editor origin does not match configured sandbox.');await vscode.env.openExternal(await vscode.env.asExternalUri(vscode.Uri.parse(url)));}
-      else if(m.action==='build'){const message=await compileSelected(f);await post({type:'buildResult',text:message});}
+      else if(m.action==='build'){const message=await compileSelected(f,questions,ensureActive);if(!disposed)await post({type:'buildResult',text:message});}
     }catch(e){if(!disposed)await post({type:'error',action:m.action,request:m.request,code:e.code,message:e.message});}}
     const runningActions=new Set();
     async function handleExecution(m){
@@ -340,8 +345,9 @@ function activate(context) {
         else if(m.action==='execInspect'||m.action==='execStop'){
           if(typeof m.id!=='string'||!m.id||m.id.length>200)throw new Error('Select a valid execution.');
           if(m.action==='execStop'){
-            const approved=await vscode.window.showWarningMessage('Request cancellation of n8n execution #'+m.id+'? Completed side effects are not undone.','Stop execution');
+            const approved=await questions.showInformationMessage('Request cancellation of n8n execution #'+m.id+'? Completed side effects are not undone.','Stop execution');
             if(approved!=='Stop execution'){if(!disposed)await post({type:'execStopResult',result:{stopRequested:false}});return;}
+            ensureActive();saved(f);await contained(f);
           }
           response=await cli(['n8n',m.action==='execStop'?'stop':'execution',f,'--id',m.id,...(m.action==='execStop'?['--yes']:[])]);
         }else return;
@@ -349,8 +355,9 @@ function activate(context) {
       }catch(error){if(!disposed)await post({type:'execError',action:m.action,message:error.message});}
       finally{runningActions.delete(m.action);}
     }
-    const sub=panel.webview.onDidReceiveMessage(m=>{if(m&&['execRun','execList','execInspect','execStop'].includes(m.action)){void handleExecution(m);return;}pending=pending.then(()=>handle(m),()=>handle(m));});
-    panel.onDidDispose(()=>{disposed=true;sub.dispose();});
+    const sub=panel.webview.onDidReceiveMessage(m=>{if(questions.handle(panel,m))return;if(m&&['execRun','execList','execInspect','execStop'].includes(m.action)){void handleExecution(m);return;}pending=pending.then(()=>handle(m),()=>handle(m));});
+    panel.onDidChangeViewState(()=>{if(!panel.visible)questions.dispose(panel);});
+    panel.onDidDispose(()=>{disposed=true;questions.dispose(panel);sub.dispose();});
     panel.webview.html=renderCanvas();
   }
   async function sendTarget(v,settings){
@@ -457,7 +464,7 @@ function activate(context) {
     v.onDidDispose(()=>{inline.dispose(v);if(view===v)view=undefined;});
     v.onDidChangeVisibility(()=>{if(!v.visible)inline.dispose(v);});
     v.webview.onDidReceiveMessage(async m=>{
-      if(!m || typeof m!=='object')return;
+      if(!m || typeof m!=='object'||view!==v)return;
       if(inline.handle(v,m))return;
       if(m.action==='ready'){
         inline.ready(v);

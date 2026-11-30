@@ -679,6 +679,43 @@ console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount
         shutil.copy(generated, directory / generated.name)
         shutil.copy(file, directory / "edited-workflow.json")
     print("The canvas-compiled module returned totals 1200 and 1350 for inputs 1200 and 1500.")
+    # A real modified generated artifact must trigger inline recovery, never overwrite.
+    original_generated = generated.read_bytes()
+    modified = original_generated + b"\n// user-owned modification\n"
+    generated.write_bytes(modified)
+    old_manifest = manifest.read_bytes()
+    before_dirs = set(workspace.glob("generated-a8n-*"))
+    sidebar = webview(page, "#prompt")
+    sidebar.locator('button[data-action="canvas"]').click()
+    canvas = webview(page, "#nodes")
+    expect(canvas.locator("#build")).to_be_enabled()
+    canvas.locator("#build").click()
+    question = canvas.locator("#canvas-question")
+    expect(question).to_be_visible(timeout=30000)
+    expect(question).to_contain_text("Existing files will be kept")
+    expect(page.locator(".notifications-toasts").get_by_text("Generate in new folder")).to_have_count(0)
+    question.locator("#canvas-question-cancel").click()
+    expect(canvas.locator("#status")).to_contain_text("Code generation cancelled")
+    expect(canvas.locator("#build")).to_be_enabled()
+    assert generated.read_bytes() == modified and manifest.read_bytes() == old_manifest
+    assert set(workspace.glob("generated-a8n-*")) == before_dirs
+    canvas.locator("#build").click()
+    expect(question).to_be_visible(timeout=30000)
+    question.get_by_role("button",name="Generate in new folder").click()
+    deadline = time.monotonic() + 30
+    while True:
+        new_dirs = set(workspace.glob("generated-a8n-*")) - before_dirs
+        if len(new_dirs) == 1:
+            recovered = next(iter(new_dirs))
+            if (recovered / "manifest.json").exists():
+                break
+        assert time.monotonic() < deadline, "Approved recovery did not produce a new build"
+        time.sleep(0.1)
+    assert generated.read_bytes() == modified and manifest.read_bytes() == old_manifest
+    recovered_runner = runner.replace("./generated/", "./" + recovered.name + "/")
+    assert json.loads(subprocess.check_output(["node","--input-type=module","-e",recovered_runner],cwd=workspace,text=True)) == expected
+    generated.write_bytes(original_generated)
+    print("Installed VSIX: build conflict, inline cancellation and safe new-folder retry verified.")
 
 
 def exercise_native_graph(page, workspace):

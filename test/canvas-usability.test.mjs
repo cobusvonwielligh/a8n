@@ -86,3 +86,21 @@ test('visual comparison choices match compiler-supported operations for every op
  assert.equal(unknown.choices,null);
  assert.equal(unknown.value,'custom');
 });
+
+test('canvas confirmation routes only explicit opaque answers, rejects stale closes and supports keyboard cancel',()=>{
+ const sent=[],elements=new Map();
+ function node(){return Object.assign(new EventTarget(),{hidden:true,disabled:false,textContent:'',children:[],focus(){this.focused=true;},replaceChildren(...children){this.children=children;},querySelectorAll(){return this.children;}});}
+ const doc={activeElement:node(),getElementById(id){if(!elements.has(id))elements.set(id,node());return elements.get(id);},createElement:node};
+ const receive=canvas.bindCanvasQuestions({postMessage:m=>sent.push(m)},doc),el=id=>doc.getElementById(id);
+ assert.equal(receive({type:'graph'}),false);
+ receive({type:'inlineQuestion',id:'a',kind:'choice',title:'Confirm',prompt:'Remote stop',choices:[{id:'0',label:'Stop execution'}]});
+ assert.equal(el('canvas-question').hidden,false);assert.equal(el('canvas-question-title').focused,true);
+ receive({type:'inlineClose',id:'stale'});assert.equal(el('canvas-question').hidden,false);
+ el('canvas-question').dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{key:'Escape'}));
+ assert.deepEqual(sent,[{action:'inlineCancel',id:'a'}]);el('canvas-question-choices').children[0].dispatchEvent(new Event('click'));assert.equal(sent.length,1);
+ receive({type:'inlineClose',id:'a'});assert.equal(el('canvas-question').hidden,true);assert.equal(doc.activeElement.focused,true);
+ receive({type:'inlineQuestion',id:'b',kind:'choice',title:'Confirm',prompt:'New folder',choices:[{id:'7',label:'Generate in new folder'}]});
+ el('canvas-question-choices').children[0].dispatchEvent(new Event('click'));assert.deepEqual(sent.at(-1),{action:'inlineAnswer',id:'b',value:'7'});
+ receive({type:'inlineError',id:'b',message:'Try again'});assert.equal(el('canvas-question-cancel').disabled,false);assert.equal(el('canvas-question-error').textContent,'Try again');
+ receive({type:'inlineClose',id:'b'});assert.equal(el('canvas-question-choices').children.length,0);
+});
