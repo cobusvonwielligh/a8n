@@ -115,3 +115,16 @@ test('canvas confirmation never reuses an old choice and restores focus after a 
  ask('old');const stale=doc.getElementById('canvas-question-choices').children[0];ask('new');stale.dispatchEvent(new Event('click'));assert.equal(sent.length,0);
  receive({type:'inlineClose',id:'new'});assert.equal(trigger.focused,undefined);trigger.disabled=false;receive.restoreFocus();assert.equal(trigger.focused,true);
 });
+
+test('canvas remembers the initiating control before a browser can blur its disabled button',()=>{
+ const sent=[],elements=new Map();
+ function node(){return Object.assign(new EventTarget(),{hidden:true,disabled:false,children:[],focus(){this.focused=true;},replaceChildren(...children){this.children=children;},querySelectorAll(){return this.children;}});}
+ const trigger=node(),body=node(),doc={activeElement:trigger,getElementById(id){if(!elements.has(id))elements.set(id,node());return elements.get(id);},createElement:node};
+ const receive=canvas.bindCanvasQuestions({postMessage:m=>sent.push(m)},doc);
+ receive.rememberFocus(trigger);trigger.disabled=true;doc.activeElement=body;
+ receive({type:'inlineQuestion',id:'build',kind:'choice',title:'Confirm',choices:[{id:'0',label:'Generate in new folder'}]});
+ doc.getElementById('canvas-question-cancel').dispatchEvent(new Event('click'));
+ assert.deepEqual(sent,[{action:'inlineCancel',id:'build'}]);receive({type:'inlineClose',id:'build'});
+ assert.equal(body.focused,undefined);assert.equal(trigger.focused,undefined);
+ trigger.disabled=false;receive.restoreFocus();assert.equal(trigger.focused,true);
+});

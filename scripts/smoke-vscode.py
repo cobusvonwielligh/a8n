@@ -20,13 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/discount/workflow.json"
 
 
-def webview(page, selector):
+def webview(page, selector, title=None):
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         for frame in page.frames:
             try:
                 if frame.locator(selector).count() and frame.locator(selector).first.is_visible():
-                    return frame
+                    if title is None or (frame.locator('#title').count() and frame.locator('#title').text_content() == title):
+                        return frame
             except Error as error:
                 if "Frame was detached" not in str(error):
                     raise
@@ -687,16 +688,19 @@ console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount
     before_dirs = set(workspace.glob("generated-a8n-*"))
     sidebar = webview(page, "#prompt")
     sidebar.locator('button[data-action="canvas"]').click()
-    canvas = webview(page, "#nodes")
+    canvas = webview(page, "#build", title=json.loads(file.read_text())["name"])
     expect(canvas.locator("#build")).to_be_enabled()
     canvas.locator("#build").click()
     question = canvas.locator("#canvas-question")
     expect(question).to_be_visible(timeout=30000)
     expect(question).to_contain_text("Existing files will be kept")
     expect(page.locator(".notifications-toasts").get_by_text("Generate in new folder")).to_have_count(0)
-    question.locator("#canvas-question-cancel").click()
+    expect(page.locator(".monaco-dialog-box:visible")).to_have_count(0)
+    expect(question.locator("#canvas-question-title")).to_be_focused()
+    question.locator("#canvas-question-title").press("Escape")
     expect(canvas.locator("#status")).to_contain_text("Code generation cancelled")
     expect(canvas.locator("#build")).to_be_enabled()
+    expect(canvas.locator("#build")).to_be_focused()
     assert generated.read_bytes() == modified and manifest.read_bytes() == old_manifest
     assert set(workspace.glob("generated-a8n-*")) == before_dirs
     canvas.locator("#build").click()
@@ -917,7 +921,7 @@ def exercise_inline_credentials(page, workspace):
         original = adopted.read_bytes()
         assert not posts, "Adoption must be remote read-only"
         sidebar.locator('button[data-action="run"]').click()
-        canvas = webview(page, "#nodes")
+        canvas = webview(page, "#build", title="Smoke remote")
         expect(canvas.locator("#title")).to_have_text("Smoke remote")
         canvas.locator("#exec-mode").select_option("remote")
         expect(canvas.locator('#exec-select option[value="smoke-run"]')).to_have_count(1, timeout=30000)
@@ -931,9 +935,16 @@ def exercise_inline_credentials(page, workspace):
         expect(question).to_contain_text("smoke-run")
         expect(native_picker).not_to_be_visible()
         expect(page.locator(".notifications-toasts").get_by_text("Stop execution")).to_have_count(0)
+        expect(page.locator(".monaco-dialog-box:visible")).to_have_count(0)
+        expect(canvas.locator("#exec-mode")).to_be_disabled()
+        expect(canvas.locator("#exec-select")).to_be_disabled()
+        expect(canvas.locator("#build")).to_be_disabled()
         question.locator("#canvas-question-cancel").click()
         expect(canvas.locator("#exec-state")).to_have_text("Stop not requested")
         expect(stop).to_be_enabled()
+        expect(stop).to_be_focused()
+        expect(canvas.locator("#exec-mode")).to_be_enabled()
+        expect(canvas.locator("#exec-select")).to_be_enabled()
         assert not posts and adopted.read_bytes() == original
         stop.click()
         expect(question).to_be_visible()
