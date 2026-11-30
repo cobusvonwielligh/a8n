@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import canvas from '../extensions/vscode/canvas.cjs';
+import nativeCanvas from '../extensions/vscode/native-canvas.cjs';
 import {conditionCatalog} from '../src/node-capabilities.mjs';
 test('simple execution fields reflect actual sample keys and scalar types only',()=>{
  assert.deepEqual(canvas.scalarEntries({amount:1500,enabled:false,name:'order'}),[['amount',1500],['enabled',false],['name','order']]);
@@ -127,4 +128,14 @@ test('canvas remembers the initiating control before a browser can blur its disa
  assert.deepEqual(sent,[{action:'inlineCancel',id:'build'}]);receive({type:'inlineClose',id:'build'});
  assert.equal(body.focused,undefined);assert.equal(trigger.focused,undefined);
  trigger.disabled=false;receive.restoreFocus();assert.equal(trigger.focused,true);
+});
+
+test('native graph shares the accessible split implementation without changing graph editing',()=>{
+ const html=nativeCanvas.renderNativeCanvas();
+ assert.match(html,/id="inspector-divider" role="separator" tabindex="0"/);
+ assert.match(html,/aria-orientation="vertical" aria-controls="inspector"/);
+ assert.match(html,/grid-template-columns:minmax\(0,1fr\) 12px minmax\(0,var\(--inspector-width,320px\)\)/);
+ const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+ assert.ok(script.includes(canvas.bindInspectorResize.toString()));
+ assert.doesNotThrow(()=>new vm.Script(script));
 });

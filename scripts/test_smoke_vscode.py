@@ -30,6 +30,17 @@ class WebviewTest(unittest.TestCase):
                 self.assertIs(smoke_vscode.webview(page, "#prompt"), new_frame)
                 page.wait_for_timeout.assert_called_once_with(100)
 
+    def test_title_disambiguates_multiple_visible_canvases(self):
+        wrong, correct = MagicMock(), MagicMock()
+        for frame, title in ((wrong, "Other"), (correct, "Wanted")):
+            frame.locator.return_value.count.return_value = 1
+            frame.locator.return_value.first.is_visible.return_value = True
+            frame.locator.return_value.text_content.return_value = title
+        page = MagicMock()
+        page.frames = [wrong, correct]
+        self.assertIs(smoke_vscode.webview(page, "#build", title="Wanted"), correct)
+
+
     def test_other_playwright_errors_are_not_hidden(self):
         frame = MagicMock()
         frame.locator.return_value.count.side_effect = Error("Invalid selector")

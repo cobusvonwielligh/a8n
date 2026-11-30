@@ -184,6 +184,60 @@ def exercise_prompt(page, sidebar, workspace):
         file.write_bytes(original)
 
 
+def exercise_inspector_resize(page, canvas, evidence_name):
+    """Mandatory installed-webview resize proof; no skip for a narrow editor."""
+    viewport = page.evaluate("({width:innerWidth,height:innerHeight})")
+    select = canvas.locator("#nodes")
+    selected = select.input_value()
+    divider = canvas.locator("#inspector-divider")
+    evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
+    try:
+        page.set_viewport_size({"width": 2000, "height": 1100})
+        expect(divider).to_be_visible(timeout=15000)
+        divider.focus()
+        divider.press("Home")
+        minimum = int(divider.get_attribute("aria-valuemin"))
+        maximum = int(divider.get_attribute("aria-valuemax"))
+        assert maximum >= minimum + 64, "Wide layout must provide a usable resize range"
+        expect(divider).to_have_attribute("aria-valuenow", str(minimum))
+        divider.press("ArrowLeft")
+        expect(divider).to_have_attribute("aria-valuenow", str(minimum + 16))
+        box = divider.bounding_box()
+        assert box and box["height"] > 0
+        x, y = box["x"] + box["width"] / 2, box["y"] + min(30, box["height"] / 2)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        try:
+            page.mouse.move(x - 40, y, steps=5)
+        finally:
+            page.mouse.up()
+        expect(divider).to_have_attribute("aria-valuenow", str(minimum + 56))
+        assert select.input_value() == selected
+        if evidence:
+            page.screenshot(path=Path(evidence) / (evidence_name + "-wide.png"))
+        page.set_viewport_size({"width": 760, "height": 850})
+        expect(divider).to_be_hidden(timeout=15000)
+        assert canvas.evaluate("innerWidth <= 650")
+        bounds = canvas.evaluate("""() => {
+          const graph=document.querySelector('main > section').getBoundingClientRect();
+          const panel=document.getElementById('inspector').getBoundingClientRect();
+          return {stacked:panel.top>=graph.bottom-1,
+                  overflow:document.documentElement.scrollWidth>innerWidth+1};
+        }""")
+        assert bounds["stacked"] and not bounds["overflow"], bounds
+        assert select.input_value() == selected
+        if evidence:
+            page.screenshot(path=Path(evidence) / (evidence_name + "-narrow.png"))
+        page.set_viewport_size({"width": 2000, "height": 1100})
+        expect(divider).to_be_visible(timeout=15000)
+        expect(divider).to_have_attribute("aria-valuenow", str(minimum + 56))
+        assert select.input_value() == selected
+        divider.dblclick()
+        expect(divider).to_have_attribute("aria-valuenow", str(min(maximum, max(minimum, 320))))
+    finally:
+        page.set_viewport_size(viewport)
+
+
 def exercise(page, workspace):
     sidebar = webview(page, "#prompt")
     starter = sidebar.locator('button[data-action="start"]')
@@ -392,19 +446,8 @@ def exercise(page, workspace):
     toggle.click()
     expect(toggle).to_have_attribute('aria-expanded','true')
     expect(save).to_be_enabled()
-    # Keyboard-accessible splitter is exercised in a real installed webview.
-    divider = canvas.locator('#inspector-divider')
-    if divider.is_visible():
-        width = int(divider.get_attribute('aria-valuenow'))
-        maximum = int(divider.get_attribute('aria-valuemax'))
-        minimum = int(divider.get_attribute('aria-valuemin'))
-        divider.focus()
-        divider.press('ArrowLeft' if width < maximum else 'ArrowRight')
-        expected = min(maximum, width + 16) if width < maximum else max(minimum, width - 16)
-        expect(divider).to_have_attribute('aria-valuenow', str(expected))
-        assert select.input_value() == start['id']
-        divider.dblclick()
-        expect(divider).to_have_attribute('aria-valuenow', str(min(maximum, max(minimum, 320))))
+    exercise_inspector_resize(page, canvas, "standalone-inspector")
+    assert select.input_value() == start['id']
     edges=canvas.locator('.edge').evaluate_all("edges => edges.map(e=>e.getAttribute('d'))")
     assert edges and all(' C ' in e and ' H ' not in e for e in edges), edges
     expect(canvas.locator('.node-glyph')).to_have_count(6)
@@ -779,6 +822,7 @@ def exercise_native_graph(page, workspace):
         expect(canvas.locator("#title")).to_have_text("OrderWorkflow")
         expect(canvas.locator(".node")).to_have_count(6)
         canvas.locator("#nodes").select_option("priced")
+        exercise_inspector_resize(page, canvas, "native-inspector")
         method = canvas.get_by_label("Method", exact=True)
         method.fill("nonexistentMethod")
         method.press("Tab")
