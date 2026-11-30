@@ -12,11 +12,11 @@ function integrationFiles(preview){
 }
 function previewSummary(preview){
  const files=integrationFiles(preview);
- return {file:files[0]?.path??preview.plan?.file,files:files.map(({path,status})=>({path,status})),steps:(preview.plan?.steps??[]).map(s=>[s.service,s.method].filter(Boolean).join('.')),passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
+ return {file:files[0]?.path??preview.plan?.file,files:files.map(({path,status})=>({path,status})),steps:preview.kind==='persistence-scaffold'?['Browser-local IndexedDB database and observable store','No hosted database, source wiring or data migration','Apply installs new infrastructure files only']:(preview.plan?.steps??[]).map(s=>[s.service,s.method].filter(Boolean).join('.')),...(preview.kind==='persistence-scaffold'?{kind:preview.kind}:{}),passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
 }
 function reviewText(preview){
  const files=integrationFiles(preview);
- if(files.length===1&&files[0].status==='new')return {language:'typescript',content:files[0].after};
+ if(files.length===1&&files[0].status==='new')return {language:/\.(?:js|mjs|cjs)$/.test(files[0].path)?'javascript':'typescript',content:files[0].after};
  // Show complete old/new content when the engine does not supply a unified diff.
  if(!files.length)return {language:'plaintext',content:'No pending file changes. Edit the graph to create a new reviewed revision.'};
  const content=files.map(f=>f.diff||['--- '+(f.status==='new'?'/dev/null':f.path),'+++ '+f.path,...(f.before??'').split('\n').map(l=>'-'+l),...f.after.split('\n').map(l=>'+'+l)].join('\n')).join('\n\n');
@@ -25,6 +25,7 @@ function reviewText(preview){
 function applySummary(applied,preview){
  if(applied.rolledBack===true)return 'Integration rolled back. No successful application reported.';
  const count=integrationFiles(preview).length;
+ if(preview.kind==='persistence-scaffold')return 'Local persistence scaffold installed: '+count+' reviewed files · application wiring still required'+(applied.backup?' · backup retained':'');
  return count===1&&typeof applied.file==='string'?'Integration created: '+applied.file:'Integration applied: '+count+' reviewed files'+(applied.backup?' · backup retained':'');
 }
 module.exports={integrationFiles,previewSummary,reviewText,applySummary};

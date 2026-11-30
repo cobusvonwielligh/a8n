@@ -93,3 +93,38 @@ test('JavaScript BMI workflow emits checked runnable JS, preserves failure order
  assert.equal(invalid.verification.passed,false);
  assert.ok(invalid.diagnostics.some(d=>d.code==='UNTYPED_ARGUMENT'));
 });
+
+test('composer planner offers reviewed local-only scaffold without inventing a hosted database',async t=>{
+ const root=await fixture(t),target={...defaultTarget(),adapter:'react',language:'typescript'};
+ await put(root,'package.json',JSON.stringify({dependencies:{react:'16.11.0','react-scripts':'3.1.1',typescript:'3.5.3'}}));
+ await put(root,'tsconfig.json',JSON.stringify({compilerOptions:{target:'ES5',lib:['DOM','ES2015'],strict:true,types:[],module:'esnext'},include:['src']}));
+ await put(root,'src/types.ts','export interface BmiEntry {id:string;bmi:string;weight:string;height:string;date:string;}');
+ await put(root,'workflow.json','{"name":"unchanged"}');
+ const scaffold={version:1,kind:'indexeddb',anchor:'src/types.ts',language:'typescript',namespace:'bmi-calculator',collection:'entries'};
+ let attempts=0;
+ const provider={complete:async(system,user)=>{
+  attempts++;const req=JSON.parse(user);
+  assert.match(system,/explicit browser-local persistence only/);
+  assert.ok(req.context.items.some(f=>f.path===scaffold.anchor));
+  return JSON.stringify({scaffold});
+ }};
+ const p=await planNative(provider,root,prompt,{target,requiredFramework:'react',offerPersistence:true});
+ assert.equal(attempts,1);
+ assert.equal(p.kind,'persistence-scaffold');assert.equal(p.semantics.remote,false);
+ assert.equal(p.verification.passed,true);
+ assert.deepEqual(p.files.map(f=>f.path),['src/a8n-entries-store.ts']);
+ await assert.rejects(access(join(root,p.files[0].path)),{code:'ENOENT'});
+ const a=await import('../src/persistence-scaffold.mjs');
+ await a.applyPersistenceScaffold(root,p.plan,p.revision);
+ assert.equal(await readFile(join(root,p.files[0].path),'utf8'),p.files[0].after);
+ assert.equal(await readFile(join(root,'workflow.json'),'utf8'),'{"name":"unchanged"}');
+ await rollbackNative(root,p.revision);
+ await assert.rejects(access(join(root,p.files[0].path)),{code:'ENOENT'});
+ for(const requirement of [prompt+' on hosted PostgreSQL',prompt+' in a remote database']){
+  await assert.rejects(planNative({complete:async(system)=>{
+   assert.doesNotMatch(system,/explicit browser-local persistence only/);
+   return JSON.stringify({scaffold});
+  }},root,requirement,{target,requiredFramework:'react',offerPersistence:true}),{code:'E2940'});
+ }
+ await assert.rejects(planNative({complete:async()=>JSON.stringify({scaffold:{...scaffold,anchor:'src/unknown.ts'}})},root,prompt,{target,requiredFramework:'react',offerPersistence:true}),{code:'E2940'});
+});

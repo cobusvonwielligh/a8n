@@ -194,7 +194,7 @@ function activate(context) {
     integrationFiles(preview);nativePreview={...preview,prompt:draft};
     if(!preview.verification.passed){result('Native integration failed typechecking · '+preview.verification.total+' diagnostics. No files changed.');return;}
     recordProgress('Native integration passed project typechecking.');
-    result('Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
+    result(preview.kind==='persistence-scaffold'?'Browser-local database/store proposal. Review and approve the scaffold only; existing application code is not wired.':'Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
     if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus');
   }
   async function nativeCanvas(){
@@ -246,17 +246,17 @@ function activate(context) {
       nativePreview={...response.preview,update:true};await nativeCanvas();result('Native source graph loaded. Validate edits and review changes before applying.');return;
     }
     if(!nativePreview)return;
-    if(name==='integrationGraph'){await nativeCanvas();return;}
+    if(name==='integrationGraph'){if(nativePreview.kind!=='persistence-scaffold')await nativeCanvas();return;}
     if(name==='integrationDiscard'){if(nativePreview.plan.version===2&&!nativePreview.update)await cli(['integration','discard','--stdin'],{},JSON.stringify({revision:nativePreview.revision}));nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
     if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument(reviewText(nativePreview));await vscode.window.showTextDocument(doc,{preview:true});return;}
     if(name!=='integrationApply'||!nativePreview.verification.passed||(nativePreview.update&&!nativePreview.files.length))return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before applying the integration.');
     const preview=nativePreview;
-    const applied=JSON.parse(await cli(['integration',preview.update?'update':'apply','--stdin','--yes'],{},JSON.stringify({plan:preview.plan,revision:preview.revision})));
+    const applied=JSON.parse(await cli(['integration',preview.kind==='persistence-scaffold'?'persistence-apply':preview.update?'update':'apply','--stdin','--yes'],{},JSON.stringify({plan:preview.plan,revision:preview.revision})));
     nativePreview=undefined;result(applySummary(applied,preview));
     if(applied.rolledBack===true)return;
-    if(preview.plan.version===2&&applied.backup&&/^[0-9a-f]{64}$/.test(applied.revision??''))lastApplied={revision:applied.revision,count:integrationFiles(preview).length};
-    if(preview.prompt!==undefined)await view?.webview.postMessage({type:'sent',prompt:preview.prompt});
+    if((preview.kind==='persistence-scaffold'||preview.plan.version===2)&&applied.backup&&/^[0-9a-f]{64}$/.test(applied.revision??''))lastApplied={revision:applied.revision,count:integrationFiles(preview).length};
+    if(preview.kind!=='persistence-scaffold'&&preview.prompt!==undefined)await view?.webview.postMessage({type:'sent',prompt:preview.prompt});
     const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await vscode.window.showTextDocument(vscode.Uri.file(first));
   }
   async function compileSelected(f){

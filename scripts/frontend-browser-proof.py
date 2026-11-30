@@ -444,7 +444,29 @@ for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
             return {id:value.id,bmi:value.bmi};
           };
           const a=createLocalRecordStore(decode), b=createLocalRecordStore(decode);
-          await a.load();
+          const first=await a.initialize([{id:'legacy',bmi:20}]);
+          if(first.length!==1 || first[0].id!=='legacy') throw Error('legacy import failed');
+          const second=await b.initialize([{id:'other',bmi:21}]);
+          if(JSON.stringify(second)!==JSON.stringify(first)) throw Error('legacy import overwrote database');
+          await a.remove('legacy');
+          if((await b.initialize([{id:'legacy',bmi:20}])).length!==0) throw Error('deleted legacy data resurrected');
+          // Both instances now see an empty committed snapshot. One wins a
+          // compare-and-replace; the other must reject, not lose the winner.
+          const attempts=await Promise.allSettled([
+            a.replaceIfUnchanged([], [{id:'first',bmi:22}]),
+            b.replaceIfUnchanged([], [{id:'second',bmi:24}])
+          ]);
+          if(attempts.filter(x=>x.status==='fulfilled').length!==1 ||
+             attempts.filter(x=>x.status==='rejected').length!==1) throw Error('compare-and-replace was not atomic');
+          const winner=await a.load();
+          if(winner.length!==1 || !['first','second'].includes(winner[0].id)) throw Error('concurrent replacement lost records');
+          const oldSnapshot=JSON.stringify(b.getSnapshot());
+          let conflict=false;
+          try {await b.replaceIfUnchanged([], []);} catch(e){conflict=/reload before retrying/.test(String(e));}
+          if(!conflict || JSON.stringify(b.getSnapshot())!==oldSnapshot ||
+             JSON.stringify(await a.load())!==JSON.stringify(winner)) throw Error('conflict changed state');
+          await a.replaceIfUnchanged(winner, []);
+          if((await b.initialize([{id:'legacy',bmi:20}])).length!==0) throw Error('empty committed snapshot not respected');
           let notifications=0;
           const stop=a.subscribe(()=>notifications++);
           a.subscribe(()=>{throw Error('observer failed');});
@@ -467,7 +489,7 @@ for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
           rejected=false;
           try {await bad.remove('a');} catch {rejected=true;}
           if(!rejected || JSON.stringify(await a.load())!==before) throw Error('abort changed committed data');
-          await a.replaceAll([{id:'z',bmi:23.4},{id:'a',bmi:22}]);
+          await a.replaceIfUnchanged(a.getSnapshot(),[{id:'z',bmi:23.4},{id:'a',bmi:22}]);
           await a.remove('a');
           await a.save({id:'q',bmi:25});
           stop();
@@ -482,5 +504,6 @@ for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
         }""", {"url": url, "extension": extension})
         assert recovered == outcome, recovered
         results.append({"language": extension, "indexedDB": True, "reload": True,
-                        "concurrency": True, "abortPreservesData": True, "store": True})
+                        "concurrency": True, "abortPreservesData": True, "store": True,
+                        "initializeOnce": True, "compareAndReplace": True})
     report["localPersistence"] = results
