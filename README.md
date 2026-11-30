@@ -88,6 +88,10 @@ a8n build workflow.json
 
 The starter never replaces an existing workflow. To use an existing file, run `a8n workspace select workflow.json`.
 
+<p align="center"><img src="docs/assets/discount-replay.svg" width="840" alt="Recorded candidate results: input 1200, discount 0, total 1200; input 1500, discount 150, total 1350. Both match acceptance fixtures."></p>
+
+Try the [discount example](examples/discount). The preview shows recorded results, not live execution.
+
 ## How it works
 
 Compile a supported visual graph to standalone JS/TS, or plan typed orchestration against existing repository contracts and review changes before applying them. Automatic application wiring remains a v0.5.0 release goal.
