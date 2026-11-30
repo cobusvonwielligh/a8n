@@ -24,3 +24,17 @@ test('legacy integration review omits the scaffold discriminator entirely',()=>{
  assert.equal(Object.hasOwn(summary,'kind'),false);
  assert.equal(Object.hasOwn(review.previewSummary(multi),'kind'),false);
 });
+
+test('inline review is bounded, counts real hunks and retains full review separately',()=>{
+ const big='x'.repeat(100000);
+ const p={...multi,revision:'revision1',files:[{path:'src/workflow.ts',status:'new',after:'a\nb\n'},{path:'src/old.ts',status:'modified',before:'old',after:'new',diff:'--- a/src/old.ts\n+++ b/src/old.ts\n@@ -1 +1 @@\n-old\n+new\n'},{path:'src/large.ts',status:'new',after:big}]};
+ const result=review.inlineReview(p);
+ assert.equal(result.revision,'revision1');
+ assert.deepEqual(result.entries.map(({added,removed})=>[added,removed]),[[2,0],[1,1],[1,0]]);
+ assert.equal(result.entries[2].truncated,true);
+ assert.equal(result.entries[2].excerpt.length,8000);
+ assert.equal(review.reviewText(p).content.includes(big),true);
+ assert.equal(review.inlineReview(p),result);
+ const many={...p,files:Array.from({length:20},(_,i)=>({path:'src/file'+i+'.ts',status:'new',after:big}))};
+ assert.ok(review.inlineReview(many).entries.reduce((n,f)=>n+f.excerpt.length,0)<=64000);
+});

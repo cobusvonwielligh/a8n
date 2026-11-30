@@ -113,3 +113,28 @@ test('CLI requires explicit approval and applies the reviewed scaffold revision'
  assert.equal(rolled.status,0,rolled.stderr);
  for(const f of p.files)await assert.rejects(access(join(root,f.path)),{code:'ENOENT'});
 });
+
+test('optional React scaffold generates a typed binding in the same reviewed transaction',async t=>{
+ const {root,plan}=await fixture(t);
+ const request={...plan,binding:'react'};
+ await assert.rejects(preview(root,request),{code:'E2941'});
+ await writeFile(join(root,'package.json'),JSON.stringify({dependencies:{react:'16.11.0'}}));
+ // Minimal declaration fixture for compile-time verification; real React and
+ // IndexedDB execution are checked separately in the Chromium proof.
+ await mkdir(join(root,'node_modules','react'),{recursive:true});
+ await writeFile(join(root,'node_modules','react','package.json'),'{"types":"index.d.ts"}');
+ await writeFile(join(root,'node_modules','react','index.d.ts'),[
+ 'export function useState<T>(initial:T|(()=>T)):[T,(value:T|((previous:T)=>T))=>void];',
+ 'export function useRef<T>(value:T):{current:T};',
+ 'export function useEffect(action:()=>void|(()=>void),deps:ReadonlyArray<unknown>):void;'
+ ].join('\n'));
+ await writeFile(join(root,'tsconfig.json'),JSON.stringify({compilerOptions:{target:'ES5',module:'ESNext',moduleResolution:'node',lib:['DOM','ES2015'],strict:true,types:[]},include:['src']}));
+ const p=await preview(root,request);
+ assert.equal(p.verification.passed,true,JSON.stringify(p.verification));
+ assert.deepEqual(p.files.map(f=>f.path),['src/a8n-entries-store.ts','src/a8n-entries-react.ts']);
+ assert.match(p.files[1].after,/useLocalRecords/);
+ const a=await apply(root,request,p.revision);
+ assert.equal(a.verification.passed,true);
+ await rollbackNative(root,p.revision);
+ for(const f of p.files)await assert.rejects(access(join(root,f.path)),{code:'ENOENT'});
+});

@@ -50,3 +50,16 @@ test('inspector width remains bounded and avoids starving the graph',()=>{
  assert.match(html,/new ResizeObserver\(layout\)/);
  assert.match(html,/api\.setState\(\{\.\.\.api\.getState\(\),inspectorWidth:preferred\}\)/);
 });
+
+test('node data inspector labels sample, remote output and stale or unavailable trace truthfully',()=>{
+ const start={name:'Webhook',type:'n8n-nodes-base.webhook'},end={name:'Return',type:'n8n-nodes-base.respondToWebhook'};
+ const graph={revision:'a',edges:[{source:'Webhook',target:'Return',type:'main',output:0,input:0}]};
+ assert.deepEqual(canvas.nodeDataView(graph,start,null,{amount:10}).input,{label:'Sample webhook body · not executed input',value:{amount:10}});
+ assert.match(canvas.nodeDataView(graph,end,{mode:'local',revision:'a'},{}).output.label,/trace not captured/);
+ const execution={mode:'remote',revision:'a',nodes:[{name:'Return',status:'success',output:{kind:'recorded',value:[[{json:{ok:true}}]]}}]};
+ assert.deepEqual(canvas.nodeDataView(graph,end,execution,{}).output.value,[[{json:{ok:true}}]]);
+ assert.equal(canvas.nodeDataView(graph,start,execution,{}).output.value,null);
+ assert.match(canvas.nodeDataView({...graph,revision:'b'},end,execution,{}).output.label,/Workflow changed/);
+ assert.equal(canvas.nodeDataView(graph,end,execution,{}).input.value[0].node,'Webhook');
+ assert.match(canvas.renderCanvas(),/id="node-data"/);
+});
