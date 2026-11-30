@@ -30,6 +30,6 @@ test('extension manifest retains approved Marketplace and activity-bar icon refe
 });
 
 test('repository and Marketplace-facing READMEs retain approved artwork references', () => {
-  assert.match(read('README.md').toString('utf8'), /<img\b[^>]*\bsrc=["']extensions\/vscode\/marketplace-icon\.png["']/i);
-  assert.match(read('extensions/vscode/README.md').toString('utf8'), /<img\b[^>]*\bsrc=["']marketplace-icon\.png["']/i);
+  assert.match(read('README.md').toString('utf8'), /<img\b[^>]*\ssrc=["']extensions\/vscode\/marketplace-icon\.png["']/i);
+  assert.match(read('extensions/vscode/README.md').toString('utf8'), /<img\b[^>]*\ssrc=["']marketplace-icon\.png["']/i);
 });
