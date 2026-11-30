@@ -312,6 +312,19 @@ def exercise(page, workspace):
     toggle.click()
     expect(toggle).to_have_attribute('aria-expanded','true')
     expect(save).to_be_enabled()
+    # Keyboard-accessible splitter is exercised in a real installed webview.
+    divider = canvas.locator('#inspector-divider')
+    if divider.is_visible():
+        width = int(divider.get_attribute('aria-valuenow'))
+        maximum = int(divider.get_attribute('aria-valuemax'))
+        minimum = int(divider.get_attribute('aria-valuemin'))
+        divider.focus()
+        divider.press('ArrowLeft' if width < maximum else 'ArrowRight')
+        expected = min(maximum, width + 16) if width < maximum else max(minimum, width - 16)
+        expect(divider).to_have_attribute('aria-valuenow', str(expected))
+        assert select.input_value() == start['id']
+        divider.dblclick()
+        expect(divider).to_have_attribute('aria-valuenow', str(min(maximum, max(minimum, 320))))
     edges=canvas.locator('.edge').evaluate_all("edges => edges.map(e=>e.getAttribute('d'))")
     assert edges and all(' C ' in e and ' H ' not in e for e in edges), edges
     expect(canvas.locator('.node-glyph')).to_have_count(6)

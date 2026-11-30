@@ -25,3 +25,17 @@ test('canvas generation is always visible and exact coordinates remain optional;
 });
 
 test('raw execution input accepts objects, rejects malformed and non-object payloads',()=>{for(const value of ['{','null','[]','42','"x"'])assert.throws(()=>canvas.executionInput(value));assert.deepEqual(canvas.executionInput('{"amount":1500,"metadata":{"example":true}}'),{amount:1500,metadata:{example:true}});assert.deepEqual(canvas.executionInput('{}'),{});});
+
+test('inspector width remains bounded and avoids starving the graph',()=>{
+ assert.deepEqual(canvas.inspectorBounds(1000),{min:232,max:700});
+ assert.equal(canvas.inspectorWidth(1000,500),500);
+ assert.equal(canvas.inspectorWidth(1000,9999),700);
+ assert.equal(canvas.inspectorWidth(700,-1),232);
+ assert.equal(canvas.inspectorWidth(1000,NaN),320);
+ assert.equal(canvas.inspectorWidth(400,500),232);
+ const html=canvas.renderCanvas();
+ assert.match(html,/id="inspector-divider" role="separator" tabindex="0"/);
+ assert.match(html,/aria-orientation="vertical" aria-controls="inspector"/);
+ assert.match(html,/new ResizeObserver\(layout\)/);
+ assert.match(html,/api\.setState\(\{\.\.\.api\.getState\(\),inspectorWidth:preferred\}\)/);
+});
