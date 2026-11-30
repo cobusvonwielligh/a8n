@@ -11,6 +11,7 @@ import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { promptRoute } from '../src/intent.mjs';
 import { workflowPlacement } from '../src/workflow-placement.mjs';
+import { previewWorkflowCreation, applyWorkflowCreation } from '../src/workflow-create.mjs';
 import { detectTechnologies } from '../src/repo-target.mjs';
 import { defaultTarget, promptTargetIntent, resolvePromptTarget } from '../src/repo-target.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -53,6 +54,8 @@ Workspace and editor
   a8n workspace evidence --stdin             Inspect relevant repository context locally
   a8n workspace prompt-route --stdin         Select a generation mode locally
   a8n workspace workflow-placement --stdin   Recommend repository-relative workflow folders
+  a8n workspace workflow-create-preview --stdin  Review a new validated workflow and destination
+  a8n workspace workflow-create-apply --stdin --yes  Create the reviewed workflow without overwriting
   a8n workspace status                      Show profile and current workflow
   a8n workspace profile --provider NAME --model ID [--team-size 1|5|10 --rounds N]
   a8n workspace cache-clear                 Clear local provider responses
@@ -207,6 +210,15 @@ async function run(args, promptOverride, sessionContext) {
       invariant(prompt.trim()&&prompt.length<=100000,'E2400','Supply a nonempty prompt up to 100000 characters');
       const index=await indexProject();generation.signal.throwIfAborted();
       print(await workflowPlacement(process.cwd(),retrieveProject(index,prompt)));return;
+    }
+    if(action==='workflow-create-preview'||action==='workflow-create-apply'){
+      invariant(opts.stdin,'E2400','Supply the creation request as JSON on stdin');
+      invariant(action!=='workflow-create-apply'||opts.yes,'E2403','Review the creation preview before applying with --yes');
+      const request=JSON.parse(await stdinText(400000,generation.signal));
+      invariant(typeof request?.prompt==='string'&&request.prompt.trim()&&request.prompt.length<=100000,'E2400','Supply a nonempty prompt up to 100000 characters');
+      const index=await indexProject();generation.signal.throwIfAborted();
+      const context=retrieveProject(index,request.prompt);
+      print(await (action==='workflow-create-preview'?previewWorkflowCreation:applyWorkflowCreation)(ws,request,context,{signal:generation.signal}));return;
     }
     if(action==='evidence'){
       invariant(opts.stdin,'E2400','Use workspace evidence --stdin');
