@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="246" viewBox="0 0 840 246" role="img" aria-labelledby="title desc">
+<title id="title">Incident triage policy overview</title>
+<desc id="desc">Validate metrics: Impact and elapsed time; Evaluate severity: Outage, security, impact; Route by priority: Remaining SLA time. Outcomes: 400 Invalid metrics, P1 Incident response, P2 Engineering, P3 Priority support, P4 Standard support. 16 nodes, 5 decision paths, 8 fixtures. Schematic overview, not the complete graph.</desc>
+<defs><linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#006047"/><stop offset=".5" stop-color="#00A877"/><stop offset="1" stop-color="#75B8C5"/></linearGradient></defs>
+<style>
+svg{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;--bg:#0B1424;--tile:#111E2E;--edge:#25443E;--text:#EAFFFA;--muted:#A8C3C0;--accent:#66DCC0;--blocked:#FFABAB;--review:#F5D18A}
+@media(prefers-color-scheme:light){svg{--bg:#F5FBF9;--tile:#FFFFFF;--edge:#C1DBD2;--text:#12342D;--muted:#42675E;--accent:#006047;--blocked:#9E3030;--review:#815600}}
+.panel{fill:var(--bg);stroke:url(#edge);stroke-width:1.2}.tile{fill:var(--tile);stroke:var(--edge)}.title{fill:var(--text);font-size:22px;font-weight:650}.muted{fill:var(--muted);font-size:12px}.category{fill:var(--accent);font-size:11px;font-weight:650;letter-spacing:1.1px}.label{fill:var(--text);font-size:15px;font-weight:600}.result{fill:var(--text);font-size:12px;font-weight:550}.status{font-size:11px;font-weight:700}.dot,.success{fill:var(--accent)}.neutral{fill:var(--muted)}.blocked{fill:var(--blocked)}.review{fill:var(--review)}.line{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<rect class="panel" x="1" y="1" width="838" height="244" rx="16"/>
+<g class="line" transform="translate(30 28)"><path d="M0 14h5l4-11 5 19 4-8h6M2 0v24M0 24h24"/></g>
+<text class="category" x="72" y="31">RELIABILITY / SUPPORT</text>
+<text class="title" x="72" y="59">Incident triage</text>
+<text class="muted" x="816" y="32" text-anchor="end">16 nodes · 5 paths</text>
+<text class="muted" x="816" y="53" text-anchor="end">8 acceptance fixtures</text>
+<g transform="translate(24 88)"><rect class="tile" width="244" height="58" rx="9"/><circle cx="18" cy="18" r="3" class="dot"/><text class="label" x="30" y="23">Validate metrics</text><text class="muted" x="16" y="43">Impact and elapsed time</text></g>
+<g transform="translate(298 88)"><rect class="tile" width="244" height="58" rx="9"/><circle cx="18" cy="18" r="3" class="dot"/><text class="label" x="30" y="23">Evaluate severity</text><text class="muted" x="16" y="43">Outage, security, impact</text></g>
+<g transform="translate(572 88)"><rect class="tile" width="244" height="58" rx="9"/><circle cx="18" cy="18" r="3" class="dot"/><text class="label" x="30" y="23">Route by priority</text><text class="muted" x="16" y="43">Remaining SLA time</text></g>
+<path class="line" d="M274 117h18m-5-5 5 5-5 5M548 117h18m-5-5 5 5-5 5"/>
+<text class="category" x="24" y="164">DECISION OUTPUTS</text>
+<g transform="translate(24 174)"><rect class="tile" width="152" height="48" rx="8"/><text x="10" y="18" class="blocked status">400</text><text x="10" y="34" class="result">Invalid metrics</text></g>
+<g transform="translate(184 174)"><rect class="tile" width="152" height="48" rx="8"/><text x="10" y="18" class="blocked status">P1</text><text x="10" y="34" class="result">Incident response</text></g>
+<g transform="translate(344 174)"><rect class="tile" width="152" height="48" rx="8"/><text x="10" y="18" class="review status">P2</text><text x="10" y="34" class="result">Engineering</text></g>
+<g transform="translate(504 174)"><rect class="tile" width="152" height="48" rx="8"/><text x="10" y="18" class="neutral status">P3</text><text x="10" y="34" class="result">Priority support</text></g>
+<g transform="translate(664 174)"><rect class="tile" width="152" height="48" rx="8"/><text x="10" y="18" class="success status">P4</text><text x="10" y="34" class="result">Standard support</text></g>
+</svg>

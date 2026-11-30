@@ -18,6 +18,8 @@ a8n verify examples/inventory-allocation/workflow.json --fixtures examples/inven
 
 ## Inventory allocation
 
+<p align="center"><img src="../docs/assets/examples/inventory-allocation.svg" width="840" alt="Inventory allocation: 15 nodes, 4 decision paths, eight fixtures."></p>
+
 Subtract reserved units from on-hand stock before allocation. Return a backorder recommendation when stock is insufficient and recommend replenishment at or below the reorder point.
 
 Request:
@@ -45,9 +47,11 @@ flowchart LR
     H -->|No| J[Allocate]
 ```
 
-[Workflow](inventory-allocation/workflow.json) · [Fixtures](inventory-allocation/fixtures.json)
+[Open workflow JSON](inventory-allocation/workflow.json) · [Acceptance fixtures](inventory-allocation/fixtures.json)
 
 ## Incident triage
+
+<p align="center"><img src="../docs/assets/examples/incident-triage.svg" width="840" alt="Incident triage: 16 nodes, 5 decision paths, eight fixtures."></p>
 
 Route outages or security signals to P1 before evaluating impact, elapsed time and enterprise escalation. A negative SLA balance means overdue.
 
@@ -76,9 +80,11 @@ flowchart LR
     H -->|No| J[P4 Standard support]
 ```
 
-[Workflow](incident-triage/workflow.json) · [Fixtures](incident-triage/fixtures.json)
+[Open workflow JSON](incident-triage/workflow.json) · [Acceptance fixtures](incident-triage/fixtures.json)
 
 ## Purchase approval
+
+<p align="center"><img src="../docs/assets/examples/purchase-approval.svg" width="840" alt="Purchase approval: 17 nodes, 5 decision paths, eight fixtures."></p>
 
 Calculate cost in bounded integer cents. Reject self-approval and budget overruns before applying the manual-review threshold of 1,000,000 cents or an unverified vendor.
 
@@ -108,9 +114,9 @@ flowchart LR
     I -->|No| K[Recommend approval]
 ```
 
-[Workflow](purchase-approval/workflow.json) · [Fixtures](purchase-approval/fixtures.json)
+[Open workflow JSON](purchase-approval/workflow.json) · [Acceptance fixtures](purchase-approval/fixtures.json)
 
-The diagrams show decision paths, not every canvas node. These policies are examples, not production defaults. They return decisions without changing inventory, dispatching incidents or approving purchases. Derive caller identity, stock, budget and vendor status from trusted services before using the rules in an application.
+The SVG cards summarize policy stages and outputs; the flowcharts show decision order. Neither reproduces every canvas node. These policies are examples, not production defaults. They return decisions without changing inventory, dispatching incidents or approving purchases. Derive caller identity, stock, budget and vendor status from trusted services before using the rules in an application.
 
 ## More examples
 

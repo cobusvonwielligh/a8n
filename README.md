@@ -108,9 +108,9 @@ flowchart LR
 
 | Workflow | Policy |
 | --- | --- |
-| [Inventory allocation](examples/inventory-allocation/workflow.json) | Reservations, stock availability, replenishment |
-| [Incident triage](examples/incident-triage/workflow.json) | Severity, escalation, SLA deadlines |
-| [Purchase approval](examples/purchase-approval/workflow.json) | Budget, vendor checks, separation of duties |
+| [Inventory allocation](examples/README.md#inventory-allocation) | Reservations, stock availability, replenishment |
+| [Incident triage](examples/README.md#incident-triage) | Severity, escalation, SLA deadlines |
+| [Purchase approval](examples/README.md#purchase-approval) | Budget, vendor checks, separation of duties |
 
 Select a workflow JSON in A8N, then open the canvas. Each example has eight acceptance fixtures. The workflows return decisions; application services own the actual stock, incident and purchase operations.
 
