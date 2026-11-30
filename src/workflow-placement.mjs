@@ -9,6 +9,7 @@ const safePath=p=>typeof p==='string'&&p.length<=240&&/^[A-Za-z0-9_@./() -]+$/.t
 const info=async p=>{try{return await lstat(p);}catch(e){if(e.code==='ENOENT'||e.code==='ENOTDIR')return null;throw e;}};
 const rel=(root,p)=>relative(root,p).split(sep).join('/')||'.';
 const cmp=(a,b)=>a<b?-1:a>b?1:0;
+const sourcePath=p=>/\.(?:[cm]?[jt]s|[jt]sx|vue|svelte)$/i.test(p);
 
 async function directory(root,p){
  const r=relative(root,p);
@@ -52,15 +53,18 @@ export async function workflowPlacement(root,context={items:[]}){
    if(!options.has(folder))options.set(folder,{directory:folder,exists:!!s,package:rel(root,pkg),evidence:[evidence]});
    else options.get(folder).evidence.push(evidence);
   };
-  // Prefer established workflow folders inside the relevant feature/package.
-  // Do not create new feature folders based on a guessed application layout.
+  // Offer a literal workflows child only beside a verified existing source.
+  // Established folders still win; never invent a feature directory.
   for(const path of paths){
    const dir=dirname(join(root,...path.split('/')));
    if(await directory(root,join(dir,'workflows')))await add(dir,'Existing workflows beside retrieved declarations');
+   else if(dir!==pkg&&sourcePath(path)&&!rel(pkg,dir).split('/').some(segment=>segment.toLowerCase()==='workflows'))await add(dir,'New workflows child beside verified source: '+path);
   }
   if(await directory(root,join(pkg,'src','workflows')))await add(join(pkg,'src'),'Existing source workflows directory');
   await add(pkg,'Package-root workflows directory');
-  candidates.push(...[...options.values()].sort((a,b)=>Number(b.exists)-Number(a.exists)||cmp(a.directory,b.directory)));
+  const fallback=rel(root,join(pkg,'workflows'));
+  const rank=c=>c.exists?0:c.directory===fallback?1:2;
+  candidates.push(...[...options.values()].sort((a,b)=>rank(a)-rank(b)||cmp(a.directory,b.directory)));
  }
  const numbered=candidates.map((c,i)=>({id:'w'+(i+1),...c}));
  return {version:1,requiresSelection:scopes.size>1||numbered.length===0,
