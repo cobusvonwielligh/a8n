@@ -275,7 +275,7 @@ function showReviewFile(){
  byId('review-truncated').hidden=!file.truncated;
  if(typeof document.createElement==='function'){
   let hunk=false;
-  code.replaceChildren(...String(file.excerpt??'').split('\n').map(line=>{
+  code.replaceChildren(...String(file.excerpt??'').split('\\n').map(line=>{
    const span=document.createElement('span');span.className='review-line';
    if(file.format==='diff'&&line.startsWith('@@')){hunk=true;span.dataset.kind='hunk';}
    else if(file.format==='diff'&&hunk&&line.startsWith('+'))span.dataset.kind='added';
