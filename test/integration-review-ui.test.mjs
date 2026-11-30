@@ -9,3 +9,12 @@ test('v2 review shows all modifications and old/new code',()=>{assert.equal(revi
 for(const path of ['../outside.ts','/absolute.ts','C:/absolute.ts','src\\other.ts','src/../outside.ts'])test('reject invalid review path '+path,()=>assert.throws(()=>review.integrationFiles({...single,files:[{path,status:'new',after:''}]})));
 test('reject duplicate paths and missing modified before content',()=>{assert.throws(()=>review.integrationFiles({...multi,files:[multi.files[0],multi.files[0]]}));assert.throws(()=>review.integrationFiles({...multi,files:[{path:'src/a.ts',status:'modified',after:'x'}]}));});
 test('n8n authentication errors direct users to n8n connection not AI setup',()=>{const diagnostic=JSON.stringify({error:'E2000',details:{status:401}});assert.match(env.commandDiagnostic('n8n',diagnostic).message,/n8n API key/);assert.match(env.commandDiagnostic('integrate',diagnostic).message,/AI provider/);});
+
+test('local scaffold review states local-only scope and incomplete wiring',()=>{
+ const p={kind:'persistence-scaffold',plan:{version:1,kind:'indexeddb'},files:[{path:'src/entries.mjs',status:'new',after:'export const store=1;'}],verification:{passed:true,total:0}};
+ const s=review.previewSummary(p);
+ assert.equal(s.kind,'persistence-scaffold');
+ assert.match(s.steps.join(' '),/No hosted database, source wiring or data migration/);
+ assert.equal(review.reviewText(p).language,'javascript');
+ assert.match(review.applySummary({backup:'receipt'},p),/application wiring still required/);
+});

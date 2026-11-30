@@ -138,3 +138,15 @@ test('ordinary generation choices precede advanced review and preserve host acti
 test('recovery guidance handles sanitized host diagnostics without raw HTTP status',()=>{const v=webview({prompt:'Keep draft'});v.receive({type:'state',error:'A8N prompt failed (E2000). Check API credentials and permissions. Open AI provider setup to replace the key, then Test.'});assert.match(v.el('recovery-hint').textContent,/provider credentials/);v.receive({type:'state',error:'A8N prompt failed (E2000). Rate limit or quota reached. Try again later.'});assert.match(v.el('recovery-hint').textContent,/rate limiting/);v.receive({type:'state',error:'A8N n8n failed (E2000). Check the n8n API key and permissions.'});assert.match(v.el('recovery-hint').textContent,/Reconnect the n8n sandbox/);assert.equal(v.el('prompt').value,'Keep draft');});
 
 test('context evidence uses a full-width labelled disclosure, not a narrow icon grid',()=>{const html=sidebar.renderSidebar();assert.match(html,/<details id="context-evidence"><summary>.*<span>Prompt context evidence<\/span>.*<\/summary>/);assert.match(html,/#context-evidence>summary\{display:flex;.*width:100%/);});
+
+test('local persistence approval uses an explicit scaffold-only action and no graph',()=>{
+ const v=webview({prompt:'Save BMI to database'});
+ v.receive({type:'state',nativePreview:{kind:'persistence-scaffold',file:'src/entries.ts',passed:true,hasGraph:false}});
+ assert.equal(v.el('integration-apply').textContent,'Install local scaffold');
+ assert.equal(v.el('integration-apply').disabled,false);
+ assert.equal(v.el('integration-graph').hidden,true);
+ v.receive({type:'state',nativePreview:{file:'src/normal.ts',passed:true,hasGraph:true}});
+ assert.equal(v.el('integration-apply').textContent,'Apply');
+ assert.equal(v.el('integration-graph').hidden,false);
+ assert.equal(v.state().prompt,'Save BMI to database');
+});

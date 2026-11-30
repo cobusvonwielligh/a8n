@@ -279,7 +279,7 @@ async function run(args, promptOverride, sessionContext) {
     const profile=state.profile??{};
     const prompt=await stdinText(400000,generation.signal);
     const provider=createProvider({provider:opts.provider??profile.provider??process.env.A8N_PROVIDER,model:opts.model??profile.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],onProgress:reportGeneration});
-    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration,expand:opts['expand-query']===true,target:state.target,requiredFramework:opts.framework}));return;
+    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration,expand:opts['expand-query']===true,target:state.target,requiredFramework:opts.framework,offerPersistence:true}));return;
   }
   if(cmd==='integration'){
     if(rest[0]==='status'){print(await statusNative(process.cwd()));return;}
