@@ -30,3 +30,5 @@ export { requireSupportedIntent } from './intent.mjs';
 
 export { emitNativePlan, previewNative, applyNative, planNative, rollbackNative, discardNative, updateNative, statusNative, sourceGraphNative } from './native-integration.mjs';
 export { planGraph, graphToPlan } from './native-graph.mjs';
+
+export { previewPersistenceScaffold, applyPersistenceScaffold } from './persistence-scaffold.mjs';

@@ -12,6 +12,7 @@ import { promptHistory } from '../src/prompt-history.mjs';
 import { promptRoute } from '../src/intent.mjs';
 import { workflowPlacement } from '../src/workflow-placement.mjs';
 import { previewWorkflowCreation, applyWorkflowCreation } from '../src/workflow-create.mjs';
+import { previewPersistenceScaffold, applyPersistenceScaffold } from '../src/persistence-scaffold.mjs';
 import { detectTechnologies } from '../src/repo-target.mjs';
 import { defaultTarget, promptTargetIntent, resolvePromptTarget } from '../src/repo-target.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -37,6 +38,8 @@ Inspect and deliver
   a8n context [repository]                  Scan project metadata
   a8n integrate --stdin --yes [--expand-query]               AI plan and typecheck native service integration
   a8n integration preview --stdin           Preview declarative integration plan
+  a8n integration persistence-preview --stdin  Review browser-local database/store files
+  a8n integration persistence-apply --stdin --yes  Apply a reviewed persistence revision
   a8n integration graph-preview --stdin     Validate edited native graph and preview patches
   a8n integration graph-update --stdin      Validate graph edits for an applied integration
   a8n integration source-graph --stdin       Recover a tracked integration graph from TypeScript
@@ -292,9 +295,11 @@ async function run(args, promptOverride, sessionContext) {
       const preview=rest[0]==='graph-update'?await updateNative(process.cwd(),plan):await previewNative(process.cwd(),plan);
       print({diagnostics:preview.diagnostics??[],preview});return;
     }
+    if(rest[0]==='persistence-preview'){print(await previewPersistenceScaffold(process.cwd(),data,{signal:generation.signal}));return;}
+    if(rest[0]==='persistence-apply'){invariant(opts.yes,'E2403','Review the persistence scaffold before applying');print(await applyPersistenceScaffold(process.cwd(),data.plan,data.revision,{signal:generation.signal}));return;}
     if(rest[0]==='preview'){print(await previewNative(process.cwd(),data));return;}
     if(rest[0]==='apply'){invariant(opts.yes,'E2403','Review the verified integration before applying');print(await applyNative(process.cwd(),data.plan,data.revision));return;}
-    invariant(false,'E2400','Choose integration preview, graph-preview, graph-update, source-graph, apply, status, update, rollback or discard');
+    invariant(false,'E2400','Choose integration preview, persistence-preview, persistence-apply, graph-preview, graph-update, source-graph, apply, status, update, rollback or discard');
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }

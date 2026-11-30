@@ -5,3 +5,14 @@
 Records use string IDs and JSON data. `load`, `save`, `remove`, and `replaceAll` use IndexedDB transactions; snapshots are updated and observers notified only after commit. Failed transactions preserve committed data. `replaceAll` is intentionally explicit for ordered retention/delete/undo scenarios. Other tabs must reload their snapshot; no cross-tab live synchronization is claimed. Storage availability depends on browser permissions, quota and origin. The browser may clear local data; use an actual reviewed backend for shared or durable server persistence.
 
 This is a scaffold engine component, not automatic application integration. Planner selection, reviewable file creation, source call-site wiring, migration from existing localStorage, and user approval still need integration. The real BMI fork is not modified.
+
+
+## Review and apply the scaffold
+
+The CLI now supports a deterministic create-only installation beside an existing, indexed source file. Example request for a TypeScript application:
+
+```json
+{"version":1,"kind":"indexeddb","anchor":"src/types.ts","language":"typescript","namespace":"bmi-calculator","collection":"entries"}
+```
+
+Supply this JSON to `a8n integration persistence-preview --stdin`. Inspect generated code, paths, explicit local-only semantics, and project typecheck. To apply, send `{"plan": <same plan>, "revision": "<reviewed revision>"}` to `a8n integration persistence-apply --stdin --yes`. The ordinary integration rollback command accepts the same revision. Existing files, selected workflow and existing data are not overwritten. JavaScript creates an ESM module plus its declaration; TypeScript creates a single TS module. This CLI step is a prerequisite for planner/UI integration and call-site wiring, not yet the complete single-prompt feature.
