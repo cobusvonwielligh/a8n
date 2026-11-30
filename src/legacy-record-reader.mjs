@@ -23,21 +23,23 @@ export function emitLegacyRecordReader(program,rootFile,outputFile,request){
   const symbol=mod&&checker.getExportsOfModule(mod).find(s=>s.name===plan.symbol);
   invariant(symbol&&!(symbol.flags&ts.SymbolFlags.Alias)&&(symbol.flags&(ts.SymbolFlags.Interface|ts.SymbolFlags.TypeAlias)),'E2941','Legacy record must be an exported interface or type alias in the selected file');
   const type=checker.getDeclaredTypeOfSymbol(symbol);
-  invariant(type.flags&ts.TypeFlags.Object&&type.objectFlags&ts.ObjectFlags.Interface||type.flags&ts.TypeFlags.Object&&type.objectFlags&ts.ObjectFlags.Anonymous,'E2941','Legacy record must be a plain object type');
+  invariant((type.flags&ts.TypeFlags.Object)!==0&&(type.objectFlags&(ts.ObjectFlags.Interface|ts.ObjectFlags.Anonymous))!==0,'E2941','Legacy record must be a plain object type');
   invariant(!(symbol.declarations??[]).some(d=>d.typeParameters?.length)&&!checker.getIndexInfosOfType(type).length&&!type.getCallSignatures().length&&!type.getConstructSignatures().length,'E2941','Generic, indexed or callable legacy record types are not supported');
   const props=checker.getPropertiesOfType(type);
   invariant(props.length>0&&props.length<=64,'E2941','Legacy record requires a bounded scalar shape');
   const fields=props.map(p=>{
     const name=p.name,d=p.valueDeclaration??p.declarations?.[0];
-    const kind=d&&scalar.get(checker.getTypeOfSymbolAtLocation(p,d).flags);
+    const flags=d?checker.getTypeOfSymbolAtLocation(p,d).flags:0;
+    // TS represents the broad boolean primitive as a union of true/false.
+    const kind=(flags&ts.TypeFlags.Boolean)!==0?'boolean':scalar.get(flags);
     invariant(identifier.test(name)&&!unsafe.has(name)&&!(p.flags&ts.SymbolFlags.Optional)&&kind,'E2941','Legacy record fields must be required plain string, number or boolean properties',{field:name});
     return {name,kind};
   }).sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
   invariant(fields.some(f=>f.name==='id'&&f.kind==='string'),'E2941','Legacy record requires a string id');
   const from=specifier(outputFile,rootFile,importExtension(program.getCompilerOptions()));
-  const checks=fields.map(({name,kind})=>{
-    const k=JSON.stringify(name),v='item['+k+']';
-    return '  if (!Object.prototype.hasOwnProperty.call(item, '+k+') || typeof '+v+' !== '+JSON.stringify(kind)+(kind==='number'?' || !Number.isFinite('+v+')':'')+') {\n    throw new Error("Invalid legacy record field: '+name+'");\n  }';
+  const checks=fields.map(({name,kind},index)=>{
+    const k=JSON.stringify(name),v='field'+index;
+    return '  const '+v+' = item['+k+'];\n  if (!Object.prototype.hasOwnProperty.call(item, '+k+') || typeof '+v+' !== '+JSON.stringify(kind)+(kind==='number'?' || !Number.isFinite('+v+')':'')+') {\n    throw new Error("Invalid legacy record field: '+name+'");\n  }';
   }).join('\n');
   const code=[
     'import { '+plan.symbol+' as LegacyRecord } from '+JSON.stringify(from)+';',

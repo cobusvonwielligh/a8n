@@ -83,3 +83,15 @@ test('legacy reader is part of reviewed create-only scaffold and rollback',async
  for(const f of fresh.files)await assert.rejects(access(join(root,f.path)),{code:'ENOENT'});
  assert.equal(await readFile(input,'utf8'),original+'// updated\n');
 });
+
+test('number and boolean primitives are accepted but nonfinite values and coercions are rejected',async t=>{
+ const f=await fixture(t,'export type BmiEntry = { id: string; active: boolean; total: number };');
+ const result=emitLegacyRecordReader(f.program,f.input,f.output,plan);
+ assert.deepEqual(result.fields,[{name:'active',kind:'boolean'},{name:'id',kind:'string'},{name:'total',kind:'number'}]);
+ await writeFile(f.output,result.code);
+ assert.deepEqual(ts.getPreEmitDiagnostics(ts.createProgram([f.input,f.output],f.options)).map(d=>d.code),[]);
+ const js=ts.transpileModule(result.code,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext}}).outputText;
+ const reader=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+ assert.deepEqual(reader.decodeLocalRecord({id:'one',active:false,total:0}),{id:'one',active:false,total:0});
+ for(const invalid of [{id:'one',active:0,total:1},{id:'one',active:true,total:'1'},{id:'one',active:true,total:Infinity},{id:'one',active:true,total:NaN}])assert.throws(()=>reader.decodeLocalRecord(invalid));
+});
