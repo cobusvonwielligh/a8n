@@ -174,13 +174,18 @@ async function chooseWorkspaceJson({root,window,guard,title='Select local workfl
  if(create)return askPath();
  for(;;){
   guard();
-  const current=await fs.realpath(folder);
-  if(!inside(base,current,true))throw Error('Folder is outside the workspace.');
-  const entries=[];let count=0,limited=false;
-  const directory=await fs.opendir(current);
-  for await(const entry of directory){
-   if(++count>MAX_DIRECTORY_ENTRIES){limited=true;break;}
-   if(entry.isDirectory()||entry.isFile()&&path.extname(entry.name).toLowerCase()==='.json')entries.push({name:entry.name,directory:entry.isDirectory()});
+  let current,entries=[],count=0,limited=false;
+  try{
+   current=await fs.realpath(folder);
+   if(!inside(base,current,true))throw Error('Folder is outside the workspace.');
+   const directory=await fs.opendir(current);
+   for await(const entry of directory){
+    if(++count>MAX_DIRECTORY_ENTRIES){limited=true;break;}
+    if(entry.isDirectory()||entry.isFile()&&path.extname(entry.name).toLowerCase()==='.json')entries.push({name:entry.name,directory:entry.isDirectory()});
+   }
+  }catch{
+   if(folder===base){errorText='Cannot list the workspace. Enter a relative path instead.';return askPath();}
+   folder=base;page=0;errorText='Folder changed or cannot be accessed. Returned to workspace root.';continue;
   }
   entries.sort((a,b)=>Number(b.directory)-Number(a.directory)||a.name.localeCompare(b.name,'en'));
   page=Math.max(0,Math.min(page,Math.ceil(entries.length/PAGE_SIZE)-1));

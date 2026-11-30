@@ -80,3 +80,35 @@ test('directory pagination exposes bounded choices and later entries',async()=>{
   assert.equal(result,path.join(await fs.realpath(root),'54.json'));
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test('workspace picker rejects escaped directory links for reading and adoption',async()=>{
+ const fs=await import('node:fs/promises'),path=await import('node:path'),os=await import('node:os');
+ const parent=await fs.mkdtemp(path.join(os.tmpdir(),'a8n-picker-'));
+ try{
+  const root=path.join(parent,'workspace'),outside=path.join(parent,'outside');
+  await fs.mkdir(root);await fs.mkdir(outside);
+  await fs.writeFile(path.join(outside,'private.json'),'private');
+  await fs.symlink(outside,path.join(root,'linked'),'junction');
+  let attempts=0;
+  const read=await setup.chooseWorkspaceJson({root,guard(){},window:{async showQuickPick(items){assert.ok(!items.some(x=>x.label==='linked'));return items.find(x=>x.kind==='path');},async showInputBox(){return attempts++===0?'linked/private.json':undefined;}}});
+  assert.equal(read,undefined);assert.equal(attempts,2);
+  attempts=0;
+  const dest=await setup.chooseWorkspaceJson({root,guard(){},create:true,window:{async showInputBox(){return attempts++===0?'linked/new.json':undefined;}}});
+  assert.equal(dest,undefined);assert.equal(attempts,2);
+  await assert.rejects(fs.stat(path.join(outside,'new.json')),{code:'ENOENT'});
+  assert.equal(await fs.readFile(path.join(outside,'private.json'),'utf8'),'private');
+ }finally{await fs.rm(parent,{recursive:true,force:true});}
+});
+test('a removed entry cannot change workflow selection; the browser recovers',async()=>{
+ const fs=await import('node:fs/promises'),path=await import('node:path'),os=await import('node:os');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'a8n-picker-'));
+ try{
+  await fs.writeFile(path.join(root,'removed.json'),'{}');await fs.writeFile(path.join(root,'remaining.json'),'{}');
+  let first=true;
+  const result=await setup.chooseWorkspaceJson({root,guard(){},window:{async showQuickPick(items,opts){
+   if(first){first=false;const selected=items.find(x=>x.label==='removed.json');await fs.unlink(selected.file);return selected;}
+   assert.match(opts.placeHolder,/changed or cannot be accessed/);return items.find(x=>x.label==='remaining.json');
+  }}});
+  assert.equal(result,path.join(await fs.realpath(root),'remaining.json'));
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});

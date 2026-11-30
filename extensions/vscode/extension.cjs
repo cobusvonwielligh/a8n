@@ -183,7 +183,7 @@ function activate(context) {
     const state=JSON.parse(await cli(['workspace','status']));let p=state.profile;setModelLabel(p);
     if(!p||p.provider==='compatible')p=await profile(size);if(!p)return;
     const provider=p.provider,teamSize=size??p.teamSize;
-    const prompt=draft??await inline.showInputBox({title:'Generate workflow',prompt:'Describe the workflow to create or revise',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'});if(!prompt)return;
+    const prompt=draft??await inline.showInputBox({title:'Generate workflow',prompt:'Describe the workflow to create or revise. Continuing sends your prompt and relevant project context to your selected provider.',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'});if(!prompt)return;
     const auth=await credentials(provider);if(!auth)return;const extra={...auth,...timeoutEnvironment()};
     // Explicit Send action; data disclosure is inline in the composer.
     saved(f);startRun();recordProgress('Preparing workflow and project context.');
@@ -192,7 +192,7 @@ function activate(context) {
   }
   async function integrate(draft,framework,requestedRoles=1){
     let p=JSON.parse(await cli(['workspace','status'])).profile;if(!p)p=await profile(1);if(!p)return;
-    const prompt=draft??await inline.showInputBox({title:'Plan native integration',prompt:'Describe the project-native integration',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'});if(!prompt)return;
+    const prompt=draft??await inline.showInputBox({title:'Plan native integration',prompt:'Describe the project-native integration. Continuing sends your prompt and relevant project context to your selected provider.',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'});if(!prompt)return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before analysing the integration.');
     const auth=await credentials(p.provider);if(!auth)return;
     nativePreview=undefined;startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');if(requestedRoles>1)recordProgress('Project integration uses a single planner and deterministic verification; multi-role review is not yet available for native integration.');recordProgress('Analysing repository for native service bindings.');
@@ -248,7 +248,17 @@ function activate(context) {
     if(name==='integrationSourceGraph'){
       if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before importing the native graph.');
       const state=JSON.parse(await cli(['integration','status']));
-      const choice=await vscode.window.showQuickPick(state.integrations.map(i=>({label:i.file,description:i.state})),{placeHolder:'Select an applied native integration'});if(!choice)return;
+      if(!state.integrations.length){result('No applied native integrations found.');return;}
+      const choices=state.integrations.map(i=>({label:i.file,description:i.state}));
+      let page=0,choice;
+      do{
+        const items=choices.slice(page*48,(page+1)*48);
+        if(page>0)items.push({label:'Previous page',page:page-1});
+        if((page+1)*48<choices.length)items.push({label:'Next page',page:page+1});
+        choice=await inline.showQuickPick(items,{title:'Select an applied native integration',placeHolder:'Page '+(page+1)});
+        if(!choice)return;
+        if(choice.page!==undefined)page=choice.page;
+      }while(choice.page!==undefined);
       const response=JSON.parse(await cli(['integration','source-graph','--stdin'],{},JSON.stringify({file:choice.label})));
       if(!response.preview?.verification?.passed)throw new Error('Source cannot be synchronized: '+JSON.stringify(response.diagnostics??response.verification));
       nativePreview={...response.preview,update:true};await nativeCanvas();result('Native source graph loaded. Validate edits and review changes before applying.');return;
@@ -376,7 +386,7 @@ function activate(context) {
       if(['generate','team','team10'].includes(name)){
         // Resolve command-palette prompts before routing as well. Never require a
         // selected standalone graph for an app-level integration.
-        if(draft===undefined) { draft=await inline.showInputBox({title:'Generate workflow',prompt:'Describe what the workflow should do',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'}); if(!draft)return; }
+        if(draft===undefined) { draft=await inline.showInputBox({title:'Generate workflow',prompt:'Describe what the workflow should do. Continuing sends your prompt and relevant project context to your selected provider.',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'}); if(!draft)return; }
         if(typeof draft==='string'&&draft.trim()){
           const route=JSON.parse(await cli(['workspace','prompt-route','--stdin'],{},draft));
           if(route.mode==='native'){await integrate(draft,route.framework,name==='team10'?10:name==='team'?5:1);return;}
