@@ -255,7 +255,7 @@ const questionPanel=byId('inline-question'),questionInput=byId('inline-value'),q
 function clearQuestion(){questionInput.value='';questionInput.type='text';byId('inline-choices').replaceChildren();byId('inline-error').textContent='';questionPanel.hidden=true;question=null;answerPending=false;}
 function answer(value,cancel=false){
  if(!question||answerPending)return;
- answerPending=true;questionInput.value='';byId('inline-submit').disabled=true;byId('inline-cancel').disabled=true;
+ answerPending=true;if(question.kind==='secret'||cancel)questionInput.value='';byId('inline-submit').disabled=true;byId('inline-cancel').disabled=true;
  if(typeof document.createElement==='function')for(const button of byId('inline-choices').querySelectorAll('button'))button.disabled=true;
  api.postMessage(cancel?{action:'inlineCancel',id:question.id}:{action:'inlineAnswer',id:question.id,value});
 }

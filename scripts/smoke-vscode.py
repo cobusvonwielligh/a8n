@@ -741,6 +741,79 @@ def exercise_native_graph(page, workspace):
         thread.join(timeout=5)
 
 
+def exercise_inline_credentials(page):
+    """Installed host: n8n rejected key, successful connection and saved-key reuse."""
+    sidebar = webview(page, "#prompt")
+    advanced = sidebar.locator("#advanced-tools")
+    if not advanced.evaluate("el => el.open"):
+        advanced.locator(":scope > summary").click()
+    sidebar.locator("#tool-search").fill("")
+    group = sidebar.locator(".tools details").filter(has=sidebar.get_by_text("n8n sandbox", exact=True))
+    if not group.evaluate("el => el.open"):
+        group.locator(":scope > summary").click()
+    connect = group.locator('button[data-action="configure"]')
+    picker = sidebar.locator("#inline-question")
+    native_picker = page.locator(".quick-input-widget")
+    requests = []
+    test_key = "a8n-disposable-smoke-key"
+    class Sandbox(BaseHTTPRequestHandler):
+        def do_GET(self):
+            key = self.headers.get("X-N8N-API-KEY")
+            requests.append((self.path, key == test_key))
+            if key != test_key:
+                self.send_response(401)
+                self.end_headers()
+                return
+            payload = json.dumps({"data": [], "nextCursor": None}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+        def log_message(self, *_):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Sandbox)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}"
+        def enter_key(key):
+            connect.click()
+            expect(picker).to_be_visible()
+            expect(native_picker).not_to_be_visible()
+            expect(picker).to_contain_text("n8n instance base URL")
+            field = picker.locator("#inline-value")
+            field.fill("http://example.invalid")
+            field.press("Enter")
+            expect(picker.locator("#inline-error")).to_contain_text("Use HTTPS or local HTTP")
+            field.fill(url)
+            field.press("Enter")
+            expect(picker).to_contain_text("n8n API key")
+            expect(field).to_have_attribute("type", "password")
+            expect(field).to_have_value("")
+            field.fill(key)
+            field.press("Enter")
+            expect(picker).to_be_hidden()
+            expect(field).to_have_value("")
+        enter_key("incorrect-smoke-key")
+        expect(sidebar.locator("#error")).to_contain_text("n8n API key", timeout=30000)
+        expect(sidebar.locator("#n8n-status")).to_have_text("Connection failed")
+        enter_key(test_key)
+        expect(sidebar.locator("#n8n-status")).to_have_text("Connected", timeout=30000)
+        expect(sidebar.locator("#result")).to_contain_text("0 accessible workflows")
+        assert requests == [("/api/v1/workflows?limit=50", False), ("/api/v1/workflows?limit=50", True)]
+        group.locator('button[data-action="testN8n"]').click()
+        expect(sidebar.locator("#result")).to_contain_text("n8n connection verified", timeout=30000)
+        assert requests[-1] == ("/api/v1/workflows?limit=50", True) and len(requests) == 3
+        assert test_key not in sidebar.locator("body").inner_text()
+        expect(native_picker).not_to_be_visible()
+        print("Installed VSIX: inline n8n setup, invalid URL/key rejection, saved-key reuse and masked input verified.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 def main():
     binary = os.environ["VSCODE_BINARY"]
     archive = os.environ.get("VSCODE_VSIX")
@@ -800,6 +873,7 @@ exports.run = async () => {
                 if os.environ.get("A8N_FRONTEND_BROWSER_E2E") == "1":
                     frontend = import_module("frontend-browser-proof")
                     frontend.exercise_frontends(page, workspace, playwright, webview, extension_path / 'engine')
+                exercise_inline_credentials(page)
                 print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
             except BaseException:
                 evidence = os.environ.get("A8N_CANVAS_EVIDENCE")

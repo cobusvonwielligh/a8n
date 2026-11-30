@@ -71,10 +71,11 @@ function inlineWindow({getView,focus,guard}){
  const {randomUUID}=require('node:crypto');
  let pending;
  const display=(value,max=512)=>String(value??'').slice(0,max);
+ async function post(view,message){try{return await view.webview.postMessage(message);}catch{return false;}}
  function finish(request,value){
   if(pending!==request)return;
   pending=undefined;
-  Promise.resolve(request.view.webview.postMessage({type:'inlineClose',id:request.id})).catch(()=>{});
+  void post(request.view,{type:'inlineClose',id:request.id});
   request.resolve(value);
  }
  async function request(descriptor,validate){
@@ -87,7 +88,7 @@ function inlineWindow({getView,focus,guard}){
   if(pending)throw Error('Finish the current A8N question first.');
   return new Promise(resolve=>{
    const item={id:randomUUID(),view,descriptor,validate,resolve};pending=item;
-   Promise.resolve(view.webview.postMessage({type:'inlineQuestion',id:item.id,...descriptor})).then(ok=>{if(ok===false)finish(item);},()=>finish(item));
+   void post(view,{type:'inlineQuestion',id:item.id,...descriptor}).then(ok=>{if(ok===false)finish(item);});
   });
  }
  function showQuickPick(items,options={}){
@@ -115,10 +116,10 @@ function inlineWindow({getView,focus,guard}){
   try{guard();}catch{finish(item);return true;}
   let checked;
   try{checked=item.validate(message.value);}catch{checked={error:'Invalid input. Correct the value and try again.'};}
-  if(checked.error){Promise.resolve(view.webview.postMessage({type:'inlineError',id:item.id,message:checked.error})).catch(()=>finish(item));return true;}
+  if(checked.error){void post(view,{type:'inlineError',id:item.id,message:checked.error}).then(ok=>{if(ok===false)finish(item);});return true;}
   finish(item,checked.value);return true;
  }
- function ready(view){const item=pending;if(item?.view===view)Promise.resolve(view.webview.postMessage({type:'inlineQuestion',id:item.id,...item.descriptor})).catch(()=>finish(item));}
+ function ready(view){const item=pending;if(item?.view===view)void post(view,{type:'inlineQuestion',id:item.id,...item.descriptor}).then(ok=>{if(ok===false)finish(item);});}
  function dispose(view){if(pending&&(!view||pending.view===view))finish(pending);}
  return {showQuickPick,showInputBox,showInformationMessage:(message,...choices)=>showQuickPick(choices,{title:'Confirm action',placeHolder:message}),handle,ready,dispose};
 }
