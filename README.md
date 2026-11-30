@@ -4,14 +4,14 @@
 
 # A8Nexus
 
-**Intelligence, compiled.**
+**Visual workflow compiler.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml/badge.svg)](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml)
 
-A8N turns supported editable n8n workflows into deterministic native code and can plan typed orchestration against existing project services. Start locally, inspect repository context, add AI when needed, and review generated code before shipping.
+A8N is an extension-first workflow studio for developers. Build and test supported visual workflows inside VS Code, compile them into native JavaScript or TypeScript, or use AI to plan typed orchestration against existing repository contracts. Generated standalone code runs without an n8n server. The optional n8n bridge connects a dedicated sandbox for editing and reference execution.
 
-Context-aware native workflow studio, editable native orchestration and bidirectional tracked-source synchronization. See [Releases](https://github.com/cobusvonwielligh/a8n/releases) for published, verified packages.
+**Release status:** v0.4.3 is published. The v0.5.0 development candidate contains additional capabilities that are not yet published. See [current capability and release gates](docs/STATUS.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
 
 ## Install
 
@@ -30,9 +30,9 @@ CI downloads require a GitHub account. Extract the `a8n-build-node-22` ZIP first
 
 1. Open a trusted local project folder and select **A8N** in the activity bar.
 2. Click **Create starter workflow**, or select your own workflow JSON.
-3. Open the workflow canvas, edit a node and click **Compile**.
+3. Open **Canvas**, edit a node, and click **Run workflow** to test with sample data. Use **Generate code** in the canvas to inspect compiled output.
 
-Choose detected or manual project context, a framework adapter and an optional custom system prompt. Explicit prompt requirements such as `in the context of React using TypeScript` take precedence for that workflow. The standalone compiler supports Express, Fastify, Next.js, Hono, React, Vue and Svelte adapters in JS/TS; frontend adapters use caller-provided transport and do not generate full UI components. Native repository integration still requires verified TypeScript declarations. Configure an AI provider and use Test before sending your first prompt. Connect a dedicated n8n sandbox when needed. Secrets are stored in VS Code SecretStorage.
+Choose detected or manual project context, a framework adapter and an optional custom system prompt. Explicit prompt requirements such as `in the context of React using TypeScript` take precedence for that workflow. The standalone compiler supports Express, Fastify, Next.js, Hono, React, Vue and Svelte adapters in JS/TS; frontend adapters use caller-provided transport and do not generate full UI components. Native repository integration requires verified typed project contracts; published v0.4.3 uses TypeScript native integration. The candidate extends native integration to checked JavaScript with JSDoc. Detected frameworks are not necessarily code-generation targets. Configure an AI provider and use Test before sending your first prompt. Connect a dedicated n8n sandbox when needed. Secrets are stored in VS Code SecretStorage.
 
 ### Terminal
 
@@ -50,7 +50,7 @@ The starter never replaces an existing workflow. To use an existing file, run `a
 flowchart LR
     A[Prompt or local workflow] --> B[Editable n8n graph]
     B --> C[Deterministic compiler]
-    C --> D[Native TypeScript]
+    C --> D[Native JS or TS]
     D --> E[Acceptance tests]
     B <--> F[Optional n8n sandbox]
 ```
@@ -65,6 +65,10 @@ The [CI pipeline](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.y
 - [Architecture](docs/ARCHITECTURE.md)
 - [Brand identity and artwork](docs/BRAND.md)
 - [Verification](docs/PROOF.md)
+- [Extension interaction design](docs/EXTENSION-UX.md)
+- [Local browser persistence](docs/LOCAL-PERSISTENCE.md)
+- [Application integration roadmap](docs/WORKFLOW-INTEGRATION.md)
+- [Contribution and release quality contract](CONTRIBUTING.md)
 - [v0.3.0 release scope and gates](docs/RELEASE-0.3.0.md)
 - [Changelog](CHANGELOG.md)
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — v0.5.0 candidate
+
+- Add reviewed native JavaScript integration using checked JSDoc contracts, graph/source review and revision-safe patch transactions.
+- Add reviewed workflow placement and create-only workflow installation; automatic application call-site wiring remains open.
+- Improve canvas resizing, visual parameter controls, node renaming, shared capability catalog and bounded string conditions.
+- Add inline file review and recorded remote node output inspection; local node traces are not yet captured.
+- Add browser-local IndexedDB scaffolds, explicit React/Vue/Svelte bindings, one-time initialization and optimistic concurrency protection. No automatic hosted database or component edits.
+- Expand installed-VSIX and browser regression coverage. Exact combined-head CI and remaining acceptance gates are required before release.
+
 ## 0.4.3
 
 - Route recognised database/API, queue and state-store operations to typed native integration across the technology catalog. Use dedicated frontend/server targets where available and framework-neutral typed functions otherwise; preserve explicit target choices and require a selection for ambiguous client frameworks.

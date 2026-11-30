@@ -25,3 +25,7 @@ A8N should create a new workflow in a repository-appropriate workflows directory
 ## Reviewed create-only workflow transaction
 
 The CLI accepts a JSON request containing `prompt`, a compiler-compatible `workflow`, and optionally a local placement `candidateId`. Run `a8n workspace workflow-create-preview --stdin` to review the destination and revision. If placement is ambiguous, select one returned candidate ID and preview again. Submit the same request plus its exact `revision` to `a8n workspace workflow-create-apply --stdin --yes`. A new name is derived from the workflow name with a bounded collision suffix. The previous selection and existing workflow bytes are preserved until the new artifact is successfully created and selected. Apply rejects stale plans and redirected paths. The creation path does not generate a workflow with AI or insert source call sites yet; those are separate next steps. Local workflow placement is not database creation.
+
+## Candidate implementation update
+
+Reviewed create-only workflow installation, native JS/TS integration and the local persistence scaffold transaction now exist. The composer can propose a local-only scaffold; explicit React/Vue/Svelte bindings can be included. The remaining critical milestone is safe modification of actual existing application call sites, with project-specific decoding/migration, transactional preview/apply/rollback and runtime proof. Synthetic browser fixtures do not establish that an unmodified legacy application is already wired.

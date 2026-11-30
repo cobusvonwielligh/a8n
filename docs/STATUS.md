@@ -1,8 +1,24 @@
 # A8N - Status and release gates
 
-## v0.3.0 release scope
+## Current release and development candidate
 
-See [the consolidated release contract](RELEASE-0.3.0.md) for current functionality and limitations. The sections below preserve historical development evidence; historical limitations are not necessarily current.
+Published: **v0.4.3**. Development target: **v0.5.0**, not released. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
+
+| Capability | Candidate contract | Boundary |
+| --- | --- | --- |
+| Standalone compilation | Restricted n8n graph to deterministic JS/TS | Documented node/version/expression subset; not general n8n parity |
+| Standalone framework adapters | Express, Fastify, Hono, Next.js, React, Vue, Svelte | Client adapters require a caller-provided transport; host mounts server handlers |
+| Native orchestration | Typed project services, native TS and checked JS/JSDoc; supported frontend/server targets and neutral functions | Requires indexed verified contracts; no invented endpoints, credentials or arbitrary component edits |
+| Technology detection | Bounded package metadata and explicit selection | Detection is not dedicated framework emission |
+| Local persistence | Reviewed IndexedDB store plus explicit React/Vue/Svelte bindings | Browser origin only; not a remote database; automatic call-site wiring and migration policy remain incomplete |
+| Extension | Visual editing, resize, inline review and recovery, bounded recorded remote output | Local intermediate traces, full three-pane inspector, drag-and-drop and exhaustive theme/viewport verification remain open |
+| AI | Optional configured provider, contextual planner and role-based review | No universal provider/model compatibility or guaranteed correctness |
+
+**Evidence:** previous combined head `66201bd` passed both complete CI pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474256953), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474240569)). Linux Node 24: 474 tests, 467 passed, 0 failed, 7 skipped. Vue/Svelte head `ba1587f` passed both pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474648430), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474625840)); Linux Node 24: 472 tests, 465 passed, 0 failed, 7 skipped. These counts are separate suites, not additive unique tests. Combined integration and documentation changes require fresh exact-head verification. A successful job is not proof that optional gated tests ran; report skips and scope separately.
+
+## Historical v0.3.0 release scope
+
+See [the historical release contract](RELEASE-0.3.0.md). The sections below preserve historical development evidence; historical limitations are not necessarily current.
 
 ## Historical development snapshot
 

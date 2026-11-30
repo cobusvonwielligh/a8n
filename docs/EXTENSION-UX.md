@@ -21,3 +21,9 @@ Inline file review within the sidebar: bounded, local-only preview snapshots, pe
 - Native and standalone graph parity, accessible resizing, zoom, minimap and keyboard navigation.
 - Repository-aware framework and language controls, review source and workflow changes together.
 - VSIX smoke tests and visual screenshot evidence at narrow and wide viewports in dark/light/high-contrast themes. Never release on unit tests alone.
+
+## Current inspector scope
+
+The canvas exposes Input and Output panels alongside editable parameters. Webhook sample data and incoming connection metadata are labelled separately from execution data. A selected remote execution can expose bounded last-attempt node output. Local runs currently expose only the final workflow response; do not present fabricated intermediate traces. A complete three-pane layout and real field mapping remain acceptance gates.
+
+For release, collect actual installed-VSIX screenshots, include accessible control names and keyboard paths, inspect focus/overflow in narrow and wide panes, and distinguish tested interactions from visual mockups. A passing syntax test is not a screenshot review.

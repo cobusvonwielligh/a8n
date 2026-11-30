@@ -35,3 +35,7 @@ Relevant upstream documentation: https://github.com/n8n-io/n8n-docs/blob/main/do
 Run `node scripts/live-model-replay.mjs` with Docker to replay the raw [local Qwen result](evidence/local-model/README.md) through A8N’s generation acceptance step, then through n8n and the generated HTTP server. The raw model reply omitted the webhook identifier. Its native function passed the fixtures, but n8n returned HTTP 404 at the requested route. A8N now supplies a stable identifier for newly generated triggers. The raw model response remains available for inspection.
 
 GitHub Actions uploads the packaged canvas screenshot, edited workflow, generated module and its two observed results under `installed-canvas-evidence`.
+
+## Evidence reporting contract
+
+Record the exact commit SHA, CI run URL, job name, test count, failed count, skipped count, runtime versions, and artifact links. Do not add independent branch test counts together as unique coverage. Inspect optional live-provider steps rather than inferring a real API call from a green job. Distinguish unit, integration, differential, installed-VSIX, real browser and visual manual evidence. A synthetic React/Vue/Svelte application is not proof of a user's actual project. The combined candidate must pass its own CI after integration.

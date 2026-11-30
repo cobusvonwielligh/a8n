@@ -18,3 +18,7 @@ The A8N monogram combines the A, infinity-shaped 8 and N in a continuous ribbon,
 - [Activity bar](../extensions/vscode/icon.svg): monochrome silhouette, tinted by VS Code.
 
 The README, Marketplace and all extension webviews use the same approved PNG. Only the native activity-bar glyph uses a monochrome contour derived from the approved artwork because VS Code controls its tint. Never stretch or recolor the mark arbitrarily.
+
+## Product descriptor
+
+**Visual workflow compiler.** Use this concise three-word descriptor in the root and extension READMEs. Use A8N for the product and A8Nexus for the primary brand heading where appropriate. Do not substitute promotional claims for the documented capabilities.
