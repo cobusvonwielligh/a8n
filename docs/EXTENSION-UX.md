@@ -27,3 +27,7 @@ Inline file review within the sidebar: bounded, local-only preview snapshots, pe
 The canvas exposes Input and Output panels alongside editable parameters. Webhook sample data and incoming connection metadata are labelled separately from execution data. A selected remote execution can expose bounded last-attempt node output. Local runs currently expose only the final workflow response; do not present fabricated intermediate traces. A complete three-pane layout and real field mapping remain acceptance gates.
 
 For release, collect actual installed-VSIX screenshots, include accessible control names and keyboard paths, inspect focus/overflow in narrow and wide panes, and distinguish tested interactions from visual mockups. A passing syntax test is not a screenshot review.
+
+### Historical execution provenance
+
+Remote execution history is associated with the linked workflow, but node-name matching does not verify the historical run's graph revision against the current local draft. Label remote output accordingly. Ignore asynchronous inspection results after a selection or local revision change; clear old execution markers and details when the graph revision changes. Never treat historical output as a current node execution proof.

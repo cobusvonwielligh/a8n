@@ -56,10 +56,20 @@ test('node data inspector labels sample, remote output and stale or unavailable 
  const graph={revision:'a',edges:[{source:'Webhook',target:'Return',type:'main',output:0,input:0}]};
  assert.deepEqual(canvas.nodeDataView(graph,start,null,{amount:10}).input,{label:'Sample webhook body · not executed input',value:{amount:10}});
  assert.match(canvas.nodeDataView(graph,end,{mode:'local',revision:'a'},{}).output.label,/trace not captured/);
- const execution={mode:'remote',revision:'a',nodes:[{name:'Return',status:'success',output:{kind:'recorded',value:[[{json:{ok:true}}]]}}]};
+ const execution={mode:'remote',viewRevision:'a',nodes:[{name:'Return',status:'success',output:{kind:'recorded',value:[[{json:{ok:true}}]]}}]};
  assert.deepEqual(canvas.nodeDataView(graph,end,execution,{}).output.value,[[{json:{ok:true}}]]);
+ assert.match(canvas.nodeDataView(graph,end,execution,{}).output.label,/Historical remote output.*revision unverified/);
  assert.equal(canvas.nodeDataView(graph,start,execution,{}).output.value,null);
  assert.match(canvas.nodeDataView({...graph,revision:'b'},end,execution,{}).output.label,/Workflow changed/);
  assert.equal(canvas.nodeDataView(graph,end,execution,{}).input.value[0].node,'Webhook');
  assert.match(canvas.renderCanvas(),/id="node-data"/);
+});
+
+test('remote inspection responses require the original selection and unchanged local view revision',()=>{
+ assert.equal(canvas.acceptsInspection('remote','7','7','a','a','7'),true);
+ for(const args of [
+  ['local','7','7','a','a','7'],['remote','8','7','a','a','7'],
+  ['remote','7','7','a','b','7'],['remote','7',null,null,'a','7'],
+  ['remote','7','7','a','a','8'],['remote','7','7',undefined,undefined,'7']
+ ])assert.equal(canvas.acceptsInspection(...args),false);
 });
