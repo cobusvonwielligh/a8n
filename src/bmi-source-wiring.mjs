@@ -158,6 +158,28 @@ export function undoBmi(snapshot: BmiSnapshot): BmiSnapshot {
 }
 `;
 }
+// Only offer the bounded adapter after validating the live source evidence.
+// No source bodies or hashes are sent to the model.
+export async function bmiSourceWiringAvailable(root,index,{signal}={}){
+ signal?.throwIfAborted();
+ if(index.scope!=='git')return false;
+ root=await realpath(root);
+ for(const path of Object.keys(evidence)){
+  signal?.throwIfAborted();
+  const indexed=index.files.find(f=>f.path===path);
+  if(!indexed)return false;
+  try{
+   const before=await readFile(await safeTarget(root,path,{exists:true}),'utf8');
+   if(hash(before)!==indexed.hash||sourceBlob(before)!==evidence[path])return false;
+  }catch(error){
+   signal?.throwIfAborted();
+   if(error.code==='E2945'||error.code==='ENOENT'||error.code==='EACCES'||error.code==='EPERM')return false;
+   throw error;
+  }
+ }
+ signal?.throwIfAborted();
+ return true;
+}
 function normalize(request){
  keys(request,['version','kind'],'BMI source wiring');
  invariant(request.version===1&&request.kind==='bmi-react-local','E2941','Explicitly select the verified BMI browser-local source wiring');

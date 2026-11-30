@@ -6,7 +6,8 @@ import {readFile,writeFile,unlink,access} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {previewBmiSourceWiring as preview,applyBmiSourceWiring as apply} from '../src/bmi-source-wiring.mjs';
-import {rollbackNative} from '../src/native-integration.mjs';
+import {rollbackNative,planNative} from '../src/native-integration.mjs';
+import {defaultTarget} from '../src/repo-target.mjs';
 
 const root=resolve(process.argv[2]||'');
 assert.ok(process.argv[2],'Pass an isolated BMI checkout');
@@ -17,7 +18,23 @@ assert.equal(git('status','--porcelain'),'');
 // source changes. Reject every other untracked file and all tracked edits.
 const applicationChanges=()=>git('status','--porcelain','--untracked-files=all').split('\n').filter(line=>line&&!line.startsWith('?? .a8n/'));
 const plan={version:1,kind:'bmi-react-local'};
-const p=await preview(root,plan);
+const prompt='create new workflow for sending the BMI info to a database and using a store';
+const target={...defaultTarget(),adapter:'react',language:'typescript'};
+const options={target,requiredFramework:'react',offerPersistence:true};
+let modelCalls=0;
+const p=await planNative({complete:async(system,user)=>{
+ modelCalls++;
+ assert.match(system,/verified legacy BMI application/);
+ assert.deepEqual(JSON.parse(user).project.sourceWiring,{version:1,kind:'bmi-react-local',scope:'browser-origin',requiresReview:true});
+ return JSON.stringify({sourceWiring:plan});
+}},root,prompt,options);
+assert.equal(modelCalls,1);
+assert.equal(p.kind,'bmi-source-wiring');
+assert.equal((await preview(root,plan)).revision,p.revision);
+await assert.rejects(planNative({complete:async(system,user)=>{
+ assert.equal(JSON.parse(user).project.sourceWiring,undefined);
+ return JSON.stringify({sourceWiring:plan});
+}},root,prompt+' using hosted PostgreSQL',options),{code:'E2940'});
 assert.equal(p.verification.passed,true,JSON.stringify(p.verification));
 assert.equal(p.files.filter(f=>f.status==='modified').length,2);
 assert.equal(p.files.filter(f=>f.status==='new').length,3);
