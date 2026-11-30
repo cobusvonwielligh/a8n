@@ -341,6 +341,7 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
                     save()
                 exercise_bmi_browser(app, url, workspace, report, evidence)
                 exercise_local_persistence(app, url, workspace, report, engine)
+                exercise_react_local_records(app, url, workspace, report, engine)
                 assert not errors, errors
                 assert len(report["cases"]) == len(TARGETS) and all(case["browser"] for case in report["cases"]), report
                 app.screenshot(path=evidence / "frontend-browser.png")
@@ -507,3 +508,81 @@ for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
                         "concurrency": True, "abortPreservesData": True, "store": True,
                         "initializeOnce": True, "compareAndReplace": True})
     report["localPersistence"] = results
+
+
+def exercise_react_local_records(app, url, workspace, report, engine):
+    # Both generated languages run in real React with actual IndexedDB.
+    generator = """
+import {pathToFileURL} from 'node:url';
+import {writeFile} from 'node:fs/promises';
+const {emitLocalPersistence}=await import(pathToFileURL(process.argv[1]+'/src/local-persistence.mjs').href);
+const {emitReactLocalRecords}=await import(pathToFileURL(process.argv[1]+'/src/react-local-records.mjs').href);
+for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
+ const collection='binding-'+ext;
+ const store=emitLocalPersistence({language,namespace:'a8n-react-proof',collection});
+ const hook=emitReactLocalRecords({language,collection});
+ await writeFile('a8n-'+collection+'-store.'+ext,store.code);
+ await writeFile('a8n-'+collection+'-react.'+ext,hook.code);
+}
+"""
+    subprocess.run(["node", "--input-type=module", "-e", generator, str(engine)],
+                   cwd=workspace, check=True, timeout=30)
+    for ext in ["ts", "mjs"]:
+        (workspace / ("binding-" + ext + ".html")).write_text(
+            '<!doctype html><div id="root"></div><script type="module" src="/binding-' + ext + '-app.mjs"></script>')
+        (workspace / ("binding-" + ext + "-app.mjs")).write_text("""
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {useLocalRecords} from './a8n-binding-EXT-react.EXT';
+import {createLocalRecordStore} from './a8n-binding-EXT-store.EXT';
+const h=React.createElement;
+const decode=v=>{if(!v||typeof v.id!=='string'||typeof v.bmi!=='number')throw Error('invalid');return {id:v.id,bmi:v.bmi};};
+const readLegacy=()=>JSON.parse(localStorage.getItem('legacy-EXT')||'[]');
+function App(){
+ const {records,status,error,replace,reload}=useLocalRecords(decode,readLegacy);
+ const [previous,setPrevious]=React.useState(null);
+ const disabled=status!=='ready';
+ return h('main',null,h('p',{role:'status'},status),h('p',{role:'alert'},error||''),
+ h('p',{id:'records'},records.map(x=>x.id).join(',')),
+ h('button',{disabled,onClick:()=>void replace([...records,{id:'next',bmi:22}].slice(-7))},'Add'),
+ h('button',{disabled,onClick:async()=>{if(await replace(records.slice(1)))setPrevious(records);}},'Delete'),
+ h('button',{disabled:disabled||!previous,onClick:()=>void replace(previous)},'Undo'),
+ h('button',{disabled,onClick:()=>void replace([{id:'bad',bmi:'invalid'}])},'Invalid'),
+ h('button',{onClick:reload},'Reload'),
+ h('button',{disabled,onClick:async()=>{await createLocalRecordStore(decode).save({id:'external',bmi:24});document.getElementById('external').textContent='done';}},'External write'),
+ h('p',{id:'external'}));
+}
+createRoot(document.getElementById('root')).render(h(React.StrictMode,null,h(App)));
+""".replace("EXT", ext))
+        app.evaluate("""({ext})=>localStorage.setItem('legacy-'+ext,JSON.stringify(Array.from({length:7},(_,i)=>({id:'r'+i,bmi:20+i}))))""", {"ext": ext})
+        app.goto(url + "binding-" + ext + ".html", wait_until="networkidle")
+        status = app.get_by_role("status")
+        records = app.locator("#records")
+        expect(status).to_have_text("ready")
+        expect(records).to_have_text("r0,r1,r2,r3,r4,r5,r6")
+        app.get_by_role("button", name="Add", exact=True).click()
+        expect(status).to_have_text("ready")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Delete", exact=True).click()
+        expect(records).to_have_text("r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Undo", exact=True).click()
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Invalid", exact=True).click()
+        expect(status).to_have_text("error")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Reload", exact=True).click()
+        expect(status).to_have_text("ready")
+        app.get_by_role("button", name="External write", exact=True).click()
+        expect(app.locator("#external")).to_have_text("done")
+        app.get_by_role("button", name="Delete", exact=True).click()
+        expect(status).to_have_text("error")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Reload", exact=True).click()
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next,external")
+        app.reload(wait_until="networkidle")
+        expect(status).to_have_text("ready")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next,external")
+        assert app.evaluate("(ext)=>JSON.parse(localStorage.getItem('legacy-'+ext)).length", ext) == 7
+    report["reactLocalRecords"] = {"languages": ["typescript", "javascript"], "migration": True,
+        "retention": True, "deleteUndo": True, "invalidSavePreservedState": True,
+        "conflictRecovery": True, "reload": True, "legacyPreserved": True, "strictMode": True}
