@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {comparisonReferenceMatrix} from './compiler-reference-matrix.mjs';
+import {arithmeticReferenceMatrix} from './compiler-arithmetic-reference.mjs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {verifyRevision,image,localCli} from './reference-sandbox.mjs';
@@ -27,5 +28,10 @@ try{
  const comparisons=await verifyRevision(matrix.workflow,matrixFixtures,join(root,'comparisons'),{errorProbes});
  assert.equal(comparisons.passed,true);assert.equal(comparisons.results.length,matrix.fixtures.length);
  assert.equal(comparisons.errorBehavior.observations.length,errorProbes.length);
- console.log(JSON.stringify({...report,composite:second,comparisons,referenceProvenance:localCli?{version:'1.119.2'}:{image}},null,2));
+ const arithmetic=arithmeticReferenceMatrix();
+ const arithmeticFixtures=join(root,'arithmetic-fixtures.json');
+ await writeFile(arithmeticFixtures,JSON.stringify(arithmetic.fixtures));
+ const numeric=await verifyRevision(arithmetic.workflow,arithmeticFixtures,join(root,'arithmetic'));
+ assert.equal(numeric.passed,true);assert.equal(numeric.results.length,4);
+ console.log(JSON.stringify({...report,composite:second,comparisons,arithmetic:numeric,referenceProvenance:localCli?{version:'1.119.2'}:{image}},null,2));
 }finally{await rm(root,{recursive:true,force:true});}

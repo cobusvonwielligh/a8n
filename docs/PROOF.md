@@ -16,6 +16,8 @@ Run `node scripts/live-control-flow.mjs` to check the control-flow and composite
 
 The strict TypeScript regression suite additionally exercises constant and nested scalar equality/inequality, including mapped records and compound conditions. Type-only widening prevents TS2367 without changing JavaScript evaluation or relaxing the compiler's scalar contracts.
 
+The arithmetic reference matrix exercises all existing numeric operators, four supported Math helpers, parentheses and unary negation across all four OR truth-table combinations. Its offline companion checks division by zero, overflow, missing fields and wrong scalar types in JS and strict TS. Live acceptance is recorded separately under `arithmetic` in the control-flow reference artifact; no live malformed arithmetic parity is asserted.
+
 ## Manual n8n editor round trip
 
 1. Start a pinned, compatible n8n version using `sandbox/compose.yaml` or an existing isolated instance. Record its exact version and image digest. Create an API key with workflow read/write and execution read permissions. Do not use production credentials or workflows.
