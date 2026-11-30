@@ -446,12 +446,21 @@ for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
             return {id:value.id,bmi:value.bmi};
           };
           const a=createLocalRecordStore(decode), b=createLocalRecordStore(decode);
-          const first=await a.initialize([{id:'legacy',bmi:20}]);
+          let failedReads=0;
+          let migrationRejected=false;
+          try {await a.initializeFrom(()=>{failedReads++;throw Error('legacy storage inaccessible');});} catch(e){migrationRejected=/legacy storage inaccessible/.test(String(e));}
+          if(!migrationRejected || failedReads!==1 || a.getSnapshot().length!==0) throw Error('failed lazy migration published records');
+          let legacyReads=0;
+          const first=await a.initializeFrom(()=>{legacyReads++;return [{id:'legacy',bmi:20}];});
+          if(legacyReads!==1) throw Error('legacy migration did not read once');
+          const existing=await b.initializeFrom(()=>{throw Error('must not read legacy again');});
+          if(JSON.stringify(existing)!==JSON.stringify(first)) throw Error('committed snapshot not authoritative');
           if(first.length!==1 || first[0].id!=='legacy') throw Error('legacy import failed');
           const second=await b.initialize([{id:'other',bmi:21}]);
           if(JSON.stringify(second)!==JSON.stringify(first)) throw Error('legacy import overwrote database');
           await a.remove('legacy');
           if((await b.initialize([{id:'legacy',bmi:20}])).length!==0) throw Error('deleted legacy data resurrected');
+          if((await b.initializeFrom(()=>{throw Error('must not read legacy for empty snapshot');})).length!==0) throw Error('empty committed snapshot not authoritative');
           // Both instances now see an empty committed snapshot. One wins a
           // compare-and-replace; the other must reject, not lose the winner.
           const attempts=await Promise.allSettled([
@@ -584,6 +593,14 @@ createRoot(document.getElementById('root')).render(h(React.StrictMode,null,h(App
         expect(status).to_have_text("ready")
         expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next,external")
         assert app.evaluate("(ext)=>JSON.parse(localStorage.getItem('legacy-'+ext)).length", ext) == 7
+        # Existing DB remains accessible even when the original legacy source is malformed.
+        legacy_bytes = app.evaluate("(ext)=>localStorage.getItem('legacy-'+ext)", ext)
+        app.evaluate("(ext)=>localStorage.setItem('legacy-'+ext,'{broken')", ext)
+        app.reload(wait_until="networkidle")
+        expect(status).to_have_text("ready")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next,external")
+        assert app.evaluate("(ext)=>localStorage.getItem('legacy-'+ext)", ext) == "{broken"
+        app.evaluate("({ext,legacy})=>localStorage.setItem('legacy-'+ext,legacy)", {"ext":ext,"legacy":legacy_bytes})
     report["reactLocalRecords"] = {"languages": ["typescript", "javascript"], "migration": True,
         "retention": True, "deleteUndo": True, "invalidSavePreservedState": True,
         "conflictRecovery": True, "reload": True, "legacyPreserved": True, "strictMode": True}
@@ -613,7 +630,7 @@ for(const framework of ['vue','svelte'])for(const [language,ext] of [['typescrip
                 '<!doctype html><div id="root"></div><script type="module" src="/' + name + '-app.mjs"></script>')
             common = """
 const decode=v=>{if(!v||typeof v.id!=='string'||typeof v.bmi!=='number')throw Error('invalid');return {id:v.id,bmi:v.bmi};};
-const legacy=()=>[{id:'legacy',bmi:20}];
+const legacy=()=>{if(localStorage.getItem('broken-legacy-NAME'))throw Error('legacy inaccessible');return [{id:'legacy',bmi:20}];};
 """
             if framework == "vue":
                 code = """
@@ -669,6 +686,11 @@ createApp({setup(){
             app.reload(wait_until="networkidle")
             expect(status).to_have_text("ready")
             expect(records).to_have_text("legacy,new")
+            app.evaluate("name=>localStorage.setItem('broken-legacy-'+name,'1')", name)
+            app.reload(wait_until="networkidle")
+            expect(status).to_have_text("ready")
+            expect(records).to_have_text("legacy,new")
+            app.evaluate("name=>localStorage.removeItem('broken-legacy-'+name)", name)
             # Do not suppress runtime errors or allow later cases to obscure their origin.
             app.remove_listener("pageerror", capture)
             assert not case_errors, (framework, ext, case_errors)
