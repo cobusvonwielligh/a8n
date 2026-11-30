@@ -7,7 +7,7 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
-const { smartSetup, detectedProfile, executionDefaults } = require('./setup.cjs');
+const { smartSetup, detectedProfile, executionDefaults, inlineWindow } = require('./setup.cjs');
 const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
 const { integrationFiles,previewSummary,reviewText,applySummary,inlineReview } = require('./integration-review.cjs');
 
@@ -33,6 +33,8 @@ function activate(context) {
   function guard() {
     if (!vscode.workspace.isTrusted || !root() || vscode.workspace.workspaceFolders?.length !== 1 || vscode.workspace.workspaceFolders[0].uri.scheme !== 'file') throw new Error('Open a trusted single-folder local workspace first.');
   }
+  const inline=inlineWindow({getView:()=>view,focus:()=>vscode.commands.executeCommand('a8nexus.dashboard.focus'),guard});
+  context.subscriptions.push({dispose:()=>inline.dispose()});
   async function contained(file, newFile = false) {
     const base = await fs.realpath(root());
     const candidate = newFile ? path.join(await fs.realpath(path.dirname(file)), path.basename(file)) : await fs.realpath(file);
@@ -91,14 +93,17 @@ function activate(context) {
   }
   async function configure() {
     guard();
-    const previous=context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678';
-    const url=await vscode.window.showInputBox({prompt:'n8n instance base URL',value:previous,ignoreFocusOut:true});
-    if(!url)return;
+    const invalidUrl='Use HTTPS or local HTTP without credentials, query or fragment.';
+    function validateUrl(value){try{const u=new URL(value);if(!u.username&&!u.password&&!u.search&&!u.hash&&(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))))return undefined;}catch{}return invalidUrl;}
+    const configured=context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678';
+    const previous=validateUrl(configured)?'http://localhost:5678':configured;
+    const url=await inline.showInputBox({title:'Connect n8n sandbox',prompt:'n8n instance base URL',value:previous,validateInput:validateUrl});
+    if(url===undefined)return;
+    if(validateUrl(url))throw new Error(invalidUrl);
     const u=new URL(url);
-    if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))))throw new Error('Use HTTPS or local HTTP without credentials, query or fragment.');
     const canonical=u.href.replace(/\/$/,'');
     const existing=await context.secrets.get(secretName(root(),canonical));
-    const key=await vscode.window.showInputBox({prompt:'n8n API key (Settings → n8n API)'+(existing?' · empty reuses saved key':''),password:true,ignoreFocusOut:true,validateInput:v=>v.trim()||existing?undefined:'Enter an API key'});
+    const key=await inline.showInputBox({title:'Connect n8n sandbox',prompt:'n8n API key (Settings → n8n API)'+(existing?' · empty reuses saved key':''),password:true,ignoreFocusOut:true,validateInput:v=>v.trim()||existing?undefined:'Enter an API key'});
     if(key===undefined)return;
     const actual=key.trim()||existing;n8nLabel='Testing…';refresh();
     try{
@@ -126,26 +131,26 @@ function activate(context) {
   const keyLinks={openai:'https://platform.openai.com/api-keys',anthropic:'https://console.anthropic.com/settings/keys',gemini:'https://aistudio.google.com/apikey',openrouter:'https://openrouter.ai/keys'};
   async function credentials(provider,configure=false){
     if(provider==='ollama')return {};
-    const name=keyNames[provider];if(!name)throw new Error('Choose a supported provider.');
+    const name=Object.hasOwn(keyNames,provider)?keyNames[provider]:undefined;if(!name)throw new Error('Choose a supported provider.');
     let key=await context.secrets.get('provider.'+provider)||process.env[name];
-    if(configure&&key){const choice=await vscode.window.showQuickPick(['Use existing key','Replace API key'],{placeHolder:'API credentials for '+provider});if(!choice)return;if(choice==='Replace API key')key=undefined;}
+    if(configure&&key){const choice=await inline.showQuickPick(['Use existing key','Replace API key'],{placeHolder:'API credentials for '+provider});if(!choice)return;if(choice==='Replace API key')key=undefined;}
     if(!key){
-      const choice=await vscode.window.showQuickPick([{label:'Enter API key',value:'enter'},{label:'Get an API key',value:'link'}],{placeHolder:'API access for '+provider+' (separate from chat subscriptions)'});
+      const choice=await inline.showQuickPick([{label:'Enter API key',value:'enter'},{label:'Get an API key',value:'link'}],{placeHolder:'API access for '+provider+' (separate from chat subscriptions)'});
       if(!choice)return;
       if(choice.value==='link')await vscode.env.openExternal(vscode.Uri.parse(keyLinks[provider]));
-      key=await vscode.window.showInputBox({prompt:provider+' API key (saved securely in VS Code)',password:true,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Enter a key'});
+      key=await inline.showInputBox({title:'Configure AI credentials',prompt:provider+' API key (saved securely in VS Code)',password:true,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Enter a key'});
       if(!key)return;key=key.trim();await context.secrets.store('provider.'+provider,key);
     }
     return {[name]:key};
   }
   function timeoutEnvironment(){const seconds=vscode.workspace.getConfiguration('a8nexus').get('modelTimeoutSeconds',180);if(!Number.isInteger(seconds)||seconds<15||seconds>900)throw new Error('Set A8N model timeout to 15–900 seconds.');return {A8N_MODEL_TIMEOUT_MS:String(seconds*1000)};}
   async function profile(size){
-    const state=JSON.parse(await cli(['workspace','status']));const choice=await vscode.window.showQuickPick([{label:'OpenAI',description:'Hosted API key',id:'openai'},{label:'Anthropic',description:'Hosted API key',id:'anthropic'},{label:'Google Gemini',description:'Hosted API key',id:'gemini'},{label:'OpenRouter',description:'Hosted API key',id:'openrouter'},{label:'Ollama',description:'Local model · no API key',id:'ollama'}],{placeHolder:'Choose how A8N connects to an AI model'});if(!choice)return;const provider=choice.id;
+    const state=JSON.parse(await cli(['workspace','status']));const choice=await inline.showQuickPick([{label:'OpenAI',description:'Hosted API key',id:'openai'},{label:'Anthropic',description:'Hosted API key',id:'anthropic'},{label:'Google Gemini',description:'Hosted API key',id:'gemini'},{label:'OpenRouter',description:'Hosted API key',id:'openrouter'},{label:'Ollama',description:'Local model · no API key',id:'ollama'}],{placeHolder:'Choose how A8N connects to an AI model'});if(!choice)return;const provider=choice.id;
     if(provider==='ollama'){
-      const ready=await vscode.window.showInformationMessage('Start Ollama and pull a model before continuing. No cloud API key is required.','Continue','Get Ollama');
+      const ready=await inline.showInformationMessage('Start Ollama and pull a model before continuing. No cloud API key is required.','Continue','Get Ollama');
       if(ready==='Get Ollama'){await vscode.env.openExternal(vscode.Uri.parse('https://ollama.com/download'));return;}if(ready!=='Continue')return;
     }
-    const model=await vscode.window.showInputBox({prompt:provider==='ollama'?'Installed Ollama model name (see ollama list)':'Exact model ID from your provider',value:state.profile?.provider===provider?state.profile.model:process.env.A8N_PROVIDER===provider?process.env.A8N_MODEL:undefined,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Model ID is required'});if(!model)return;
+    const model=await inline.showInputBox({title:'Configure AI model',prompt:provider==='ollama'?'Installed Ollama model name (see ollama list)':'Exact model ID from your provider',value:state.profile?.provider===provider?state.profile.model:process.env.A8N_PROVIDER===provider?process.env.A8N_MODEL:undefined,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Model ID is required'});if(!model)return;
     const auth=await credentials(provider,true);if(!auth)return;
     const teamSize=size??1;if(![1,5,10].includes(teamSize))return;
     const rounds=teamSize===1?1:2;if(!rounds)return;
@@ -163,7 +168,7 @@ function activate(context) {
     const keyName=Object.hasOwn(keyNames,provider)?keyNames[provider]:undefined;
     const hasKey=!!(keyName&&(await context.secrets.get('provider.'+provider)||process.env[keyName]));
     const environmentProfile=detectedProfile(process.env,hasKey);
-    const settings=await smartSetup({window:vscode.window,current:currentExecutionDefaults(),target,profile:state.profile,environmentProfile,configureModel:profile,configureRemote:configure,
+    const settings=await smartSetup({window:inline,current:currentExecutionDefaults(),target,profile:state.profile,environmentProfile,configureModel:profile,configureRemote:configure,
       saveDetectedProfile:async p=>{
         const configured=JSON.parse(await cli(['workspace','profile','--provider',p.provider,'--model',p.model,'--team-size','1','--rounds','1']));
         setModelLabel(configured);return true;
@@ -363,7 +368,7 @@ function activate(context) {
       if(name==='select'){await select();return;}
       if(name==='adopt'){await adopt();return;}
       if(name==='profile'){await profile();return;}
-      if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await vscode.window.showInformationMessage('Test workflow generation with '+p.provider+' using a bundled example? This may incur API charges. No project data is sent or changed.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await inlineAI(['provider-test','--provider',p.provider,'--model',p.model,'--workflow-test','--yes'],{...auth,...timeoutEnvironment()});if(response!==undefined){recordProgress('Model produced a compiler-compatible example workflow.');result('Example generation verified. Your project and team review still require their own validation.');}return;}
+      if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await inline.showInformationMessage('Test workflow generation with '+p.provider+' using a bundled example? This may incur API charges. No project data is sent or changed.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await inlineAI(['provider-test','--provider',p.provider,'--model',p.model,'--workflow-test','--yes'],{...auth,...timeoutEnvironment()});if(response!==undefined){recordProgress('Model produced a compiler-compatible example workflow.');result('Example generation verified. Your project and team review still require their own validation.');}return;}
       // The normal composer may describe app-level effects, not an n8n graph.
       // Route before selecting or writing any workflow and before model submission.
       if(['generate','team','team10'].includes(name)){
@@ -437,10 +442,13 @@ function activate(context) {
     view=v;
     v.webview.options={enableScripts:true,localResourceRoots:[]};
     v.webview.html=renderSidebar();
-    v.onDidDispose(()=>{if(view===v)view=undefined;});
+    v.onDidDispose(()=>{inline.dispose(v);if(view===v)view=undefined;});
+    v.onDidChangeVisibility(()=>{if(!v.visible)inline.dispose(v);});
     v.webview.onDidReceiveMessage(async m=>{
       if(!m || typeof m!=='object')return;
+      if(inline.handle(v,m))return;
       if(m.action==='ready'){
+        inline.ready(v);
         n8nLabel=context.workspaceState.get('n8nUrl')||process.env.N8N_URL?'Configured · not tested':'Not connected';refresh();
         try {
           const state=JSON.parse(await cli(['workspace','status']));

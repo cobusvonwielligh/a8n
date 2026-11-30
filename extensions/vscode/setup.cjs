@@ -65,4 +65,61 @@ async function smartSetup({window,current,target,profile,environmentProfile,conf
  if(choice.action==='model')return await configureModel()?previous:undefined;
  if(choice.action==='custom')return setupWizard({window,current:previous,configureModel,configureRemote});
 }
-module.exports={parseInput,executionDefaults,setupWizard,detectedProfile,setupSummary,smartSetup};
+// A host-owned, single-flight inline interaction. Only display metadata crosses
+// into the webview; the original choices and validators stay in the host.
+function inlineWindow({getView,focus,guard}){
+ const {randomUUID}=require('node:crypto');
+ let pending;
+ const display=(value,max=512)=>String(value??'').slice(0,max);
+ function finish(request,value){
+  if(pending!==request)return;
+  pending=undefined;
+  Promise.resolve(request.view.webview.postMessage({type:'inlineClose',id:request.id})).catch(()=>{});
+  request.resolve(value);
+ }
+ async function request(descriptor,validate){
+  guard();
+  if(pending)throw Error('Finish the current A8N question first.');
+  if(!getView()?.visible)await focus();
+  guard();
+  const view=getView();
+  if(!view?.visible)throw Error('Open the A8N sidebar to continue setup.');
+  if(pending)throw Error('Finish the current A8N question first.');
+  return new Promise(resolve=>{
+   const item={id:randomUUID(),view,descriptor,validate,resolve};pending=item;
+   Promise.resolve(view.webview.postMessage({type:'inlineQuestion',id:item.id,...descriptor})).then(ok=>{if(ok===false)finish(item);},()=>finish(item));
+  });
+ }
+ function showQuickPick(items,options={}){
+  if(!Array.isArray(items)||!items.length||items.length>64)throw Error('Invalid setup choices.');
+  const choices=items.map((item,i)=>({id:String(i),label:display(typeof item==='string'?item:item.label),description:display(item?.description)}));
+  return request({kind:'choice',title:display(options.title||'Choose an option'),prompt:display(options.placeHolder),choices},value=>{
+   if(typeof value!=='string'||!choices.some(c=>c.id===value))return {error:'Choose one of the available options.'};
+   return {value:items[Number(value)]};
+  });
+ }
+ function showInputBox(options={}){
+  const secret=options.password===true,maxLength=secret?8192:MAX_INPUT;
+  return request({kind:secret?'secret':'text',title:display(options.title||'Enter a value'),prompt:display(options.prompt),placeholder:display(options.placeHolder),initial:secret?'':display(options.value,maxLength),maxLength},value=>{
+   if(typeof value!=='string'||Buffer.byteLength(value)>maxLength)return {error:'Input exceeds the allowed length.'};
+   const error=options.validateInput?.(value);
+   if(error)return {error:secret?'Enter a valid key.':display(error)};
+   return {value};
+  });
+ }
+ function handle(view,message){
+  if(!['inlineAnswer','inlineCancel'].includes(message?.action))return false;
+  const item=pending;
+  if(!item||view!==getView()||item.view!==view||message.id!==item.id)return true;
+  if(message.action==='inlineCancel'){finish(item);return true;}
+  try{guard();}catch{finish(item);return true;}
+  let checked;
+  try{checked=item.validate(message.value);}catch{checked={error:'Invalid input. Correct the value and try again.'};}
+  if(checked.error){Promise.resolve(view.webview.postMessage({type:'inlineError',id:item.id,message:checked.error})).catch(()=>finish(item));return true;}
+  finish(item,checked.value);return true;
+ }
+ function ready(view){const item=pending;if(item?.view===view)Promise.resolve(view.webview.postMessage({type:'inlineQuestion',id:item.id,...item.descriptor})).catch(()=>finish(item));}
+ function dispose(view){if(pending&&(!view||pending.view===view))finish(pending);}
+ return {showQuickPick,showInputBox,showInformationMessage:(message,...choices)=>showQuickPick(choices,{title:'Confirm action',placeHolder:message}),handle,ready,dispose};
+}
+module.exports={parseInput,executionDefaults,setupWizard,detectedProfile,setupSummary,smartSetup,inlineWindow};
