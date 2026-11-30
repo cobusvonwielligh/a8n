@@ -75,14 +75,14 @@ function activate(context) {
         stdio:controls ? ['pipe','pipe','pipe','ipc'] : 'pipe'});
       let cancelled=false;
       if (controls) {
-        const cancel = () => { if(cancelled)return;cancelled=true;runCancelled=true;runCancel=undefined;recordProgress('Cancellation requested; waiting for safe shutdown.');if(p.connected)p.send({type:'cancel'},()=>{}); };runCancel=cancel;refresh();
+        const cancel = () => { if(cancelled)return;cancelled=true;runCancel=undefined;recordProgress('Cancellation requested; waiting for safe shutdown.');if(p.connected)p.send({type:'cancel'},()=>{}); };runCancel=cancel;refresh();
         p.on('message', event => {
           if (event?.type === 'progress' && typeof event.message==='string') { recordProgress(event.message); }
         });
       }
       let out='',err='';
       p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);
-      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{if(controls)runCancel=undefined;if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);log.appendLine('[engine] '+diagnostic.message+' · exit '+String(code??signal??'unknown'));reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code,recovery:diagnostic.recovery}));});
+      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{if(controls)runCancel=undefined;if(controls && code===130){runCancelled=true;resolve();return;}if(code===0){if(controls&&cancelled)recordProgress('Cancellation arrived after completion; the completed result is retained.');resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);log.appendLine('[engine] '+diagnostic.message+' · exit '+String(code??signal??'unknown'));reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code,recovery:diagnostic.recovery}));});
     });
   }
   async function showResult(text) {

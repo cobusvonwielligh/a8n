@@ -41,10 +41,12 @@ def exercise_prompt(page, sidebar, workspace):
     candidate["name"] = "Installed extension first prompt"
     requests = []
     release = Event()
+    request_received = Event()
     class Model(BaseHTTPRequestHandler):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append((self.path, body))
+            request_received.set()
             if len(requests) == 1:
                 self.send_response(401)
                 self.end_headers()
@@ -60,7 +62,11 @@ def exercise_prompt(page, sidebar, workspace):
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(result)))
             self.end_headers()
-            self.wfile.write(result)
+            try:
+                self.wfile.write(result)
+            except (BrokenPipeError, ConnectionResetError):
+                # The cancelled client may already have closed the HTTP connection.
+                pass
         def log_message(self, *_):
             pass
     # The real installed host uses Ollama's loopback API. No hosted account or key.
@@ -81,17 +87,20 @@ def exercise_prompt(page, sidebar, workspace):
         expect(prompt).to_have_value("Rename this workflow Installed extension first prompt in the context of React using JavaScript.")
         assert file.read_bytes() == original
         expect(sidebar.locator("#send")).to_be_enabled()
+        request_received.clear()
         sidebar.locator("#send").click()
         expect(sidebar.locator("#composer")).to_have_attribute("data-running", "true")
         expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
         expect(sidebar.locator("#cancel-run")).to_be_enabled()
         expect(page.locator(".notifications-toasts").get_by_text("Generating workflow", exact=False)).to_have_count(0)
         # The model is held at the server while the user cancels in A8N.
+        assert request_received.wait(timeout=10), "The cancellable model request must actually reach the server"
         sidebar.locator("#cancel-run").click()
         expect(sidebar.locator("#result")).to_contain_text("Generation cancelled", timeout=30000)
         expect(prompt).to_have_value("Rename this workflow Installed extension first prompt in the context of React using JavaScript.")
         assert file.read_bytes() == original, "Cancelled generation must not change the selected workflow"
         expect(sidebar.locator("#send")).to_be_enabled()
+        request_received.clear()
         sidebar.locator("#send").click()
         expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
         expect(sidebar.locator("#cancel-run")).to_be_enabled()
@@ -127,10 +136,12 @@ def exercise_prompt(page, sidebar, workspace):
             page.screenshot(path=Path(evidence) / "context-evidence.png")
         sidebar.locator("#context-evidence > summary").click()
         release.clear()
+        request_received.clear()
         sidebar.locator("#send").click()
         expect(sidebar.locator("#cancel-run")).to_be_enabled()
         expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
         expect(page.locator(".notifications-toasts").get_by_text("Planning native integration", exact=False)).to_have_count(0)
+        assert request_received.wait(timeout=10), "Native integration must actually reach the model server"
         release.set()
         expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=45000)
         expect(sidebar.locator("#integration-steps")).to_contain_text("whatsapp.sendMessage")
