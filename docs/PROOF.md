@@ -14,6 +14,8 @@ Set `VSCODE_BINARY` to the VS Code executable and run `python scripts/smoke-vsco
 
 Run `node scripts/live-control-flow.mjs` to check the control-flow and composite examples and the generated comparison matrix against the pinned n8n 1.119.2 sandbox and generated HTTP server. The matrix uses independently specified expected outcomes, covers each advertised comparator (including case and empty-string boundaries), and checks unknown scenario routing. The offline companion test also compiles the matrix as strict TypeScript and checks local rejection of malformed operands. The live matrix checks valid input and explicit fallback responses. Five malformed-input probes separately record both servers’ actual HTTP status/body and require A8N’s documented 422 response and successful valid recovery on both servers after each probe. The report exposes `errorBehavior.allReferenceRejected` and `errorBehavior.allErrorResponsesIdentical`; its valid-input acceptance result does not imply equivalent malformed-input behavior. Review any observed differences before expanding compatibility claims.
 
+The strict TypeScript regression suite additionally exercises constant and nested scalar equality/inequality, including mapped records and compound conditions. Type-only widening prevents TS2367 without changing JavaScript evaluation or relaxing the compiler's scalar contracts.
+
 ## Manual n8n editor round trip
 
 1. Start a pinned, compatible n8n version using `sandbox/compose.yaml` or an existing isolated instance. Record its exact version and image digest. Create an API key with workflow read/write and execution read permissions. Do not use production credentials or workflows.
