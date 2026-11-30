@@ -7,7 +7,8 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {promptRoute,requireSupportedIntent} from '../src/intent.mjs';
 import {detectTechnologies,defaultTarget} from '../src/repo-target.mjs';
-import {planNative,previewNative,applyNative,rollbackNative} from '../src/native-integration.mjs';
+import {planNative,previewNative,applyNative,rollbackNative,sourceGraphNative} from '../src/native-integration.mjs';
+import {graphToPlan} from '../src/native-graph.mjs';
 const prompt='create new workflow for sending the BMI info to a database and using a store';
 const cli=fileURLToPath(new URL('../bin/a8nexus.mjs',import.meta.url));
 async function fixture(t){
@@ -55,8 +56,14 @@ test('JavaScript BMI workflow emits checked runnable JS, preserves failure order
  await put(root,'src/bmi.js',[
   'export const inputShape={bmi:0};',
   'export const recordShape={id:"",bmi:0};',
-  'export const api={/** @param {typeof inputShape} input */ async saveBmi(input){return {id:"bmi1",bmi:input.bmi};}};',
-  'export const store={/** @param {typeof recordShape} record */ setRecord(record){void record;}};'
+  'export const api={',
+  '  /** @param {typeof inputShape} input */',
+  '  async saveBmi(input){return {id:"bmi1",bmi:input.bmi};}',
+  '};',
+  'export const store={',
+  '  /** @param {typeof recordShape} record */',
+  '  setRecord(record){void record;}',
+  '};'
  ].join('\n'));
  const file='src/bmi.js',p={version:2,target:'function',name:'saveBmi',file:'src/save-bmi.js',input:{file,symbol:'inputShape'},output:{file,symbol:'recordShape'},services:[{name:'api',file,symbol:'api'},{name:'store',file,symbol:'store'}],steps:[{id:'saved',service:'api',method:'saveBmi',args:[{ref:'input',path:[]}]},{id:'stored',service:'store',method:'setRecord',args:[{ref:'saved',path:[]}]}],returns:{ref:'saved',path:[]}};
  assert.deepEqual(promptRoute(prompt,defaultTarget(),await detectTechnologies(root)),{mode:'native',framework:'none',effect:'persistence'});
@@ -64,6 +71,8 @@ test('JavaScript BMI workflow emits checked runnable JS, preserves failure order
  assert.equal(preview.verification.passed,true,JSON.stringify({verification:preview.verification,diagnostics:preview.diagnostics}));
  assert.match(preview.code,/export async function saveBmi\(input, services\)/);
  await assert.rejects(access(join(root,p.file)),{code:'ENOENT'});
+ const checkedGraph=await graphToPlan(preview.graph,root);
+ assert.deepEqual(checkedGraph.diagnostics,[]);
  const applied=await applyNative(root,p,preview.revision);
  const {saveBmi}=await import(pathToFileURL(join(root,p.file)).href);
  const events=[],record={id:'bmi1',bmi:23.4},input={bmi:23.4},services={api:{saveBmi:async value=>(events.push(['api',value]),record)},store:{setRecord:value=>events.push(['store',value])}};
@@ -72,7 +81,15 @@ test('JavaScript BMI workflow emits checked runnable JS, preserves failure order
  events.length=0;services.api.saveBmi=async()=>{throw Error('database unavailable');};
  await assert.rejects(saveBmi(input,services),/database unavailable/);
  assert.deepEqual(events,[]);
+ const recovered=await sourceGraphNative(root,p.file);assert.deepEqual(recovered.diagnostics,[]);
  await rollbackNative(root,applied.revision);
  await assert.rejects(access(join(root,p.file)),{code:'ENOENT'});
  await assert.rejects(access(join(root,'tsconfig.json')),{code:'ENOENT'});
+ // A comment in an unattached position must not turn an any-typed parameter
+ // into a verified contract. Preserve the negative guard from the failed run.
+ const source=await readFile(join(root,file),'utf8');
+ await writeFile(join(root,file),source.replace(/\/\*\* @param[^\n]+\n/g,''));
+ const invalid=await previewNative(root,p);
+ assert.equal(invalid.verification.passed,false);
+ assert.ok(invalid.diagnostics.some(d=>d.code==='UNTYPED_ARGUMENT'));
 });

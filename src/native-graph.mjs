@@ -6,9 +6,10 @@
 //  'arg:<i>'        data into a call argument, with a property path
 //  'left' | 'right' data into a guard condition; 'value' data into return
 // Literal arguments live on the consuming node as literals:[{port,value}].
-import { normalizePlan } from './native-plan.mjs';
+import { normalizePlan, javascriptFile } from './native-plan.mjs';
+import { indexProject } from './project-index.mjs';
 import { condition } from './native-emit-common.mjs';
-import { createProject, bindPlan } from './native-check.mjs';
+import { createProject, bindPlan, loadConfig } from './native-check.mjs';
 import { isObject } from './util.mjs';
 
 const META=['version','target','name','file','input','output','services','module','spec'];
@@ -86,6 +87,6 @@ export async function graphToPlan(graph,root){
  const returns=value(byId.get('return'),'value');
  if(diagnostics.length)return {plan:null,diagnostics};
  let plan;try{plan=normalizePlan({...graph.meta,steps,returns});}catch(e){return {plan:null,diagnostics:[{code:'INVALID_PLAN',...(e.details??{})}]};}
- if(root){const b=bindPlan(createProject(root),root,plan);diagnostics.push(...b.diagnostics);}
+ if(root){const js=javascriptFile(plan.file),index=js?await indexProject(root):null;const config=loadConfig(root,{javascript:js,files:index?.files.map(f=>f.path)??[]});const b=bindPlan(createProject(root,new Map(),{config}),root,plan);diagnostics.push(...b.diagnostics);}
  return {plan,diagnostics};
 }
