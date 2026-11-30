@@ -52,9 +52,11 @@ function expressionSummary(value){
 }
 function parameterControls(parameters,type){
  const rows=[],labels={leftValue:'Left operand',rightValue:'Right operand',operation:'Comparison',combinator:'Match conditions',httpMethod:'HTTP method',responseMode:'Response mode',respondWith:'Response format',responseBody:'Response body',responseCode:'HTTP status code',name:'Field name',value:'Value',type:'Data type',path:'Webhook path'};
- const comparisons={equals:'Equals (=)',notEquals:'Not equal (≠)',gt:'Greater than (>)',gte:'Greater than or equal (≥)',lt:'Less than (<)',lte:'Less than or equal (≤)'};
+ const comparisons={equals:'Equals (=)',notEquals:'Not equal (≠)',gt:'Greater than (>)',gte:'Greater than or equal (≥)',lt:'Less than (<)',lte:'Less than or equal (≤)',contains:'Contains',notContains:'Does not contain',startsWith:'Starts with',endsWith:'Ends with'};
+ // The parity test checks these webview-safe choices against the compiler catalog.
+ const operations={number:['equals','notEquals','gt','gte','lt','lte'],string:['equals','notEquals','contains','notContains','startsWith','endsWith'],boolean:['equals','notEquals']};
  const choices=(path,key,parent)=>{
-  if(key==='operation'&&parent.type)return Object.entries(comparisons).filter(([k])=>parent.type==='number'||['equals','notEquals'].includes(k));
+  if(key==='operation'&&parent.type)return Object.hasOwn(operations,parent.type)?operations[parent.type].map(k=>[k,comparisons[k]]):null;
   if(key==='combinator')return [['and','All conditions (AND)'],['or','Any condition (OR)']];
   if(key==='type'&&(path.includes('assignments')||path.includes('operator')))return [['number','Number'],['string','Text'],['boolean','Boolean']];
   if(type==='webhook'&&key==='httpMethod')return [['POST','POST']];

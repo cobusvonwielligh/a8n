@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import canvas from '../extensions/vscode/canvas.cjs';
+import {conditionCatalog} from '../src/node-capabilities.mjs';
 test('simple execution fields reflect actual sample keys and scalar types only',()=>{
  assert.deepEqual(canvas.scalarEntries({amount:1500,enabled:false,name:'order'}),[['amount',1500],['enabled',false],['name','order']]);
  for(const body of [{},null,[],{a:null},{a:[]},{a:{}},{a:Infinity},Object.fromEntries(Array.from({length:33},(_,i)=>['k'+i,i]))])assert.equal(canvas.scalarEntries(body),null);
@@ -72,4 +73,16 @@ test('remote inspection responses require the original selection and unchanged l
   ['remote','7','7','a','b','7'],['remote','7',null,null,'a','7'],
   ['remote','7','7','a','a','8'],['remote','7','7',undefined,undefined,'7']
  ])assert.equal(canvas.acceptsInspection(...args),false);
+});
+
+
+test('visual comparison choices match compiler-supported operations for every operand type',()=>{
+ for(const [type,operations] of Object.entries(conditionCatalog)){
+  const parameters={conditions:{combinator:'and',conditions:[{leftValue:'={{ $json.body.value }}',rightValue:type==='number'?3:type==='boolean'?true:'text',operator:{type,operation:'equals'}}]}};
+  const comparison=canvas.parameterControls(parameters,'if').find(row=>row.label==='Comparison');
+  assert.deepEqual(comparison.choices.map(([value])=>value).sort(),Object.keys(operations).sort());
+ }
+ const unknown=canvas.parameterControls({conditions:{conditions:[{operator:{type:'unsupported',operation:'custom'}}]}},'if').find(row=>row.label==='Comparison');
+ assert.equal(unknown.choices,null);
+ assert.equal(unknown.value,'custom');
 });
