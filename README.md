@@ -11,7 +11,7 @@
 
 A8N is a visual, repository-aware workflow studio for developers, built for VS Code. Build and test supported visual workflows inside VS Code, compile them into native JavaScript or TypeScript, or use AI to plan typed orchestration against existing repository contracts. Generated standalone code runs without an n8n server. The optional n8n bridge connects a dedicated sandbox for editing and reference execution.
 
-**Release status:** v0.4.3 is published. The v0.5.0 development candidate contains additional capabilities that are not yet published. See [current capability and release gates](docs/STATUS.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
+**Latest release:** v0.4.3 · **In development:** v0.5.0. See [supported capabilities](docs/STATUS.md), [release scope](docs/RELEASE-0.5.0-SCOPE.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
 
 ## Install
 
@@ -46,6 +46,8 @@ The starter never replaces an existing workflow. To use an existing file, run `a
 
 ## How it works
 
+Compile a supported visual graph to standalone JS/TS, or plan typed orchestration against existing repository contracts and review changes before applying them. Automatic application wiring remains a v0.5.0 release goal.
+
 ```mermaid
 flowchart LR
     A[Prompt or local workflow] --> B[Editable n8n graph]
@@ -53,6 +55,9 @@ flowchart LR
     C --> D[Native JS or TS]
     D --> E[Acceptance tests]
     B <--> F[Optional n8n sandbox]
+    A --> G[Indexed repository contracts]
+    G --> H[Typed native plan]
+    H --> I[Review and approve]
 ```
 
 The [CI pipeline](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml) captures real onboarding, sidebar and canvas screenshots in its `installed-canvas-evidence` artifact.
