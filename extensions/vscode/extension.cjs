@@ -292,7 +292,11 @@ function activate(context) {
     };
     const reload = async () => showGraph(JSON.parse(await cli(['editor', 'snapshot', f])));
     async function handle(m){if(disposed||!m||typeof m!=='object')return;try{guard();saved(f);
-      if(m.action==='refresh')await reload();
+      if(m.action==='expressionPreview'){
+        if(!Number.isSafeInteger(m.request)||m.request<1||!m.payload||typeof m.payload!=='object')return;
+        try{const input=JSON.stringify(m.payload);if(Buffer.byteLength(input)>300000)throw new Error('Preview sample exceeds the limit.');const result=JSON.parse(await cli(['expression-preview','--stdin'],{},input));if(!disposed)await post({type:'expressionPreviewResult',request:m.request,result});}catch(error){if(!disposed)await post({type:'expressionPreviewResult',request:m.request,error:error.message});}
+      }
+      else if(m.action==='refresh')await reload();
       else if(m.action==='node'&&typeof m.id==='string')await post({type:'node',request:m.request,node:JSON.parse(await cli(['editor','node',f,'--id',m.id]))});
       else if(m.action==='apply'){const payload=JSON.stringify({revision:m.revision,operations:m.operations});if(payload.length>1100000)throw new Error('Edit too large');const result=JSON.parse(await cli(['editor','apply',f,'--stdin','--yes'],{},payload));if(result.undo)lastEdit={undo:result.undo,backup:result.backup};await showGraph(result);await post({type:'status',text:'Saved locally; backup: '+(result.backup??'none (no changes)')});}
       else if (m.action === 'compareEdit' && lastEdit) {

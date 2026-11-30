@@ -7,6 +7,7 @@ import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { planNative, previewNative, applyNative, rollbackNative, discardNative, updateNative, statusNative, sourceGraphNative, indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { graphToPlan } from '../src/native-graph.mjs';
+import { previewExpression } from '../src/expression-preview.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { promptRoute } from '../src/intent.mjs';
@@ -241,6 +242,10 @@ async function run(args, promptOverride, sessionContext) {
     if(action==='history'){print(await ws.history(file));return;}
     if(action==='profile'){print(await ws.profile({provider:opts.provider,model:opts.model,teamSize:Number(opts['team-size']??5),rounds:Number(opts.rounds??1)}));return;}
     throw new Error('Unknown workspace command');
+  }
+  if(cmd==='expression-preview'){
+    invariant(opts.stdin,'E2400','Supply an expression preview request on stdin');
+    print(previewExpression(JSON.parse(await stdinText(300000,generation.signal))));return;
   }
   if(cmd==='editor'){
     const [action,file]=rest;const target=await new Workspace().selected(file);
