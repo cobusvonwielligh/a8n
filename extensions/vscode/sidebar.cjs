@@ -197,7 +197,7 @@ main {gap:12px}
 .composer .notice {margin:0;border:0;border-top:1px solid var(--a8n-border);border-radius:0;padding:8px;max-height:160px}
 .composer .error {border-left:2px solid var(--vscode-errorForeground)}
 .target-disclosure,.advanced-tools {border:1px solid var(--a8n-border);border-radius:4px}
-.target-disclosure>summary,.advanced-tools>summary {display:flex;align-items:center;gap:8px;padding:8px;min-height:32px}
+.target-disclosure>summary,.advanced-tools-heading {display:flex;align-items:center;gap:8px;padding:8px;min-height:32px}
 .target-disclosure>summary .hint {margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .target-panel {border:0;border-top:1px solid var(--a8n-border);border-radius:0}
 .advanced-tools .tools {padding:0 8px 8px}
@@ -241,7 +241,7 @@ body.vscode-high-contrast .composer[data-running="true"],body.vscode-high-contra
 <details><summary>${icon("gear")} System prompt</summary><p class="hint">Optional instructions for every AI role. A8N validation and output constraints remain enforced. Do not include secrets.</p><textarea id="system-prompt" maxlength="12000" aria-label="Custom system prompt" placeholder="Use project naming conventions, strict types, and explicit validation." disabled></textarea></details>
 <div class="target-actions"><button id="target-reset" type="button" disabled>Reset</button><button id="target-save" class="primary" type="button" disabled>${icon("check")} Save</button></div><p id="target-status" class="hint" role="status"></p></section></details>
 
-<details id="advanced-tools" class="advanced-tools"><summary>${icon("gear")} More actions</summary><section class="tools"><div class="tool-filter">${icon("search")}<input id="tool-search" type="search" aria-label="Filter workspace tools" placeholder="Find a tool"></div>${tools}<p id="no-tools" class="hint" hidden>No matching tools.</p></section></details></main><script nonce="${nonce}">
+<section id="advanced-tools" class="advanced-tools" aria-labelledby="advanced-tools-heading"><h2 id="advanced-tools-heading" class="advanced-tools-heading">${icon("gear")} More actions</h2><div class="tools"><div class="tool-filter">${icon("search")}<input id="tool-search" type="search" aria-label="Filter workspace tools" placeholder="Find a tool"></div>${tools}<p id="no-tools" class="hint" role="status" hidden>No matching tools.</p></div></section></main><script nonce="${nonce}">
 const api=acquireVsCodeApi(),byId=id=>document.getElementById(id),prompt=byId('prompt'),roles=byId('roles'),form=byId('compose');
 const stored=api.getState()||{};prompt.value=typeof stored.prompt==='string'?stored.prompt:'';if(['generate','team','team10','integrate'].includes(stored.roles))roles.value=stored.roles;
 let targetData=null,targetDirty=false,targetPending=false;

@@ -193,17 +193,35 @@ def exercise(page, workspace):
     assert geometry["rolesHeight"] == geometry["sendHeight"] == geometry["modelHeight"] == 32, geometry
     assert geometry["aligned"] and geometry["centered"], geometry
     assert geometry["iconWidth"] == geometry["iconHeight"] == 16, geometry
-    expect(sidebar.locator('#tool-search')).not_to_be_visible()
-    sidebar.locator('#advanced-tools > summary').click()
-    search=sidebar.locator('#tool-search')
+    # More actions remains discoverable without opening an outer disclosure.
+    expect(sidebar.get_by_role("heading", name="More actions", exact=True)).to_be_visible()
+    search = sidebar.get_by_role("searchbox", name="Filter workspace tools")
+    expect(search).to_be_visible()
+    groups = sidebar.locator('#advanced-tools .tools details')
+    expect(groups).to_have_count(5)
+    # Preserve an explicitly opened group across search, not merely the defaults.
+    groups.first.locator("summary").focus()
+    groups.first.locator("summary").press("Enter")
+    expect(groups.first).to_have_attribute("open", "")
+    before = groups.evaluate_all("(items) => items.map(item => item.open)")
+    assert before == [True, False, False, False, False], before
+    search.focus()
+    expect(search).to_be_focused()
     search.fill('execution')
     expect(sidebar.locator('.tools button[data-action="executions"]')).to_be_visible()
     expect(sidebar.locator('.tools button[data-action="adopt"]')).not_to_be_visible()
     search.fill('not-a-real-tool')
     expect(sidebar.locator('#no-tools')).to_be_visible()
+    expect(sidebar.locator('#advanced-tools .tools details:visible')).to_have_count(0)
+    expect(search).to_be_visible()
+    expect(search).to_be_focused()
     search.fill('')
     expect(sidebar.locator('#no-tools')).not_to_be_visible()
-    sidebar.locator('#advanced-tools > summary').click()
+    expect(sidebar.locator('#advanced-tools .tools details:visible')).to_have_count(5)
+    assert groups.evaluate_all("(items) => items.map(item => item.open)") == before
+    groups.first.locator("summary").press("Enter")
+    expect(sidebar.locator('.tools button[data-action="adopt"]')).not_to_be_visible()
+    expect(search).to_be_visible()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
         directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
         directory.mkdir(parents=True, exist_ok=True)
