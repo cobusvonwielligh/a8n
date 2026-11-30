@@ -319,7 +319,7 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             context.tracing.start(screenshots=True, snapshots=True, sources=True)
             app = context.new_page()
             errors = []
-            app.on("pageerror", lambda error: errors.append(str(error)))
+            app.on("pageerror", lambda error: errors.append({"url": app.url, "message": str(error), "stack": getattr(error, "stack", None)}))
             try:
                 app.goto(url, wait_until="networkidle")
                 for case, (label, tech, _, _, _) in zip(report["cases"], TARGETS):
@@ -646,10 +646,14 @@ createApp({setup(){
 """
                 (workspace / (name + ".svelte")).write_text(component.replace("NAME", name).replace("EXT", ext))
                 subprocess.run(["node", "--input-type=module", "-e",
-                    "import {compile} from 'svelte/compiler';import {readFileSync,writeFileSync} from 'node:fs';const f=process.argv[1];writeFileSync(f+'.mjs',compile(readFileSync(f,'utf8'),{filename:f,generate:'client'}).js.code);",
+                    "import {compile} from 'svelte/compiler';import {readFileSync,writeFileSync} from 'node:fs';const f=process.argv[1];writeFileSync(f+'.mjs',compile(readFileSync(f,'utf8'),{filename:f,generate:'client',runes:true}).js.code);",
                     name + ".svelte"], cwd=workspace, check=True, timeout=30)
                 code = "import {mount} from 'svelte';import App from './NAME.svelte.mjs';mount(App,{target:document.getElementById('root')});"
             (workspace / (name + "-app.mjs")).write_text(code.replace("NAME", name).replace("EXT", ext))
+            case_errors = []
+            def capture(error):
+                case_errors.append({"url": app.url, "message": str(error), "stack": getattr(error, "stack", None)})
+            app.on("pageerror", capture)
             app.goto(url + name + ".html", wait_until="networkidle")
             status = app.get_by_role("status")
             records = app.locator("#records")
@@ -665,5 +669,8 @@ createApp({setup(){
             app.reload(wait_until="networkidle")
             expect(status).to_have_text("ready")
             expect(records).to_have_text("legacy,new")
+            # Do not suppress runtime errors or allow later cases to obscure their origin.
+            app.remove_listener("pageerror", capture)
+            assert not case_errors, (framework, ext, case_errors)
             proofs.append({"framework":framework,"language":ext,"migration":True,"commit":True,"failure":True,"reload":True})
     report["vueSvelteLocalRecords"] = proofs
