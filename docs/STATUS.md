@@ -4,6 +4,8 @@
 
 Published: **v0.4.3**. Development target: **v0.5.0**, not released. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
 
+Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The owner prioritizes a complete extension-first journey and bounded, fully verified capabilities over new feature breadth. PRs #95 and #96 passed their individual pipelines and are integrated at `dfa3245`; combined verification remains required.
+
 | Capability | Candidate contract | Boundary |
 | --- | --- | --- |
 | Standalone compilation | Restricted n8n graph to deterministic JS/TS | Documented node/version/expression subset; not general n8n parity |
