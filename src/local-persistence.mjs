@@ -6,6 +6,8 @@ import {invariant,keys} from './util.mjs';
 const source=String.raw`export interface LocalRecord { id: string }
 export interface LocalRecordStore<T extends LocalRecord> {
   load(): Promise<ReadonlyArray<T>>;
+  initialize(records: ReadonlyArray<T>): Promise<ReadonlyArray<T>>;
+  replaceIfUnchanged(expected: ReadonlyArray<T>, records: ReadonlyArray<T>): Promise<ReadonlyArray<T>>;
   save(record: T): Promise<T>;
   remove(id: string): Promise<void>;
   replaceAll(records: ReadonlyArray<T>): Promise<void>;
@@ -101,7 +103,7 @@ export function createLocalRecordStore<T extends LocalRecord>(
     });
   }
 
-  async function transact(change?: (current: ReadonlyArray<T>) => ReadonlyArray<T>): Promise<ReadonlyArray<T>> {
+  async function transact(change?: (current: ReadonlyArray<T>, initialized: boolean) => ReadonlyArray<T>): Promise<ReadonlyArray<T>> {
     const db = await openDatabase();
     try {
       return await new Promise<ReadonlyArray<T>>((resolve, reject) => {
@@ -114,8 +116,9 @@ export function createLocalRecordStore<T extends LocalRecord>(
         transaction.onabort = () => reject(failure || transaction.error || new Error('Local database transaction aborted'));
         request.onsuccess = () => {
           try {
-            const current = records(request.result === undefined ? [] : request.result);
-            next = change ? records(change(current)) : current;
+            const initialized = request.result !== undefined;
+            const current = records(initialized ? request.result : []);
+            next = change ? records(change(current, initialized)) : current;
             if (change) store.put(next, 'snapshot');
           } catch (error) {
             failure = error;
@@ -139,6 +142,30 @@ export function createLocalRecordStore<T extends LocalRecord>(
       publish(items);
       return items;
     }),
+    // Import legacy data only before the first snapshot is committed. An empty
+    // committed snapshot is authoritative: never resurrect deleted records.
+    async initialize(values: ReadonlyArray<T>): Promise<ReadonlyArray<T>> {
+      const initial = records(values);
+      return enqueue(async () => {
+        const items = await transact((current, initialized) => initialized ? current : initial);
+        publish(items);
+        return items;
+      });
+    },
+    // Atomic compare-and-replace for snapshot-based retention and undo. Compare
+    // against the committed database state, not an instance's cached snapshot.
+    async replaceIfUnchanged(expected: ReadonlyArray<T>, values: ReadonlyArray<T>): Promise<ReadonlyArray<T>> {
+      const baseline = JSON.stringify(records(expected));
+      const replacement = records(values);
+      return enqueue(async () => {
+        const items = await transact(current => {
+          if (JSON.stringify(current) !== baseline) throw new Error('Local records changed; reload before retrying');
+          return replacement;
+        });
+        publish(items);
+        return items;
+      });
+    },
     async save(value: T): Promise<T> {
       const item = record(value);
       return enqueue(async () => {
