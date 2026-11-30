@@ -142,7 +142,6 @@ async function a8nDir(root,...parts){
  return dir;
 }
 export const backupDir=(root,revision)=>join(root,'.a8n','backups',revision);
-const readOrNull=async p=>{try{return await readFile(p,'utf8');}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 
 // files: [{path,status,before?,after}] from a verified preview.
 // onStage(stage) is a test hook called at crash-relevant points:
@@ -164,17 +163,36 @@ export async function writePatch(root,revision,files,{verify,onWritten,onStage})
  await writeFile(join(dir,'manifest.json'),JSON.stringify(manifest,null,2)+'\n',{flag:'wx',mode:0o600});
  await onStage?.('manifest');
  const written=[];
- const undo=async()=>{const failed=[];let i=0;for(const f of [...written].reverse()){await onStage?.('undo:'+(i++));try{const now=await readOrNull(f.dest);if(now!==null&&hash(now)!==hash(f.after)){failed.push(f.path);continue;}if(f.status==='new'){if(now!==null)await unlink(f.dest);}else await writeAtomic(f.dest,f.before);}catch{failed.push(f.path);}}return failed;};
+ const undo=async()=>{
+  const failed=[];let i=0;
+  for(const f of [...written].reverse()){
+   await onStage?.('undo:'+(i++));
+   try{
+    // Use the same safe-target checks as explicit recovery. An externally
+    // deleted modified file is a conflict, not permission to recreate it.
+    const {dest,now}=await current(root,f);
+    if(f.status==='new'&&now===null)continue;
+    if(f.status==='modified'&&now!==null&&hash(now)===hash(f.before))continue;
+    if(now===null||hash(now)!==hash(f.after)){failed.push(f.path);continue;}
+    if(f.status==='new')await unlink(dest);
+    else await writeAtomic(dest,f.before);
+   }catch{failed.push(f.path);}
+  }
+  return failed;
+ };
  try{
   for(const [i,f] of targets.entries()){
-   if(f.status==='new')await writeAtomic(f.dest,f.after,{exclusive:true});
-   else{invariant(hash(await readFile(f.dest,'utf8'))===hash(f.before),'E2943','File changed during apply',{file:f.path});await writeAtomic(f.dest,f.after);}
+   // A directory or target may have changed after preflight, especially
+   // during a multi-file apply. Recheck before each individual write.
+   const dest=await safeTarget(root,f.path,{exists:f.status==='modified'});
+   if(f.status==='new')await writeAtomic(dest,f.after,{exclusive:true});
+   else{invariant(hash(await readFile(dest,'utf8'))===hash(f.before),'E2943','File changed during apply',{file:f.path});await writeAtomic(dest,f.after);}
    written.push(f);await onStage?.('file:'+i);
   }
   await onStage?.('written');
   await onWritten?.();
   const verification=await verify();
-  if(!verification.passed){const failed=await undo();manifest.state=failed.length?'rollback-incomplete':'rolled-back';await saveManifest(dir,manifest);throw new NexusError('E2944','Post-apply typecheck failed; changes were rolled back',{verification,rolledBack:!failed.length,conflicts:failed,backup:relative(root,dir).split(sep).join('/')});}
+  if(!verification.passed){const failed=await undo();manifest.state=failed.length?'rollback-incomplete':'rolled-back';await saveManifest(dir,manifest);throw new NexusError('E2944',failed.length?'Post-apply typecheck failed; rollback has conflicts. Changed files were left untouched.':'Post-apply typecheck failed; changes were rolled back',{verification,rolledBack:!failed.length,conflicts:failed,backup:relative(root,dir).split(sep).join('/')});}
   manifest.state='applied';await saveManifest(dir,manifest);
   return {verification,backup:relative(root,dir).split(sep).join('/')};
  }catch(error){
