@@ -93,3 +93,20 @@ test('redirected destination is rejected after preview',async t=>{
  await assert.rejects(access(join(root,'target','new-discount.json')),{code:'ENOENT'});
  assert.equal((await ws.status()).selected,'workflow.json');
 });
+
+test('portable workflow naming reserves existing case variants across platforms',async t=>{
+ const {root,ws}=await fixture(t);await mkdir(join(root,'workflows'));
+ await writeFile(join(root,'workflows','New-Discount.JSON'),'original');
+ await mkdir(join(root,'workflows','NEW-DISCOUNT-2.json'));
+ const req=request(),p=await preview(ws,req,context);
+ assert.equal(p.path,'workflows/new-discount-3.json');
+ await writeFile(join(root,'workflows','New-Discount-3.JSON'),'external');
+ await assert.rejects(apply(ws,{...req,revision:p.revision},context),{code:'E2811'});
+ assert.equal(await readFile(join(root,'workflows','New-Discount-3.JSON'),'utf8'),'external');
+ assert.equal((await ws.status()).selected,'workflow.json');
+ const refreshed=await preview(ws,req,context);
+ assert.equal(refreshed.path,'workflows/new-discount-4.json');
+ await apply(ws,{...req,revision:refreshed.revision},context);
+ assert.equal(await readFile(join(root,'workflows','New-Discount.JSON'),'utf8'),'original');
+ assert.equal((await ws.status()).selected,refreshed.path);
+});
