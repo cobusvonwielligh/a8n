@@ -245,7 +245,8 @@ async function run(args, promptOverride, sessionContext) {
   }
   if(cmd==='expression-preview'){
     invariant(opts.stdin,'E2400','Supply an expression preview request on stdin');
-    print(previewExpression(JSON.parse(await stdinText(300000,generation.signal))));return;
+    const request=JSON.parse(await stdinText(300000,generation.signal));
+    try{print({valid:true,...previewExpression(request)});}catch(error){if(!['E1200','E1201','E1000','E1101'].includes(error.code)&&!(error instanceof SyntaxError))throw error;print({valid:false,error:error instanceof SyntaxError?'Invalid expression literal':error.message});}return;
   }
   if(cmd==='editor'){
     const [action,file]=rest;const target=await new Workspace().selected(file);

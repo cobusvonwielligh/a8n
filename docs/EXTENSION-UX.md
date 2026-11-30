@@ -31,3 +31,7 @@ For release, collect actual installed-VSIX screenshots, include accessible contr
 ### Historical execution provenance
 
 Remote execution history is associated with the linked workflow, but node-name matching does not verify the historical run's graph revision against the current local draft. Label remote output accordingly. Ignore asynchronous inspection results after a selection or local revision change; clear old execution markers and details when the graph revision changes. Never treat historical output as a current node execution proof.
+
+### Expression preview (development candidate)
+
+Existing typed Set mappings and If operands expose Fixed value / Expression controls, a picker for scalar fields in the user-supplied webhook sample and a local preview using the compiler's restricted expression grammar. The sample is explicitly hypothetical `{body: sample}` rather than recorded intermediate input. No workflow is run or saved by preview; invalid/missing fields and nonfinite results are reported. The explicit switch from a nonliteral expression to Fixed value initializes the operand to the selected type's default; Apply parameters remains a separate step. Advanced JSON preserves unsupported parameters. Full per-node data mapping, arbitrary sample context, and installed browser acceptance remain outstanding until CI evidence is reviewed.
