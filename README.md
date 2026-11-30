@@ -20,7 +20,16 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#documentation">Docs</a> ·
+  <a href="examples/discount">Example</a> ·
   <a href="https://github.com/cobusvonwielligh/a8n/issues">Issues</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/workflow-light.svg">
+    <img src="docs/assets/workflow-dark.svg" width="840" alt="Prompt, visual graph, native JavaScript or TypeScript">
+  </picture>
 </p>
 
 Design visual workflows in VS Code, compile them to standalone JavaScript or TypeScript, or plan typed orchestration around existing repository contracts. No n8n server is needed for standalone execution.
@@ -78,6 +87,10 @@ a8n build workflow.json
 ```
 
 The starter never replaces an existing workflow. To use an existing file, run `a8n workspace select workflow.json`.
+
+<p align="center"><img src="docs/assets/discount-replay.svg" width="840" alt="Recorded candidate results: input 1200, discount 0, total 1200; input 1500, discount 150, total 1350. Both match acceptance fixtures."></p>
+
+Try the [discount example](examples/discount). The preview shows recorded results, not live execution.
 
 ## How it works
 
