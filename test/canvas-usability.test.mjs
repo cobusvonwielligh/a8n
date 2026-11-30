@@ -104,3 +104,14 @@ test('canvas confirmation routes only explicit opaque answers, rejects stale clo
  receive({type:'inlineError',id:'b',message:'Try again'});assert.equal(el('canvas-question-cancel').disabled,false);assert.equal(el('canvas-question-error').textContent,'Try again');
  receive({type:'inlineClose',id:'b'});assert.equal(el('canvas-question-choices').children.length,0);
 });
+
+test('canvas confirmation never reuses an old choice and restores focus after a busy action finishes',()=>{
+ const sent=[],elements=new Map();
+ function node(){return Object.assign(new EventTarget(),{hidden:true,disabled:false,children:[],focus(){this.focused=true;},replaceChildren(...children){this.children=children;},querySelectorAll(){return this.children;}});}
+ const trigger=node();trigger.disabled=true;
+ const doc={activeElement:trigger,getElementById(id){if(!elements.has(id))elements.set(id,node());return elements.get(id);},createElement:node};
+ const receive=canvas.bindCanvasQuestions({postMessage:m=>sent.push(m)},doc);
+ const ask=id=>receive({type:'inlineQuestion',id,kind:'choice',title:'Confirm',choices:[{id:'0',label:'Approve'}]});
+ ask('old');const stale=doc.getElementById('canvas-question-choices').children[0];ask('new');stale.dispatchEvent(new Event('click'));assert.equal(sent.length,0);
+ receive({type:'inlineClose',id:'new'});assert.equal(trigger.focused,undefined);trigger.disabled=false;receive.restoreFocus();assert.equal(trigger.focused,true);
+});

@@ -291,6 +291,10 @@ function activate(context) {
       if(choice!=='Generate in new folder'){const message='Code generation cancelled. Existing files were kept.';result(message);return message;}
       ensureActive();saved(file);
       if(await contained(f)!==file||!original.equals(await fs.readFile(file)))throw new Error('Workflow changed while reviewing the build recovery. Refresh and generate again.');
+      const latestTarget=JSON.parse(await cli(['workspace','target',file]));
+      if(JSON.stringify(latestTarget.effective)!==JSON.stringify(target.effective))throw new Error('Project context changed while reviewing the build recovery. Generate again.');
+      ensureActive();saved(file);
+      if(await contained(f)!==file||!original.equals(await fs.readFile(file)))throw new Error('Workflow changed while reviewing the build recovery. Refresh and generate again.');
       // Reserve a fresh directory atomically inside the verified workflow's parent.
       const output=await fs.mkdtemp(path.join(path.dirname(file),'generated-a8n-'));
       built=JSON.parse(await cli([...args,'--out',output]));
@@ -345,9 +349,13 @@ function activate(context) {
         else if(m.action==='execInspect'||m.action==='execStop'){
           if(typeof m.id!=='string'||!m.id||m.id.length>200)throw new Error('Select a valid execution.');
           if(m.action==='execStop'){
+            const sandbox=()=>context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'';
+            const configured=sandbox(),linked=await contained(f),stateFile=await contained(linked+'.a8nexus-sync.json');
+            const linkBefore=await fs.readFile(stateFile);
             const approved=await questions.showInformationMessage('Request cancellation of n8n execution #'+m.id+'? Completed side effects are not undone.','Stop execution');
             if(approved!=='Stop execution'){if(!disposed)await post({type:'execStopResult',result:{stopRequested:false}});return;}
-            ensureActive();saved(f);await contained(f);
+            ensureActive();saved(f);
+            if(sandbox()!==configured||await contained(f)!==linked||await contained(linked+'.a8nexus-sync.json')!==stateFile||!linkBefore.equals(await fs.readFile(stateFile)))throw new Error('Sandbox or workflow link changed while confirming. Refresh executions and try again.');
           }
           response=await cli(['n8n',m.action==='execStop'?'stop':'execution',f,'--id',m.id,...(m.action==='execStop'?['--yes']:[])]);
         }else return;

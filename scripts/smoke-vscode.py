@@ -811,7 +811,7 @@ def exercise_native_graph(page, workspace):
         thread.join(timeout=5)
 
 
-def exercise_inline_credentials(page):
+def exercise_inline_credentials(page, workspace):
     """Installed host: n8n rejected key, successful connection and saved-key reuse."""
     sidebar = webview(page, "#prompt")
     advanced = sidebar.locator("#advanced-tools")
@@ -826,7 +826,18 @@ def exercise_inline_credentials(page):
     native_picker = page.locator(".quick-input-widget")
     requests = []
     test_key = "a8n-disposable-smoke-key"
+    remote = {**json.loads(EXAMPLE.read_text()), "id": "smoke-remote", "name": "Smoke remote", "active": False}
+    offer_workflow = Event()
+    stopped = Event()
+    posts = []
     class Sandbox(BaseHTTPRequestHandler):
+        def send_json(self, value):
+            payload = json.dumps(value).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
         def do_GET(self):
             key = self.headers.get("X-N8N-API-KEY")
             requests.append((self.path, key == test_key))
@@ -834,12 +845,26 @@ def exercise_inline_credentials(page):
                 self.send_response(401)
                 self.end_headers()
                 return
-            payload = json.dumps({"data": [], "nextCursor": None}).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
+            run = {"id": "smoke-run", "workflowId": remote["id"], "status": "canceled" if stopped.is_set() else "waiting"}
+            if self.path == "/api/v1/workflows?limit=50":
+                self.send_json({"data": [remote] if offer_workflow.is_set() else [], "nextCursor": None})
+            elif self.path == "/api/v1/workflows/smoke-remote":
+                self.send_json(remote)
+            elif self.path.startswith("/api/v1/executions?"):
+                self.send_json({"data": [run], "nextCursor": None})
+            elif self.path == "/api/v1/executions/smoke-run?includeData=false":
+                self.send_json(run)
+            else:
+                self.send_response(404)
+                self.end_headers()
+        def do_POST(self):
+            posts.append((self.path, self.headers.get("X-N8N-API-KEY") == test_key))
+            if posts[-1] == ("/api/v1/executions/smoke-run/stop", True):
+                stopped.set()
+                self.send_json({"id": "smoke-run"})
+            else:
+                self.send_response(400)
+                self.end_headers()
         def log_message(self, *_):
             pass
     server = ThreadingHTTPServer(("127.0.0.1", 0), Sandbox)
@@ -878,6 +903,45 @@ def exercise_inline_credentials(page):
         assert test_key not in sidebar.locator("body").inner_text()
         expect(native_picker).not_to_be_visible()
         print("Installed VSIX: inline n8n setup, invalid URL/key rejection, saved-key reuse and masked input verified.")
+        # Adopt through the installed host, not a fabricated sync-state file.
+        offer_workflow.set()
+        files = sidebar.locator(".tools details").filter(has=sidebar.get_by_text("Workflow files", exact=True))
+        if not files.evaluate("el => el.open"):
+            files.locator(":scope > summary").click()
+        files.locator('button[data-action="adopt"]').click()
+        picker.get_by_role("button", name=re.compile("Smoke remote")).click()
+        picker.locator("#inline-value").fill("remote-smoke.workflow.json")
+        picker.locator("#inline-value").press("Enter")
+        expect(sidebar.locator("#workflow")).to_have_text("remote-smoke.workflow.json", timeout=30000)
+        adopted = workspace / "remote-smoke.workflow.json"
+        original = adopted.read_bytes()
+        assert not posts, "Adoption must be remote read-only"
+        sidebar.locator('button[data-action="run"]').click()
+        canvas = webview(page, "#nodes")
+        expect(canvas.locator("#title")).to_have_text("Smoke remote")
+        canvas.locator("#exec-mode").select_option("remote")
+        expect(canvas.locator('#exec-select option[value="smoke-run"]')).to_have_count(1, timeout=30000)
+        canvas.locator("#exec-select").select_option("smoke-run")
+        stop = canvas.locator("#exec-stop")
+        expect(stop).to_be_enabled()
+        stop.click()
+        question = canvas.locator("#canvas-question")
+        expect(question).to_be_visible()
+        expect(question).to_contain_text("Completed side effects are not undone")
+        expect(question).to_contain_text("smoke-run")
+        expect(native_picker).not_to_be_visible()
+        expect(page.locator(".notifications-toasts").get_by_text("Stop execution")).to_have_count(0)
+        question.locator("#canvas-question-cancel").click()
+        expect(canvas.locator("#exec-state")).to_have_text("Stop not requested")
+        expect(stop).to_be_enabled()
+        assert not posts and adopted.read_bytes() == original
+        stop.click()
+        expect(question).to_be_visible()
+        question.get_by_role("button", name="Stop execution").click()
+        expect(canvas.locator("#exec-state")).to_contain_text("Stop requested; refresh to confirm", timeout=30000)
+        assert posts == [("/api/v1/executions/smoke-run/stop", True)]
+        assert adopted.read_bytes() == original
+        print("Installed VSIX: remote stop cancel and explicit approval, one authenticated request, unchanged local draft.")
     finally:
         server.shutdown()
         server.server_close()
@@ -943,7 +1007,7 @@ exports.run = async () => {
                 if os.environ.get("A8N_FRONTEND_BROWSER_E2E") == "1":
                     frontend = import_module("frontend-browser-proof")
                     frontend.exercise_frontends(page, workspace, playwright, webview, extension_path / 'engine')
-                exercise_inline_credentials(page)
+                exercise_inline_credentials(page, workspace)
                 print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
             except BaseException:
                 evidence = os.environ.get("A8N_CANVAS_EVIDENCE")

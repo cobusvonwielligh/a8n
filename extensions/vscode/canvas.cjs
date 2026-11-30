@@ -167,15 +167,16 @@ function bindInspectorResize(api,main,divider){
 function bindCanvasQuestions(api,doc){
  const el=id=>doc.getElementById(id),panel=el('canvas-question'),choices=el('canvas-question-choices'),title=el('canvas-question-title'),cancel=el('canvas-question-cancel'),error=el('canvas-question-error');
  let active=null,waiting=false,previousFocus=null;
- function submit(value,aborted=false){
-  if(!active||waiting)return;
+ function submit(value,aborted=false,id=active){
+  if(!active||id!==active||waiting)return;
   waiting=true;cancel.disabled=true;
   for(const button of choices.querySelectorAll('button'))button.disabled=true;
   api.postMessage(aborted?{action:'inlineCancel',id:active}:{action:'inlineAnswer',id:active,value});
  }
  cancel.addEventListener('click',()=>submit(undefined,true));
  panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();submit(undefined,true);}});
- return function receive(message){
+ function restoreFocus(){if(!active&&previousFocus&&!previousFocus.disabled){previousFocus.focus?.();previousFocus=null;}}
+ function receive(message){
   if(message.type==='inlineQuestion'){
    if(message.id===active)return true;
    if(!active)previousFocus=doc.activeElement;
@@ -184,7 +185,7 @@ function bindCanvasQuestions(api,doc){
    el('canvas-question-description').textContent=message.prompt||'';
    choices.replaceChildren(...(message.kind==='choice'?message.choices:[]).map(choice=>{
     const button=doc.createElement('button');button.type='button';button.textContent=choice.label;
-    button.addEventListener('click',()=>submit(choice.id));return button;
+    button.addEventListener('click',()=>submit(choice.id,false,message.id));return button;
    }));
    title.focus();return true;
   }
@@ -193,11 +194,13 @@ function bindCanvasQuestions(api,doc){
    return true;
   }
   if(message.type==='inlineClose'){
-   if(message.id===active){active=null;waiting=false;choices.replaceChildren();error.textContent='';panel.hidden=true;previousFocus?.focus?.();previousFocus=null;}
+   if(message.id===active){active=null;waiting=false;choices.replaceChildren();error.textContent='';panel.hidden=true;restoreFocus();}
    return true;
   }
   return false;
- };
+ }
+ receive.restoreFocus=restoreFocus;
+ return receive;
 }
 
 // No workflow data is interpolated into executable HTML. All content arrives via messages.
@@ -489,7 +492,7 @@ else if(m.type==='execInspectResult'){inspecting=false;const accepted=acceptsIns
 else if(m.type==='execStopResult'){stopping=false;el('exec-state').textContent=m.result.stopRequested?'Stop requested; refresh to confirm':'Stop not requested';refreshRuns();}
 else if(m.type==='execError'){if(m.action==='execRun'){executing=false;el('exec-state').textContent='Run failed';el('exec-output').textContent='No confirmed result.';resultFields(null);}if(m.action==='execList'){listing=false;el('exec-monitor').checked=false;monitor();}if(m.action==='execInspect'){inspecting=false;inspectRequestRevision=null;}if(m.action==='execStop')stopping=false;execError(m.message);}execButtons();}
 
-window.addEventListener('message',e=>{const m=e.data;if(receiveQuestion(m))return;if(m.type.startsWith('exec')){executionMessage(m);return;}if(m.type==='graph'){const changed=graph&&graph.revision!==m.graph.revision;graph=m.graph;busy=false;stale=false;if(changed)clearDetails();if(m.run){execMode.value=m.run.mode==='remote'?'remote':'local';el('exec-input').value=JSON.stringify(m.run.body??{},null,2);inputFields();el('raw-input').open=el('sample-fields').hidden;if(m.run.open&&execPanel.hidden){execPanel.hidden=false;el('execution-toggle').setAttribute('aria-expanded','true');}execMode.onchange();}clearWire();status('');canUndo=m.canUndo===true;el('title').textContent=graph.name;el('diagnostic').dataset.compatible=String(graph.compilable);el('diagnostic').textContent=graph.compilable?'Compiler compatible · '+graph.nodes.length+' nodes':'Not compilable: '+(graph.diagnostic?.message||'unsupported draft');options(el('nodes'),graph.nodes,selected);selected=el('nodes').value;node=null;renderNodeData();draw();if(selected)requestNode();buttons();}else if(m.type==='node'&&m.request===nodeRequest&&m.node.id===selected){if(m.node.revision!==graph?.revision){stale=true;status('Workflow changed on disk. Refresh the canvas before editing again.',true);buttons();return;}node=m.node;el('node-name').value=node.name;el('node-type-version').textContent=node.type.split('.').pop()+' · version '+(node.typeVersion??'Unknown');el('posX').value=node.position[0];el('posY').value=node.position[1];el('params').value=JSON.stringify(node.parameters,null,2);paintJson();renderParameterControls(el('visual-parameters'),el('params'),node.type.split('.').pop(),paintJson);el('disabled').checked=node.disabled;renderNodeData();buttons();}else if(m.type==='error'){if(m.action==='node'&&m.request!==nodeRequest)return;busy=false;clearWire();if(m.code==='E2811'||m.action==='refresh')stale=true;draw();status(m.message,true);buttons();}else if(m.type==='buildResult'){busy=false;status(m.text);buttons();}else if(m.type==='status')status(m.text);});
+window.addEventListener('message',e=>{const m=e.data;if(receiveQuestion(m))return;if(m.type.startsWith('exec')){executionMessage(m);receiveQuestion.restoreFocus();return;}if(m.type==='graph'){const changed=graph&&graph.revision!==m.graph.revision;graph=m.graph;busy=false;stale=false;if(changed)clearDetails();if(m.run){execMode.value=m.run.mode==='remote'?'remote':'local';el('exec-input').value=JSON.stringify(m.run.body??{},null,2);inputFields();el('raw-input').open=el('sample-fields').hidden;if(m.run.open&&execPanel.hidden){execPanel.hidden=false;el('execution-toggle').setAttribute('aria-expanded','true');}execMode.onchange();}clearWire();status('');canUndo=m.canUndo===true;el('title').textContent=graph.name;el('diagnostic').dataset.compatible=String(graph.compilable);el('diagnostic').textContent=graph.compilable?'Compiler compatible · '+graph.nodes.length+' nodes':'Not compilable: '+(graph.diagnostic?.message||'unsupported draft');options(el('nodes'),graph.nodes,selected);selected=el('nodes').value;node=null;renderNodeData();draw();if(selected)requestNode();buttons();}else if(m.type==='node'&&m.request===nodeRequest&&m.node.id===selected){if(m.node.revision!==graph?.revision){stale=true;status('Workflow changed on disk. Refresh the canvas before editing again.',true);buttons();return;}node=m.node;el('node-name').value=node.name;el('node-type-version').textContent=node.type.split('.').pop()+' · version '+(node.typeVersion??'Unknown');el('posX').value=node.position[0];el('posY').value=node.position[1];el('params').value=JSON.stringify(node.parameters,null,2);paintJson();renderParameterControls(el('visual-parameters'),el('params'),node.type.split('.').pop(),paintJson);el('disabled').checked=node.disabled;renderNodeData();buttons();}else if(m.type==='error'){if(m.action==='node'&&m.request!==nodeRequest)return;busy=false;clearWire();if(m.code==='E2811'||m.action==='refresh')stale=true;draw();status(m.message,true);buttons();receiveQuestion.restoreFocus();}else if(m.type==='buildResult'){busy=false;status(m.text);buttons();receiveQuestion.restoreFocus();}else if(m.type==='status')status(m.text);});
 el('move').onclick=()=>{const position=[el('posX').valueAsNumber,el('posY').valueAsNumber];if(position.every(v=>Number.isFinite(v)&&Math.abs(v)<=100000))apply([{kind:'move',id:selected,position}],node.revision);else status('Enter numeric X and Y coordinates between -100000 and 100000.',true);};el('nodes').onchange=()=>pick(el('nodes').value);el('save').onclick=()=>{try{const operations=[{kind:'parameters',id:selected,parameters:JSON.parse(el('params').value)},{kind:'disabled',id:selected,disabled:el('disabled').checked}];if(el('node-name').value!==node.name)operations.push({kind:'rename',id:selected,name:el('node-name').value});apply(operations);}catch{status('Parameters must contain valid JSON. Correct the input and apply again.',true);}};el('undo').onclick=()=>{busy=true;buttons();send('undo');};el('compareEdit').onclick=()=>send('compareEdit');el('fit').onclick=()=>{if(!graph||drag)return;const fit=svg.parentElement.classList.toggle('fit');if(!fit)zoom=1;resizeGraph();};el('zoom-in').onclick=()=>changeZoom(zoom+.25);el('zoom-out').onclick=()=>changeZoom(zoom-.25);el('zoom-reset').onclick=()=>changeZoom(1);el('toggle-inspector').onclick=()=>{const panel=el('inspector');panel.hidden=!panel.hidden;document.querySelector('main').classList.toggle('inspector-hidden',panel.hidden);el('toggle-inspector').setAttribute('aria-expanded',String(!panel.hidden));};el('refresh').onclick=()=>{busy=true;buttons();send('refresh');};el('open').onclick=()=>send('open');el('build').onclick=()=>{if(el('build').disabled)return;busy=true;status('Generating code…');buttons();send('build');};busy=true;buttons();resizeGraph();send('refresh');
 </script></body></html>`;}
 module.exports={renderCanvas,nodePorts,portOperation,scalarEntries,scalarValue,executionInput,expressionSummary,parameterControls,inspectorBounds,inspectorWidth,nodeDataView,acceptsInspection,bindCanvasQuestions};
