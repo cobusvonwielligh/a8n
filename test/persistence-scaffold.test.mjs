@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm,realpath,access,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {previewPersistenceScaffold as preview,applyPersistenceScaffold as apply} from '../src/persistence-scaffold.mjs';
 import {rollbackNative} from '../src/native-integration.mjs';
 
-async function fixture(t,language='typescript'){
+async function fixture(t,language='typescript',{git=true}={}){
  const root=await realpath(await mkdtemp(join(tmpdir(),'a8n-persistence-')));
  t.after(()=>rm(root,{recursive:true,force:true}));
+ if(git)execFileSync('git',['init','--quiet',root],{windowsHide:true});
  await mkdir(join(root,'src'));
  const anchor=language==='typescript'?'src/types.ts':'src/types.mjs';
  const source=language==='typescript'?'export interface BmiEntry { id: string; bmi: string; }\n':'export const shape = {id:"",bmi:""};\n';
@@ -79,4 +82,34 @@ test('symlinked source anchor cannot redirect scaffold outside indexed source',a
  catch(e){if(['EPERM','EACCES','ENOSYS'].includes(e.code)){t.skip('Symlinks unavailable');return;}throw e;}
  await assert.rejects(preview(root,{...plan,anchor:'redirect/types.ts'}));
  await assert.rejects(access(join(root,'private','a8n-entries-store.ts')),{code:'ENOENT'});
+});
+
+test('Git scope is required and ignored source anchors are never accepted',async t=>{
+ const {root,plan}=await fixture(t,'typescript',{git:false});
+ await assert.rejects(preview(root,plan),{code:'E2945',message:/requires a Git project index/});
+ execFileSync('git',['init','--quiet',root],{windowsHide:true});
+ await writeFile(join(root,'.gitignore'),'src/types.ts\n');
+ await assert.rejects(preview(root,plan),{code:'E2945',message:/unavailable in the project index/});
+ await assert.rejects(access(join(root,'src','a8n-entries-store.ts')),{code:'ENOENT'});
+ await writeFile(join(root,'.gitignore'),'');
+ assert.equal((await preview(root,plan)).verification.passed,true);
+});
+test('CLI requires explicit approval and applies the reviewed scaffold revision',async t=>{
+ const {root,plan}=await fixture(t,'javascript');
+ const cli=fileURLToPath(new URL('../bin/a8nexus.mjs',import.meta.url));
+ const run=(args,data)=>spawnSync(process.execPath,[cli,'integration',...args],{cwd:root,input:JSON.stringify(data),encoding:'utf8',timeout:60000,windowsHide:true});
+ const previewed=run(['persistence-preview','--stdin'],plan);
+ assert.equal(previewed.status,0,previewed.stderr);
+ const p=JSON.parse(previewed.stdout);
+ assert.equal(p.verification.passed,true,JSON.stringify(p.verification));
+ const data={plan,revision:p.revision};
+ const rejected=run(['persistence-apply','--stdin'],data);
+ assert.notEqual(rejected.status,0);
+ await assert.rejects(access(join(root,p.files[0].path)),{code:'ENOENT'});
+ const applied=run(['persistence-apply','--stdin','--yes'],data);
+ assert.equal(applied.status,0,applied.stderr);
+ assert.equal(JSON.parse(applied.stdout).verification.passed,true);
+ const rolled=run(['rollback','--stdin','--yes'],{revision:p.revision});
+ assert.equal(rolled.status,0,rolled.stderr);
+ for(const f of p.files)await assert.rejects(access(join(root,f.path)),{code:'ENOENT'});
 });

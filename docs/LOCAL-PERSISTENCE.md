@@ -16,3 +16,5 @@ The CLI now supports a deterministic create-only installation beside an existing
 ```
 
 Supply this JSON to `a8n integration persistence-preview --stdin`. Inspect generated code, paths, explicit local-only semantics, and project typecheck. To apply, send `{"plan": <same plan>, "revision": "<reviewed revision>"}` to `a8n integration persistence-apply --stdin --yes`. The ordinary integration rollback command accepts the same revision. Existing files, selected workflow and existing data are not overwritten. JavaScript creates an ESM module plus its declaration; TypeScript creates a single TS module. This CLI step is a prerequisite for planner/UI integration and call-site wiring, not yet the complete single-prompt feature.
+
+Scaffold anchors must be in an existing Git project and included in the live, non-ignored source index. No fallback directory traversal or implicit Git initialization is performed for user projects. Tests initialize isolated Git repositories to exercise this same boundary.

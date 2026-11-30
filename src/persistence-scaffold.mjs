@@ -22,6 +22,7 @@ async function inspect(root,request,{signal}={}){
   const plan=normalize(request);
   const emitted=emitLocalPersistence({language:plan.language,namespace:plan.namespace,collection:plan.collection});
   const index=await indexProject(root);
+  invariant(index.scope==='git','E2945','Scaffold placement requires a Git project index; open an existing Git repository');
   const anchor=index.files.find(f=>f.path===plan.anchor);
   invariant(anchor,'E2945','Source anchor is unavailable in the project index');
   const anchorPath=await safeTarget(root,plan.anchor,{exists:true});
