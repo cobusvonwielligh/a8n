@@ -86,7 +86,7 @@ test('model label and workflow path are presented as text, not executable markup
   assert.equal(view.el('model-label').textContent,'Model setup');
 });
 
-test('activity is visible while working and cancel sends an explicit host message',()=>{const view=webview();view.receive({type:'state',busy:true,running:true,canCancel:true,events:['Waiting for model response'],elapsed:61,progress:'Waiting'});assert.equal(view.el('activity').hidden,false);assert.equal(view.el('activity').dataset.running,'true');assert.equal(view.el('composer').dataset.running,'true');assert.equal(view.el('elapsed').textContent,'1m 1s');view.el('cancel-run').dispatchEvent(new Event('click'));assert.deepEqual(view.messages.at(-1),{action:'cancelRun'});view.receive({type:'state',error:'Timed out',events:['Waiting for model response'],running:false});assert.equal(view.el('activity-title').textContent,'Run failed');assert.equal(view.el('cancel-run').hidden,true);});
+test('activity is visible while working and cancel sends an explicit host message',()=>{const view=webview();view.receive({type:'state',busy:true,running:true,canCancel:true,runId:12,events:['Waiting for model response'],elapsed:61,progress:'Waiting'});assert.equal(view.el('activity').hidden,false);assert.equal(view.el('activity').dataset.running,'true');assert.equal(view.el('composer').dataset.running,'true');assert.equal(view.el('elapsed').textContent,'1m 1s');view.el('cancel-run').dispatchEvent(new Event('click'));assert.deepEqual(view.messages.at(-1),{action:'cancelRun',runId:12});view.receive({type:'state',error:'Timed out',events:['Waiting for model response'],running:false});assert.equal(view.el('activity-title').textContent,'Run failed');assert.equal(view.el('cancel-run').hidden,true);});
 
 test('composer discloses provider data sharing and keeps single role first',()=>{const html=sidebar.renderSidebar();assert.match(html,/Send shares your prompt, workflow, selected project context/);assert.match(html,/<option value="generate">Build a workflow<\/option>/);});
 
@@ -172,3 +172,5 @@ test('inline file review preserves selection during status refresh and resets on
  assert.equal(v.el('inline-review').hidden,true);
  assert.equal(v.el('review-code').textContent,'');
 });
+
+test('cancellation is scoped to the current host run and cannot be sent without a valid run ID',()=>{const v=webview();v.receive({type:'state',busy:true,running:true,canCancel:true});assert.equal(v.el('cancel-run').disabled,true);const n=v.messages.length;v.el('cancel-run').dispatchEvent(new Event('click'));assert.equal(v.messages.length,n);v.receive({type:'state',busy:true,running:true,canCancel:true,runId:42});v.el('cancel-run').dispatchEvent(new Event('click'));assert.deepEqual(v.messages.at(-1),{action:'cancelRun',runId:42});const count=v.messages.length;v.el('cancel-run').dispatchEvent(new Event('click'));assert.equal(v.messages.length,count);});

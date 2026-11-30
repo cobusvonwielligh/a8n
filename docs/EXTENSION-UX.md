@@ -31,3 +31,7 @@ For release, collect actual installed-VSIX screenshots, include accessible contr
 ### Historical execution provenance
 
 Remote execution history is associated with the linked workflow, but node-name matching does not verify the historical run's graph revision against the current local draft. Label remote output accordingly. Ignore asynchronous inspection results after a selection or local revision change; clear old execution markers and details when the graph revision changes. Never treat historical output as a current node execution proof.
+
+### Inline AI activity
+
+Generation, native planning and provider-test progress use the A8N sidebar activity panel rather than VS Code notification progress. The host binds cancellation to the current run ID and active webview; the CLI retains its cooperative cancellation protocol. Provider-test consent and provider/key setup still use native prompts in this candidate; popup-free onboarding is not yet complete. Installed-VSIX regression assertions cover progress notification absence, cancel and retry, and unchanged workflow bytes after cancellation. Passing results must be recorded against the candidate SHA before acceptance.

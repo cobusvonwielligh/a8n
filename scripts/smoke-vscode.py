@@ -85,6 +85,17 @@ def exercise_prompt(page, sidebar, workspace):
         expect(sidebar.locator("#composer")).to_have_attribute("data-running", "true")
         expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
         expect(sidebar.locator("#cancel-run")).to_be_enabled()
+        expect(page.locator(".notifications-toasts").get_by_text("Generating workflow", exact=False)).to_have_count(0)
+        # The model is held at the server while the user cancels in A8N.
+        sidebar.locator("#cancel-run").click()
+        expect(sidebar.locator("#result")).to_contain_text("Generation cancelled", timeout=30000)
+        expect(prompt).to_have_value("Rename this workflow Installed extension first prompt in the context of React using JavaScript.")
+        assert file.read_bytes() == original, "Cancelled generation must not change the selected workflow"
+        expect(sidebar.locator("#send")).to_be_enabled()
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
+        expect(sidebar.locator("#cancel-run")).to_be_enabled()
+        expect(page.locator(".notifications-toasts").get_by_text("Generating workflow", exact=False)).to_have_count(0)
         evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
         if evidence:
             page.screenshot(path=Path(evidence) / "prompt-loading.png")
@@ -93,7 +104,7 @@ def exercise_prompt(page, sidebar, workspace):
         expect(sidebar.locator("#recovery-hint")).to_be_hidden()
         expect(prompt).to_have_value("")
         assert json.loads(file.read_text())["name"] == candidate["name"]
-        assert len(requests) == 2 and all(p == "/v1/chat/completions" for p, _ in requests)
+        assert len(requests) == 3 and all(p == "/v1/chat/completions" for p, _ in requests)
         assert all(b["model"] == "a8n-smoke" for _, b in requests)
         assert all(json.loads(b["messages"][1]["content"])["context"]["project"]["adapter"] == "react" for _, b in requests)
         assert all(json.loads(b["messages"][1]["content"])["context"]["project"]["language"] == "javascript" for _, b in requests)
@@ -111,11 +122,16 @@ def exercise_prompt(page, sidebar, workspace):
         sidebar.locator("#inspect-context").click()
         expect(sidebar.locator("#evidence-files")).to_contain_text("src/whatsapp.service.ts", timeout=30000)
         expect(sidebar.locator("#evidence-files")).to_contain_text("sendMessage")
-        assert len(requests) == 2, "Local context inspection must not contact the model"
+        assert len(requests) == native_start, "Local context inspection must not contact the model"
         if evidence:
             page.screenshot(path=Path(evidence) / "context-evidence.png")
         sidebar.locator("#context-evidence > summary").click()
+        release.clear()
         sidebar.locator("#send").click()
+        expect(sidebar.locator("#cancel-run")).to_be_enabled()
+        expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
+        expect(page.locator(".notifications-toasts").get_by_text("Planning native integration", exact=False)).to_have_count(0)
+        release.set()
         expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=45000)
         expect(sidebar.locator("#integration-steps")).to_contain_text("whatsapp.sendMessage")
         expect(sidebar.locator("#integration-apply")).to_be_enabled()

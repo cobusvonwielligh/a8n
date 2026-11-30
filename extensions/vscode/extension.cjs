@@ -19,9 +19,9 @@ function activate(context) {
   context.subscriptions.push(log);
   let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '', n8nLabel='Not connected';
   let nativePreview, lastApplied;
-  let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false;
+  let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false,runId=0;
   function recordProgress(message){if(typeof message!=='string')return;progressText=message;runEvents=[...runEvents,message].slice(-40);log.appendLine('[activity] '+message);refresh();}
-  function startRun(){runStarted=Date.now();runElapsed=0;runEvents=[];runCancelled=false;clearInterval(runTimer);runTimer=setInterval(refresh,1000);runTimer.unref?.();}
+  function startRun(){runId++;runStarted=Date.now();runElapsed=0;runEvents=[];runCancelled=false;clearInterval(runTimer);runTimer=setInterval(refresh,1000);runTimer.unref?.();}
   function finishRun(){if(runStarted)runElapsed=Math.floor((Date.now()-runStarted)/1000);runStarted=0;runCancel=undefined;clearInterval(runTimer);refresh();}
   context.subscriptions.push({dispose(){clearInterval(runTimer);runCancel?.();}});
   function setModelLabel(profile) { modelLabel = profile?.provider && profile?.model ? profile.provider + ' / ' + profile.model : ''; }
@@ -59,6 +59,10 @@ function activate(context) {
       throw new Error('A8N requires Node.js 22+. Use Get Node.js, then restart VS Code.');
     runtimeReady = true;
   }
+  async function inlineAI(args, extra, input) {
+    if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus');
+    return cli(args,extra,input,true);
+  }
   async function cli(args, extra = {}, input, controls) {
     guard();
     await checkRuntime();
@@ -69,18 +73,16 @@ function activate(context) {
     return new Promise((resolve,reject)=>{
       const p=spawn('node',[executable,...args],{cwd:root(),env,shell:false,windowsHide:true,
         stdio:controls ? ['pipe','pipe','pipe','ipc'] : 'pipe'});
-      let subscription, cancelled=false;
+      let cancelled=false;
       if (controls) {
         const cancel = () => { if(cancelled)return;cancelled=true;runCancelled=true;runCancel=undefined;recordProgress('Cancellation requested; waiting for safe shutdown.');if(p.connected)p.send({type:'cancel'},()=>{}); };runCancel=cancel;refresh();
-        subscription = controls.token.onCancellationRequested(cancel);
-        if (controls.token.isCancellationRequested) cancel();
         p.on('message', event => {
-          if (event?.type === 'progress' && typeof event.message==='string') { controls.progress.report({message:event.message}); recordProgress(event.message); }
+          if (event?.type === 'progress' && typeof event.message==='string') { recordProgress(event.message); }
         });
       }
       let out='',err='';
       p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);
-      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{subscription?.dispose();reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{subscription?.dispose();if(controls)runCancel=undefined;if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);log.appendLine('[engine] '+diagnostic.message+' · exit '+String(code??signal??'unknown'));reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code,recovery:diagnostic.recovery}));});
+      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{if(controls)runCancel=undefined;if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);log.appendLine('[engine] '+diagnostic.message+' · exit '+String(code??signal??'unknown'));reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code,recovery:diagnostic.recovery}));});
     });
   }
   async function showResult(text) {
@@ -178,8 +180,7 @@ function activate(context) {
     const auth=await credentials(provider);if(!auth)return;const extra={...auth,...timeoutEnvironment()};
     // Explicit Send action; data disclosure is inline in the composer.
     saved(f);startRun();recordProgress('Preparing workflow and project context.');
-    const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Generating workflow',cancellable:true},
-      (progress,token)=>cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt,{progress,token}));
+    const response=await inlineAI(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt);
     if(response!==undefined)recordProgress('Workflow passed validation and was saved locally.');return response !== undefined;
   }
   async function integrate(draft,framework,requestedRoles=1){
@@ -188,7 +189,7 @@ function activate(context) {
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before analysing the integration.');
     const auth=await credentials(p.provider);if(!auth)return;
     nativePreview=undefined;startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');if(requestedRoles>1)recordProgress('Project integration uses a single planner and deterministic verification; multi-role review is not yet available for native integration.');recordProgress('Analysing repository for native service bindings.');
-    const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Planning native integration',cancellable:true},(progress,token)=>cli(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt,{progress,token}));
+    const response=await inlineAI(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt);
     if(!response){result('Integration cancelled. No project files changed.');return;}
     const preview=JSON.parse(response);
     integrationFiles(preview);nativePreview={...preview,prompt:draft};
@@ -362,7 +363,7 @@ function activate(context) {
       if(name==='select'){await select();return;}
       if(name==='adopt'){await adopt();return;}
       if(name==='profile'){await profile();return;}
-      if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await vscode.window.showInformationMessage('Test workflow generation with '+p.provider+' using a bundled example? This may incur API charges. No project data is sent or changed.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Testing A8N provider',cancellable:true},(progress,token)=>cli(['provider-test','--provider',p.provider,'--model',p.model,'--workflow-test','--yes'],{...auth,...timeoutEnvironment()},undefined,{progress,token}));if(response!==undefined){recordProgress('Model produced a compiler-compatible example workflow.');result('Example generation verified. Your project and team review still require their own validation.');}return;}
+      if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await vscode.window.showInformationMessage('Test workflow generation with '+p.provider+' using a bundled example? This may incur API charges. No project data is sent or changed.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await inlineAI(['provider-test','--provider',p.provider,'--model',p.model,'--workflow-test','--yes'],{...auth,...timeoutEnvironment()});if(response!==undefined){recordProgress('Model produced a compiler-compatible example workflow.');result('Example generation verified. Your project and team review still require their own validation.');}return;}
       // The normal composer may describe app-level effects, not an n8n graph.
       // Route before selecting or writing any workflow and before model submission.
       if(['generate','team','team10'].includes(name)){
@@ -430,7 +431,7 @@ function activate(context) {
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,executionMode:currentExecutionDefaults(file).mode,nativePreview:nativePreview?{...previewSummary(nativePreview),inlineReview:inlineReview(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,executionMode:currentExecutionDefaults(file).mode,nativePreview:nativePreview?{...previewSummary(nativePreview),inlineReview:inlineReview(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,runId,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;
@@ -452,7 +453,7 @@ function activate(context) {
         await sendTarget(v);
         return;
       }
-      if(m.action==='cancelRun'){runCancel?.();return;}
+      if(m.action==='cancelRun'){if(view===v&&m.runId===runId)runCancel?.();return;}
       if(m.action==='inspectContext'){
         if(busy||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000||!Number.isSafeInteger(m.requestId))return;
         busy=true;refresh();
