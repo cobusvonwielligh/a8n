@@ -1,0 +1,34 @@
+name: BMI source wiring candidate
+on:
+  pull_request:
+    paths:
+      - 'src/bmi-source-wiring.mjs'
+      - 'src/local-persistence.mjs'
+      - 'src/react-local-records.mjs'
+      - 'scripts/proof-bmi-source-wiring.mjs'
+      - '.github/workflows/bmi-source-wiring.yml'
+permissions:
+  contents: read
+jobs:
+  bmi-source-wiring:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: cobusvonwielligh/bmi-calculator
+          ref: cedffe4cfd7b55f64632e27f4aca6d9cf5555f61
+          path: legacy-bmi
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - working-directory: legacy-bmi
+        run: npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - working-directory: legacy-bmi
+        run: node -e 'const assert=require("node:assert/strict");for(const [p,v] of Object.entries({"react":"16.11.0","react-scripts":"3.1.1","typescript":"3.5.3"}))assert.equal(require(p+"/package.json").version,v)'
+      - run: node scripts/proof-bmi-source-wiring.mjs legacy-bmi
