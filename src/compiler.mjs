@@ -2,11 +2,12 @@ import pkg from '../package.json' with { type: 'json' };
 import { invariant, isObject, keys, safeKey, hash, canonical } from './util.mjs';
 import { parseValue, emitTypedExpr, expressionKey } from './expressions.mjs';
 const prefix = 'n8n-nodes-base.';
-export const capabilities = Object.freeze({ webhook: [2], set: [3.4], if: [2.2], respondToWebhook: [1.4], noOp: [1] });
+import { capabilities, conditionCatalog } from './node-capabilities.mjs';
+export { capabilities };
 function checkNode(n) {
     invariant(isObject(n) && typeof n.name === 'string' && n.name && typeof n.id === 'string', 'E1000', 'Node requires id and name');
     const type = n.type?.startsWith(prefix) ? n.type.slice(prefix.length) : '';
-    invariant(capabilities[type]?.includes(n.typeVersion), 'E1100', `Unsupported node/version: ${n.type}@${n.typeVersion}`, { node: n.name });
+    invariant(Object.hasOwn(capabilities,type)&&capabilities[type].includes(n.typeVersion), 'E1100', `Unsupported node/version: ${n.type}@${n.typeVersion}`, { node: n.name });
     for (const k of ['disabled', 'executeOnce', 'alwaysOutputData', 'retryOnFail', 'continueOnFail', 'credentials', 'onError', 'webhookId']) {
         if (k === 'webhookId')
             continue;
@@ -50,9 +51,8 @@ function lower(n, type) {
         keys(q, ['id', 'leftValue', 'rightValue', 'operator'], 'condition');
         keys(q.operator, ['type', 'operation'], 'operator');
         const { type: t, operation: o } = q.operator;
-        const ops = { number: { equals: '===', notEquals: '!==', gt: '>', gte: '>=', lt: '<', lte: '<=' }, string: { equals: '===', notEquals: '!==' }, boolean: { equals: '===', notEquals: '!==' } };
-        invariant(Object.hasOwn(ops, t) && Object.hasOwn(ops[t], o), 'E1101', `Unsupported condition ${t}.${o}`);
-        return {type:t,op:ops[t][o],left:parseValue(q.leftValue),right:parseValue(q.rightValue)};
+        invariant(Object.hasOwn(conditionCatalog,t)&&Object.hasOwn(conditionCatalog[t],o), 'E1101', `Unsupported condition ${t}.${o}`);
+        return {type:t,op:conditionCatalog[t][o].operator,left:parseValue(q.leftValue),right:parseValue(q.rightValue)};
         });
         return conditions.length===1?{kind:'branch',...conditions[0]}:{kind:'branch',combinator:c.combinator,conditions};
     }
@@ -205,7 +205,13 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
                     remember(n.left, n.type, local);
                 }
             }
-            const compare = q => typed(q.left, q.type) + ' ' + q.op + ' ' + typed(q.right, q.type);
+            const compare = q => {
+                const left = typed(q.left, q.type), right = typed(q.right, q.type);
+                // The method and negation are chosen from compiler-owned constants.
+                if(q.op==='contains'||q.op==='notContains') return (q.op==='notContains'?'!':'')+'('+left+').includes('+right+')';
+                if(q.op==='startsWith'||q.op==='endsWith') return '('+left+').'+q.op+'('+right+')';
+                return left+' '+q.op+' '+right;
+            };
             const condition = n.conditions ? '[' + n.conditions.map(compare).join(', ') + '].'
                 + (n.combinator === 'and' ? 'every' : 'some') + '(Boolean)' : compare(n);
             line(depth, 'if (' + condition + ') {');

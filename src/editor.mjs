@@ -3,6 +3,8 @@ import { resolve, dirname, basename, join } from 'node:path';
 import { readJson, writeJson, hash, invariant, isObject } from './util.mjs';
 import { withWorkflowLock } from './lock.mjs';
 import { inspectDraft } from './inspect.mjs';
+import { capabilities } from './compiler.mjs';
+import { parseValue } from './expressions.mjs';
 
 const validId = s => typeof s==='string' && s.length>0 && s.length<=200;
 const forbidden = new Set(['__proto__','constructor','prototype']);
@@ -19,7 +21,7 @@ function graphNodes(w){
   return w.nodes;
 }
 export function editorSnapshot(w){const graph=inspectDraft(w);return {...graph,revision:hash(w)};}
-export function nodeSnapshot(w,id){const n=graphNodes(w).find(n=>n.id===id);invariant(n,'E2810','Node not found');return {revision:hash(w),id:n.id,name:n.name,type:n.type,parameters:structuredClone(n.parameters??{}),position:n.position,disabled:n.disabled===true};}
+export function nodeSnapshot(w,id){const n=graphNodes(w).find(n=>n.id===id);invariant(n,'E2810','Node not found');return {revision:hash(w),id:n.id,name:n.name,type:n.type,typeVersion:n.typeVersion,parameters:structuredClone(n.parameters??{}),position:n.position,disabled:n.disabled===true};}
 export function editDraft(original,revision,operations){
   invariant(typeof revision==='string'&&hash(original)===revision,'E2811','Workflow revision changed; refresh before editing');
   invariant(Array.isArray(operations)&&operations.length>0&&operations.length<=100,'E2810','Provide 1–100 edit operations');
@@ -30,6 +32,28 @@ export function editDraft(original,revision,operations){
     invariant(isObject(op),'E2810','Invalid operation');
     if(op.kind==='move'){
       const n=find(op.id);invariant(Array.isArray(op.position)&&op.position.length===2&&op.position.every(v=>Number.isFinite(v)&&Math.abs(v)<=100000),'E2810','Invalid position');n.position=op.position.map(Math.round);
+    }else if(op.kind==='rename'){
+      const n=find(op.id),name=op.name,old=n.name;
+      invariant(validId(name)&&name.trim()===name&&!/[\x00-\x1f\x7f]/.test(name)&&!forbidden.has(name),'E2810','Enter a valid unique node name');
+      if(name===old)continue;
+      invariant(!w.nodes.some(x=>x.name===name)&&!Object.hasOwn(w.connections,name)&&!(isObject(w.pinData)&&Object.hasOwn(w.pinData,name)),'E2810','Node name is already in use');
+      // In the supported expression grammar every data reference is relative
+      // to the current item. Refuse drafts containing opaque executable code
+      // or unsupported expressions; rewriting arbitrary n8n JS is unsafe.
+      const safeReferences=value=>{
+        if(typeof value==='string'&&(value.includes('{{')||value.startsWith('='))){try{parseValue(value);}catch{return false;}}
+        if(Array.isArray(value))return value.every(safeReferences);
+        if(isObject(value))return Object.values(value).every(safeReferences);
+        return true;
+      };
+      invariant(!Object.keys(w.staticData??{}).length&&w.nodes.every(x=>{
+        const type=x.type?.startsWith('n8n-nodes-base.')?x.type.slice('n8n-nodes-base.'.length):'';
+        return (type==='stickyNote'||Object.hasOwn(capabilities,type))&&safeReferences(x.parameters??{});
+      }),'E2810','Rename cannot safely rewrite references in this unsupported draft; use the full n8n editor');
+      n.name=name;
+      if(Object.hasOwn(w.connections,old)){w.connections[name]=w.connections[old];delete w.connections[old];}
+      for(const ports of Object.values(w.connections))for(const outputs of Object.values(ports))if(Array.isArray(outputs))for(const list of outputs)if(Array.isArray(list))for(const edge of list)if(edge?.node===old)edge.node=name;
+      if(isObject(w.pinData)&&Object.hasOwn(w.pinData,old)){w.pinData[name]=w.pinData[old];delete w.pinData[old];}
     }else if(op.kind==='parameters'){
       const n=find(op.id);invariant(isObject(op.parameters),'E2810','Parameters must be an object');n.parameters=structuredClone(op.parameters);
     }else if(op.kind==='disabled'){

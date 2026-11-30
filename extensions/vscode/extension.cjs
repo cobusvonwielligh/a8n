@@ -182,12 +182,12 @@ function activate(context) {
       (progress,token)=>cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt,{progress,token}));
     if(response!==undefined)recordProgress('Workflow passed validation and was saved locally.');return response !== undefined;
   }
-  async function integrate(draft,framework){
+  async function integrate(draft,framework,requestedRoles=1){
     let p=JSON.parse(await cli(['workspace','status'])).profile;if(!p)p=await profile(1);if(!p)return;
     const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the project-native integration'});if(!prompt)return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before analysing the integration.');
     const auth=await credentials(p.provider);if(!auth)return;
-    nativePreview=undefined;startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');recordProgress('Analysing repository for native service bindings.');
+    nativePreview=undefined;startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');if(requestedRoles>1)recordProgress('Project integration uses a single planner and deterministic verification; multi-role review is not yet available for native integration.');recordProgress('Analysing repository for native service bindings.');
     const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Planning native integration',cancellable:true},(progress,token)=>cli(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt,{progress,token}));
     if(!response){result('Integration cancelled. No project files changed.');return;}
     const preview=JSON.parse(response);
@@ -365,9 +365,14 @@ function activate(context) {
       if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await vscode.window.showInformationMessage('Test workflow generation with '+p.provider+' using a bundled example? This may incur API charges. No project data is sent or changed.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Testing A8N provider',cancellable:true},(progress,token)=>cli(['provider-test','--provider',p.provider,'--model',p.model,'--workflow-test','--yes'],{...auth,...timeoutEnvironment()},undefined,{progress,token}));if(response!==undefined){recordProgress('Model produced a compiler-compatible example workflow.');result('Example generation verified. Your project and team review still require their own validation.');}return;}
       // The normal composer may describe app-level effects, not an n8n graph.
       // Route before selecting or writing any workflow and before model submission.
-      if(name==='generate'&&typeof draft==='string'&&draft.trim()){
-        const route=JSON.parse(await cli(['workspace','prompt-route','--stdin'],{},draft));
-        if(route.mode==='native'){await integrate(draft,route.framework);return;}
+      if(['generate','team','team10'].includes(name)){
+        // Resolve command-palette prompts before routing as well. Never require a
+        // selected standalone graph for an app-level integration.
+        if(draft===undefined) { draft=await vscode.window.showInputBox({prompt:'Describe what the workflow should do'}); if(!draft)return; }
+        if(typeof draft==='string'&&draft.trim()){
+          const route=JSON.parse(await cli(['workspace','prompt-route','--stdin'],{},draft));
+          if(route.mode==='native'){await integrate(draft,route.framework,name==='team10'?10:name==='team'?5:1);return;}
+        }
       }
       let selected=await sharedSelection();if(!selected)return;
       const f=await contained(selected);saved(f);

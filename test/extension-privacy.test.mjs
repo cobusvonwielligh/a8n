@@ -41,3 +41,5 @@ test('explicit target diagnostics explain ambiguity and unsupported component fo
   assert.match(d.message,pattern);assert.doesNotMatch(d.message,/private-token/);
  }
 });
+
+test('missing native application contracts have an actionable diagnostic without source leakage',()=>{const d=privacy.commandDiagnostic('integrate',JSON.stringify({error:'E2940',details:{reason:'missing-native-contracts',secret:'private-token'}}));assert.match(d.message,/cannot create a missing database\/API/);assert.match(d.message,/No project files changed/);assert.doesNotMatch(d.message,/private-token/);});

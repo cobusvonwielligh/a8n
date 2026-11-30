@@ -39,6 +39,9 @@ BMI_PLAN = {"version": 2, "target": "react-hook", "name": "useSaveBmi",
 PACKAGES = {
     "react": "19.0.0", "react-dom": "19.0.0", "@types/react": "19.0.12",
     "vue": "3.5.13", "svelte": "5.20.0", "vite": "6.2.0",
+    # Pin Vite's Rollup dependency to a published, established release.
+    # Floating ^4.x selected an unavailable tarball and blocked real browser tests.
+    "rollup": "4.68.8",
 }
 
 
@@ -232,16 +235,23 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             if tech == "react":
                 bmi_file = workspace / BMI_PLAN["file"]
                 assert not bmi_file.exists()
-                sidebar.locator("#roles").select_option("generate")
-                sidebar.locator("#prompt").fill(BMI_PROMPT)
-                count = len(requested)
-                sidebar.locator("#send").click()
-                expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=60000)
-                expect(sidebar.locator("#integration-files")).to_contain_text(BMI_PLAN["file"])
-                assert len(requested) == count + 1
-                assert requested[-1]["requirements"] == BMI_PROMPT
-                assert requested[-1]["project"]["requiredTarget"] == "react-hook"
-                assert not bmi_file.exists()
+                initial_workflow = (workspace / "workflow.json").read_bytes() if (workspace / "workflow.json").exists() else None
+                for mode in ["generate", "team", "team10"]:
+                    sidebar.locator("#roles").select_option(mode)
+                    sidebar.locator("#prompt").fill(BMI_PROMPT)
+                    count = len(requested)
+                    sidebar.locator("#send").click()
+                    expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=60000)
+                    expect(sidebar.locator("#integration-files")).to_contain_text(BMI_PLAN["file"])
+                    assert len(requested) == count + 1
+                    assert requested[-1]["requirements"] == BMI_PROMPT
+                    assert requested[-1]["project"]["requiredTarget"] == "react-hook"
+                    assert not bmi_file.exists()
+                    if initial_workflow is not None:
+                        assert (workspace / "workflow.json").read_bytes() == initial_workflow
+                    if mode != "team10":
+                        sidebar.locator("#integration-discard").click()
+                        expect(sidebar.locator("#send")).to_be_enabled(timeout=30000)
                 sidebar.locator("#integration-apply").click()
                 expect(sidebar.locator("#result")).to_have_text("Integration created: " + BMI_PLAN["file"], timeout=60000)
                 expect(sidebar.locator("#prompt")).to_have_value("")

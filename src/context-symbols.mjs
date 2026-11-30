@@ -199,16 +199,18 @@ export function extract(ctx,path){
   if(!decl)continue;
   const declFile=repoPath(ctx,decl.getSourceFile());
   const name=decl.name&&ts.isIdentifier(decl.name)?decl.name.text:null;
-  const typeLevel=ts.isClassDeclaration(decl)||ts.isInterfaceDeclaration(decl)||ts.isTypeAliasDeclaration(decl)||ts.isEnumDeclaration(decl),ok=typeLevel?safeDeclName:safeName;
+  const js=/\.[cm]?jsx?$/.test(path);
+  const typeLevel=ts.isClassDeclaration(decl)||ts.isInterfaceDeclaration(decl)||ts.isTypeAliasDeclaration(decl)||ts.isEnumDeclaration(decl)||ts.isJSDocTypedefTag(decl),ok=typeLevel?safeDeclName:safeName;
   if(!ok(name)||(exportName!==null&&!ok(exportName)))continue;
   if(declFile!==path){if(declFile&&reexports.length<100){reexports.push({name:exportName??'default',file:declFile,symbol:name});link(null,'reexport',decl);}continue;}
   if(seen.has(decl))continue;seen.add(decl);
   const extra={...meta(decl),...(exportName===null?{default:true}:exportName!==name?{exportedAs:exportName}:{})};
   if(ts.isClassDeclaration(decl))symbols.push({...classSymbol(decl,name),...extra});
   else if(ts.isFunctionDeclaration(decl)){symbols.push({name,kind:'function',...signature(decl,name),...extra});calls(decl.body,name);}
-  else if(ts.isInterfaceDeclaration(decl)||ts.isTypeAliasDeclaration(decl))symbols.push({...typeSymbol(decl,name),...extra});
+  else if(ts.isInterfaceDeclaration(decl)||ts.isTypeAliasDeclaration(decl)||ts.isJSDocTypedefTag(decl))symbols.push({...typeSymbol(decl,name),...extra});
   else if(ts.isEnumDeclaration(decl))symbols.push({name,kind:'enum',members:decl.members.map(m=>ts.isIdentifier(m.name)?m.name.text:null).filter(safeName).slice(0,40),...extra});
   else if(ts.isVariableDeclaration(decl)&&decl.initializer&&(ts.isArrowFunction(decl.initializer)||ts.isFunctionExpression(decl.initializer))){symbols.push({name,kind:'function',...signature(decl.initializer,name),...extra});calls(decl.initializer.body,name);}
+  else if(js&&ts.isVariableDeclaration(decl)&&decl.initializer&&ts.isObjectLiteralExpression(decl.initializer)){symbols.push({...typeSymbol(decl,name),...extra});for(const prop of decl.initializer.properties)if(ts.isMethodDeclaration(prop))calls(prop.body,name);}
  }
  // Module-level code (router registrations, job wiring, non-exported helpers)
  // calls into the repository too. Those edges belong to the file node.

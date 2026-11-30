@@ -21,6 +21,13 @@
     { "name": "number.lte", "type": "number", "operation": "lte", "right": 7, "inputs": [6, 7, 8] },
     { "name": "string.equals", "type": "string", "operation": "equals", "right": "alpha", "inputs": ["alpha", "beta"] },
     { "name": "string.notEquals", "type": "string", "operation": "notEquals", "right": "alpha", "inputs": ["alpha", "beta"] },
+    {"name":"string.contains","type":"string","operation":"contains","right":"alpha","inputs":["alpha","xalphay","Alpha","beta",""]},
+    {"name":"string.notContains","type":"string","operation":"notContains","right":"alpha","inputs":["alpha","xalphay","Alpha","beta",""]},
+    {"name":"string.startsWith","type":"string","operation":"startsWith","right":"alpha","inputs":["alpha","alphabet","xalpha","Alpha",""]},
+    {"name":"string.endsWith","type":"string","operation":"endsWith","right":"alpha","inputs":["alpha","xalpha","alphabet","Alpha",""]},
+    {"name":"string.contains.empty","type":"string","operation":"contains","right":"","inputs":["alpha",""]},
+    {"name":"string.startsWith.empty","type":"string","operation":"startsWith","right":"","inputs":["alpha",""]},
+    {"name":"string.endsWith.empty","type":"string","operation":"endsWith","right":"","inputs":["alpha",""]},
     { "name": "boolean.equals", "type": "boolean", "operation": "equals", "right": true, "inputs": [false, true] },
     { "name": "boolean.notEquals", "type": "boolean", "operation": "notEquals", "right": true, "inputs": [false, true] }
   ]
