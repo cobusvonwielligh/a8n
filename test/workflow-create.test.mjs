@@ -110,3 +110,23 @@ test('portable workflow naming reserves existing case variants across platforms'
  assert.equal(await readFile(join(root,'workflows','New-Discount.JSON'),'utf8'),'original');
  assert.equal((await ws.status()).selected,refreshed.path);
 });
+
+test('explicit feature placement creates only the reviewed workflows child',async t=>{
+ const {root,ws}=await fixture(t),req=request();
+ await mkdir(join(root,'src','bmi'),{recursive:true});
+ await writeFile(join(root,'src','bmi','App.tsx'),'export const app = 1;');
+ const ctx={items:[{path:'src/bmi/App.tsx'}]};
+ const initial=await preview(ws,req,ctx);
+ const feature=initial.placement.candidates.find(c=>c.directory==='src/bmi/workflows');
+ assert.ok(feature);assert.equal(feature.exists,false);
+ const chosen={...req,candidateId:feature.id};
+ const p=await preview(ws,chosen,ctx);
+ assert.equal(p.path,'src/bmi/workflows/new-discount.json');
+ await assert.rejects(access(join(root,'src','bmi','workflows')),{code:'ENOENT'});
+ assert.equal((await ws.status()).selected,'workflow.json');
+ await apply(ws,{...chosen,revision:p.revision},ctx);
+ assert.equal((await ws.status()).selected,p.path);
+ assert.deepEqual(JSON.parse(await readFile(join(root,p.path),'utf8')),req.workflow);
+ assert.equal(await readFile(join(root,'src','bmi','App.tsx'),'utf8'),'export const app = 1;');
+ await assert.rejects(access(join(root,'workflows')),{code:'ENOENT'});
+});

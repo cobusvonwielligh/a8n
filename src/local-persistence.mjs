@@ -30,12 +30,15 @@ export function createLocalRecordStore<T extends LocalRecord>(
   const listeners = new Set<() => void>();
 
   function freeze(value: unknown): void {
-    if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
-      for (const key of Object.keys(value)) {
-        freeze((value as { [key: string]: unknown })[key]);
-      }
-      Object.freeze(value);
+    if (value === null || typeof value !== 'object') return;
+    // TS 3.5 can retain null in an unknown value's object narrowing. The
+    // explicit runtime guard above makes this local object assertion safe.
+    const objectValue = value as object;
+    if (Object.isFrozen(objectValue)) return;
+    for (const key of Object.keys(objectValue)) {
+      freeze((objectValue as { [key: string]: unknown })[key]);
     }
+    Object.freeze(objectValue);
   }
 
   function copyJson(value: unknown): unknown {

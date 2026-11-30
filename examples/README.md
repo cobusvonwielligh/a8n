@@ -1,6 +1,6 @@
 # Workflow gallery
 
-Real, editable workflows for the bounded A8N compiler. Each advanced recipe has eight independent acceptance fixtures and generates JavaScript and strict TypeScript.
+Open the workflow JSON in A8N. These examples use typed field mappings, arithmetic, compound conditions and multiple response paths. Each includes eight acceptance fixtures.
 
 | Workflow | Nodes | Decision paths |
 | --- | ---: | ---: |
@@ -18,7 +18,19 @@ a8n verify examples/inventory-allocation/workflow.json --fixtures examples/inven
 
 ## Inventory allocation
 
-Compute available units after reservations. Reject invalid counts, recommend backorder when stock is insufficient, and flag replenishment when the projected balance reaches the reorder threshold.
+Subtract reserved units from on-hand stock before allocation. Return a backorder recommendation when stock is insufficient and recommend replenishment at or below the reorder point.
+
+Request:
+
+```json
+{"quantity":13,"onHand":20,"reserved":3,"reorderPoint":4}
+```
+
+Response (200):
+
+```json
+{"decision":"allocate-and-reorder","allocated":13,"remaining":4,"reorderPoint":4}
+```
 
 ```mermaid
 flowchart LR
@@ -37,7 +49,19 @@ flowchart LR
 
 ## Incident triage
 
-Evaluate outage and security signals before impact, age and enterprise escalation. Return the recommended priority, queue and remaining SLA time. A negative time budget means overdue.
+Route outages or security signals to P1 before evaluating impact, elapsed time and enterprise escalation. A negative SLA balance means overdue.
+
+Request:
+
+```json
+{"affectedUsers":500,"elapsedMinutes":20,"outage":false,"securitySignal":true,"enterprise":false}
+```
+
+Response (200):
+
+```json
+{"priority":"P1","queue":"incident-response","targetMinutes":15,"elapsedMinutes":20,"slaRemainingMinutes":-5,"affectedUsers":500}
+```
 
 ```mermaid
 flowchart LR
@@ -56,7 +80,19 @@ flowchart LR
 
 ## Purchase approval
 
-Calculate cost in bounded integer cents, prevent self-approval, reject budget overruns, and route high-value or unverified-vendor requests to manual review.
+Calculate cost in bounded integer cents. Reject self-approval and budget overruns before applying the manual-review threshold of 1,000,000 cents or an unverified vendor.
+
+Request:
+
+```json
+{"quantity":100,"unitCostCents":10000,"budgetCents":2000000,"vendorVerified":true,"selfApproval":false}
+```
+
+Response (200):
+
+```json
+{"decision":"manual-review","totalCents":1000000,"projectedRemainingCents":1000000}
+```
 
 ```mermaid
 flowchart LR
@@ -74,10 +110,22 @@ flowchart LR
 
 [Workflow](purchase-approval/workflow.json) · [Fixtures](purchase-approval/fixtures.json)
 
-These are illustrative policy engines, not transactional integrations. They return recommendations and never reserve stock, dispatch incidents, approve real purchases or authenticate caller assertions. Integrate with trusted application services for those effects. Policies and SLA thresholds are examples, not production defaults. The diagrams summarize decision paths rather than every canvas node.
+The diagrams show decision paths, not every canvas node. These policies are examples, not production defaults. They return decisions without changing inventory, dispatching incidents or approving purchases. Derive caller identity, stock, budget and vendor status from trusted services before using the rules in an application.
 
 ## More examples
 
 [Discount](discount/workflow.json) · [Boolean branching](control-flow/workflow.json) · [Composite conditions](composite-flow/workflow.json) · [Typed contracts](contextual/contract.json)
 
-Run `node --test test/example-workflows.test.mjs` from a development checkout with dependencies installed. This verifies both generated languages, determinism and missing/wrong-type inputs; it does not establish live n8n equivalence.
+<p align="center"><img src="../docs/assets/discount-replay.svg" width="840" alt="Recorded discount workflow: input 1200 returns 1200; input 1500 returns 1350 after discount."></p>
+
+Discount results recorded from candidate `217b0be4` with threshold 1500. See the [matching fixtures](discount/fixtures-threshold-1500.json).
+
+## Tests
+
+From a development checkout with dependencies installed:
+
+```sh
+node --test test/example-workflows.test.mjs
+```
+
+The three advanced examples test both emitted languages, deterministic generation, and missing or incorrectly typed numeric inputs. Well-typed values outside the policy bounds return an explicit response; missing or incorrectly typed fields are rejected by the native runtime. Live n8n parity for these examples has not been established.

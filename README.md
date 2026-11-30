@@ -19,11 +19,20 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#examples">Examples</a> ·
   <a href="#documentation">Docs</a> ·
   <a href="https://github.com/cobusvonwielligh/a8n/issues">Issues</a>
 </p>
 
-Design visual workflows in VS Code, compile them to standalone JavaScript or TypeScript, or plan typed orchestration around existing repository contracts. No n8n server is needed for standalone execution.
+Design workflows in VS Code. Compile supported graphs to standalone JavaScript or TypeScript, or build typed orchestration using existing project contracts. Standalone output does not require an n8n server.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/workflow-light.svg">
+    <img src="docs/assets/workflow-dark.svg" width="840" alt="Prompt, visual graph, native JavaScript or TypeScript">
+  </picture>
+</p>
 
 **Latest release:** v0.4.3 · **In development:** v0.5.0. See [supported capabilities](docs/STATUS.md), [release scope](docs/RELEASE-0.5.0-SCOPE.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
 
@@ -95,17 +104,17 @@ flowchart LR
     H --> I[Review and approve]
 ```
 
-**See A8N in action:** [installed-extension screenshots and proof](https://github.com/cobusvonwielligh/a8n/actions/runs/46502251851#artifacts) from candidate commit `217b0be4` (open `installed-canvas-evidence`; GitHub sign-in may be required). See [verification](docs/PROOF.md) for scope.
+## Examples
 
-## Example workflows
+| Workflow | Policy |
+| --- | --- |
+| [Inventory allocation](examples/inventory-allocation/workflow.json) | Reservations, stock availability, replenishment |
+| [Incident triage](examples/incident-triage/workflow.json) | Severity, escalation, SLA deadlines |
+| [Purchase approval](examples/purchase-approval/workflow.json) | Budget, vendor checks, separation of duties |
 
-| Build a real policy engine | Nodes |
-| --- | ---: |
-| [Inventory allocation & replenishment](examples/inventory-allocation/workflow.json) | 15 |
-| [Incident triage & SLA routing](examples/incident-triage/workflow.json) | 16 |
-| [Purchase approval & budget checks](examples/purchase-approval/workflow.json) | 17 |
+Select a workflow JSON in A8N, then open the canvas. Each example has eight acceptance fixtures. The workflows return decisions; application services own the actual stock, incident and purchase operations.
 
-[Explore workflow diagrams, acceptance fixtures and run commands](examples/README.md). These examples return decisions, not external side effects.
+[Browse examples, diagrams and test commands](examples/README.md).
 
 ## Documentation
 
