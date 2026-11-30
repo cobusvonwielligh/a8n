@@ -534,8 +534,28 @@ def exercise(page, workspace):
     rule = json.loads(params.input_value())
     condition = rule["conditions"]["conditions"][0]
     assert condition["rightValue"] == 1000
-    condition["rightValue"] = 1500
+    # Exercise the actual installed visual string comparator selector without
+    # persisting a temporary change to the numeric workflow's contract.
+    original_rule = json.dumps(rule, indent=2)
+    condition["operator"]["type"] = "string"
+    condition["operator"]["operation"] = "equals"
+    condition["rightValue"] = "sample"
     params.fill(json.dumps(rule, indent=2))
+    comparison = canvas.locator('[data-parameter="conditions.conditions.0.operator.operation"]')
+    expect(comparison).to_be_enabled()
+    assert set(comparison.locator("option").evaluate_all("options => options.map(o => o.value)")) == {
+        "equals", "notEquals", "contains", "notContains", "startsWith", "endsWith"
+    }
+    for operation in ("contains", "notContains", "startsWith", "endsWith"):
+        comparison.select_option(operation)
+        assert json.loads(params.input_value())["conditions"]["conditions"][0]["operator"]["operation"] == operation
+    params.fill(original_rule)
+    # Edit the real numeric rule using the visual operand control, not raw JSON.
+    operand = canvas.locator('[data-parameter="conditions.conditions.0.rightValue"]')
+    expect(operand).to_be_enabled()
+    operand.fill("1500")
+    operand.press("Tab")
+    assert json.loads(params.input_value())["conditions"]["conditions"][0]["rightValue"] == 1500
     save.click()
     expect(save).to_be_enabled()
     expect(canvas.locator("#build")).to_be_enabled()
