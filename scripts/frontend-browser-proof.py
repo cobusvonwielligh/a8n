@@ -39,6 +39,9 @@ BMI_PLAN = {"version": 2, "target": "react-hook", "name": "useSaveBmi",
 PACKAGES = {
     "react": "19.0.0", "react-dom": "19.0.0", "@types/react": "19.0.12",
     "vue": "3.5.13", "svelte": "5.20.0", "vite": "6.2.0",
+    # Pin Vite's Rollup dependency to a published, established release.
+    # Floating ^4.x selected an unavailable tarball and blocked real browser tests.
+    "rollup": "4.68.8",
 }
 
 
