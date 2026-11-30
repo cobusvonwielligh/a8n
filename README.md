@@ -97,6 +97,16 @@ flowchart LR
 
 **See A8N in action:** [installed-extension screenshots and proof](https://github.com/cobusvonwielligh/a8n/actions/runs/46502251851#artifacts) from candidate commit `217b0be4` (open `installed-canvas-evidence`; GitHub sign-in may be required). See [verification](docs/PROOF.md) for scope.
 
+## Example workflows
+
+| Build a real policy engine | Nodes |
+| --- | ---: |
+| [Inventory allocation & replenishment](examples/inventory-allocation/workflow.json) | 15 |
+| [Incident triage & SLA routing](examples/incident-triage/workflow.json) | 16 |
+| [Purchase approval & budget checks](examples/purchase-approval/workflow.json) | 17 |
+
+[Explore workflow diagrams, acceptance fixtures and run commands](examples/README.md). These examples return decisions, not external side effects.
+
 ## Documentation
 
 | Start here | Reference |

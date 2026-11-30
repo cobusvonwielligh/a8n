@@ -1,0 +1,144 @@
+[
+  {
+    "name": "routine",
+    "body": {
+      "quantity": 10,
+      "unitCostCents": 2500,
+      "budgetCents": 2000000,
+      "vendorVerified": true,
+      "selfApproval": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "decision": "recommend-approval",
+        "totalCents": 25000,
+        "projectedRemainingCents": 1975000
+      }
+    }
+  },
+  {
+    "name": "exact-budget",
+    "body": {
+      "quantity": 10,
+      "unitCostCents": 2500,
+      "budgetCents": 25000,
+      "vendorVerified": true,
+      "selfApproval": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "decision": "recommend-approval",
+        "totalCents": 25000,
+        "projectedRemainingCents": 0
+      }
+    }
+  },
+  {
+    "name": "one-cent-short",
+    "body": {
+      "quantity": 10,
+      "unitCostCents": 2500,
+      "budgetCents": 24999,
+      "vendorVerified": true,
+      "selfApproval": false
+    },
+    "expected": {
+      "status": 409,
+      "body": {
+        "decision": "over-budget",
+        "totalCents": 25000,
+        "shortfallCents": 1
+      }
+    }
+  },
+  {
+    "name": "self-approval-priority",
+    "body": {
+      "quantity": 10,
+      "unitCostCents": 2500,
+      "budgetCents": 0,
+      "vendorVerified": true,
+      "selfApproval": true
+    },
+    "expected": {
+      "status": 403,
+      "body": {
+        "decision": "blocked-self-approval",
+        "totalCents": 25000
+      }
+    }
+  },
+  {
+    "name": "unverified-vendor",
+    "body": {
+      "quantity": 10,
+      "unitCostCents": 2500,
+      "budgetCents": 2000000,
+      "vendorVerified": false,
+      "selfApproval": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "decision": "manual-review",
+        "totalCents": 25000,
+        "projectedRemainingCents": 1975000
+      }
+    }
+  },
+  {
+    "name": "high-value-boundary",
+    "body": {
+      "quantity": 100,
+      "unitCostCents": 10000,
+      "budgetCents": 2000000,
+      "vendorVerified": true,
+      "selfApproval": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "decision": "manual-review",
+        "totalCents": 1000000,
+        "projectedRemainingCents": 1000000
+      }
+    }
+  },
+  {
+    "name": "below-high-value",
+    "body": {
+      "quantity": 1,
+      "unitCostCents": 999999,
+      "budgetCents": 2000000,
+      "vendorVerified": true,
+      "selfApproval": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "decision": "recommend-approval",
+        "totalCents": 999999,
+        "projectedRemainingCents": 1000001
+      }
+    }
+  },
+  {
+    "name": "fractional-cent",
+    "body": {
+      "quantity": 10,
+      "unitCostCents": 1.5,
+      "budgetCents": 2000000,
+      "vendorVerified": true,
+      "selfApproval": false
+    },
+    "expected": {
+      "status": 400,
+      "body": {
+        "decision": "invalid",
+        "reason": "invalid-purchase-amounts"
+      }
+    }
+  }
+]

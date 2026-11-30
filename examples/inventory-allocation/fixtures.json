@@ -1,0 +1,140 @@
+[
+  {
+    "name": "normal-allocation",
+    "body": {
+      "quantity": 5,
+      "onHand": 20,
+      "reserved": 3,
+      "reorderPoint": 4
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "decision": "allocate",
+        "allocated": 5,
+        "remaining": 12,
+        "reorderPoint": 4
+      }
+    }
+  },
+  {
+    "name": "exact-reorder-boundary",
+    "body": {
+      "quantity": 13,
+      "onHand": 20,
+      "reserved": 3,
+      "reorderPoint": 4
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "decision": "allocate-and-reorder",
+        "allocated": 13,
+        "remaining": 4,
+        "reorderPoint": 4
+      }
+    }
+  },
+  {
+    "name": "exhaust-available",
+    "body": {
+      "quantity": 17,
+      "onHand": 20,
+      "reserved": 3,
+      "reorderPoint": 4
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "decision": "allocate-and-reorder",
+        "allocated": 17,
+        "remaining": 0,
+        "reorderPoint": 4
+      }
+    }
+  },
+  {
+    "name": "backorder",
+    "body": {
+      "quantity": 18,
+      "onHand": 20,
+      "reserved": 3,
+      "reorderPoint": 4
+    },
+    "expected": {
+      "status": 409,
+      "body": {
+        "decision": "backorder",
+        "requested": 18,
+        "available": 17,
+        "shortfall": 1
+      }
+    }
+  },
+  {
+    "name": "fully-reserved",
+    "body": {
+      "quantity": 5,
+      "onHand": 20,
+      "reserved": 20,
+      "reorderPoint": 4
+    },
+    "expected": {
+      "status": 409,
+      "body": {
+        "decision": "backorder",
+        "requested": 5,
+        "available": 0,
+        "shortfall": 5
+      }
+    }
+  },
+  {
+    "name": "invalid-reservation",
+    "body": {
+      "quantity": 5,
+      "onHand": 20,
+      "reserved": 21,
+      "reorderPoint": 4
+    },
+    "expected": {
+      "status": 400,
+      "body": {
+        "decision": "invalid",
+        "reason": "invalid-unit-counts"
+      }
+    }
+  },
+  {
+    "name": "fractional-quantity",
+    "body": {
+      "quantity": 1.5,
+      "onHand": 20,
+      "reserved": 3,
+      "reorderPoint": 4
+    },
+    "expected": {
+      "status": 400,
+      "body": {
+        "decision": "invalid",
+        "reason": "invalid-unit-counts"
+      }
+    }
+  },
+  {
+    "name": "zero-quantity",
+    "body": {
+      "quantity": 0,
+      "onHand": 20,
+      "reserved": 3,
+      "reorderPoint": 4
+    },
+    "expected": {
+      "status": 400,
+      "body": {
+        "decision": "invalid",
+        "reason": "invalid-unit-counts"
+      }
+    }
+  }
+]

@@ -1,0 +1,736 @@
+{
+  "name": "A8N Purchase approval and budget policy",
+  "nodes": [
+    {
+      "id": "a8000003-0000-4000-8000-000000000001",
+      "name": "Receive request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        462
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "a8n-purchase-approval",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "a8000003-0000-4000-8000-000000000002"
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000003",
+      "name": "Read typed request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        462
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000004",
+              "name": "quantity",
+              "type": "number",
+              "value": "={{ $json.body.quantity }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000005",
+              "name": "unitCostCents",
+              "type": "number",
+              "value": "={{ $json.body.unitCostCents }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000006",
+              "name": "budgetCents",
+              "type": "number",
+              "value": "={{ $json.body.budgetCents }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000007",
+              "name": "vendorVerified",
+              "type": "boolean",
+              "value": "={{ $json.body.vendorVerified }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000008",
+              "name": "selfApproval",
+              "type": "boolean",
+              "value": "={{ $json.body.selfApproval }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000009",
+      "name": "Valid purchase amounts",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        462
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000010",
+              "leftValue": "={{ $json.quantity }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000011",
+              "leftValue": "={{ $json.quantity }}",
+              "rightValue": 10000,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000012",
+              "leftValue": "={{ $json.quantity % 1 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000013",
+              "leftValue": "={{ $json.unitCostCents }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000014",
+              "leftValue": "={{ $json.unitCostCents }}",
+              "rightValue": 100000000,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000015",
+              "leftValue": "={{ $json.unitCostCents % 1 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000016",
+              "leftValue": "={{ $json.budgetCents }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000017",
+              "leftValue": "={{ $json.budgetCents }}",
+              "rightValue": 1000000000000,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000018",
+              "leftValue": "={{ $json.budgetCents % 1 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000019",
+      "name": "Calculate purchase cost",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        780,
+        203
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000020",
+              "name": "totalCents",
+              "type": "number",
+              "value": "={{ $json.quantity * $json.unitCostCents }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000021",
+              "name": "budgetCents",
+              "type": "number",
+              "value": "={{ $json.budgetCents }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000022",
+              "name": "vendorVerified",
+              "type": "boolean",
+              "value": "={{ $json.vendorVerified }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000023",
+              "name": "selfApproval",
+              "type": "boolean",
+              "value": "={{ $json.selfApproval }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000024",
+      "name": "Separation of duties",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        203
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000025",
+              "leftValue": "={{ $json.selfApproval }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000026",
+      "name": "Reject self approval",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1300,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000027",
+              "name": "decision",
+              "type": "string",
+              "value": "blocked-self-approval"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000028",
+              "name": "totalCents",
+              "type": "number",
+              "value": "={{ $json.totalCents }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000029",
+      "name": "Return Reject self approval",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1560,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 403
+        }
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000030",
+      "name": "Within budget",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        405
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000031",
+              "leftValue": "={{ $json.totalCents }}",
+              "rightValue": "={{ $json.budgetCents }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000032",
+      "name": "Manual review required",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        270
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000033",
+              "leftValue": "={{ $json.totalCents }}",
+              "rightValue": 1000000,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000034",
+              "leftValue": "={{ $json.vendorVerified }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000035",
+      "name": "Refer for review",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1820,
+        180
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000036",
+              "name": "decision",
+              "type": "string",
+              "value": "manual-review"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000037",
+              "name": "totalCents",
+              "type": "number",
+              "value": "={{ $json.totalCents }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000038",
+              "name": "projectedRemainingCents",
+              "type": "number",
+              "value": "={{ $json.budgetCents - $json.totalCents }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000039",
+      "name": "Return Refer for review",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2080,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000040",
+      "name": "Recommend approval",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1820,
+        360
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000041",
+              "name": "decision",
+              "type": "string",
+              "value": "recommend-approval"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000042",
+              "name": "totalCents",
+              "type": "number",
+              "value": "={{ $json.totalCents }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000043",
+              "name": "projectedRemainingCents",
+              "type": "number",
+              "value": "={{ $json.budgetCents - $json.totalCents }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000044",
+      "name": "Return Recommend approval",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2080,
+        360
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000045",
+      "name": "Reject over budget",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1560,
+        540
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000046",
+              "name": "decision",
+              "type": "string",
+              "value": "over-budget"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000047",
+              "name": "totalCents",
+              "type": "number",
+              "value": "={{ $json.totalCents }}"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000048",
+              "name": "shortfallCents",
+              "type": "number",
+              "value": "={{ $json.totalCents - $json.budgetCents }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000049",
+      "name": "Return Reject over budget",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1820,
+        540
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000050",
+      "name": "Reject invalid purchase",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        780,
+        720
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000003-0000-4000-8000-000000000051",
+              "name": "decision",
+              "type": "string",
+              "value": "invalid"
+            },
+            {
+              "id": "a8000003-0000-4000-8000-000000000052",
+              "name": "reason",
+              "type": "string",
+              "value": "invalid-purchase-amounts"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000003-0000-4000-8000-000000000053",
+      "name": "Return Reject invalid purchase",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1040,
+        720
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Reject self approval": {
+      "main": [
+        [
+          {
+            "node": "Return Reject self approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refer for review": {
+      "main": [
+        [
+          {
+            "node": "Return Refer for review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recommend approval": {
+      "main": [
+        [
+          {
+            "node": "Return Recommend approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual review required": {
+      "main": [
+        [
+          {
+            "node": "Refer for review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Recommend approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject over budget": {
+      "main": [
+        [
+          {
+            "node": "Return Reject over budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within budget": {
+      "main": [
+        [
+          {
+            "node": "Manual review required",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject over budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separation of duties": {
+      "main": [
+        [
+          {
+            "node": "Reject self approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Within budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate purchase cost": {
+      "main": [
+        [
+          {
+            "node": "Separation of duties",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject invalid purchase": {
+      "main": [
+        [
+          {
+            "node": "Return Reject invalid purchase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid purchase amounts": {
+      "main": [
+        [
+          {
+            "node": "Calculate purchase cost",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject invalid purchase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read typed request": {
+      "main": [
+        [
+          {
+            "node": "Valid purchase amounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive request": {
+      "main": [
+        [
+          {
+            "node": "Read typed request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
