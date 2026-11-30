@@ -21,4 +21,4 @@ The README, Marketplace and all extension webviews use the same approved PNG. On
 
 ## Product descriptor
 
-**Visual workflow compiler.** Use this concise three-word descriptor in the root and extension READMEs. Use A8N for the product and A8Nexus for the primary brand heading where appropriate. Do not substitute promotional claims for the documented capabilities.
+**Context-aware workflow studio.** Use this concise three-word descriptor in the root and extension READMEs. Use A8N for the product and A8Nexus for the primary brand heading where appropriate. Do not substitute promotional claims for the documented capabilities.

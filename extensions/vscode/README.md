@@ -2,7 +2,7 @@
 
 # A8N | Contextual JS/TS Workflow Studio
 
-**Visual workflow compiler.**
+**Context-aware workflow studio.**
 
 A8N is a local-first workflow studio. The extension bundles its compiler and starter workflow. You do not need a separate CLI install, AI key, Docker or n8n server to try it.
 

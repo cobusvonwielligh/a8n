@@ -4,12 +4,12 @@
 
 # A8Nexus
 
-**Visual workflow compiler.**
+**Context-aware workflow studio.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml/badge.svg)](https://github.com/cobusvonwielligh/a8n/actions/workflows/ci.yml)
 
-A8N is an extension-first workflow studio for developers. Build and test supported visual workflows inside VS Code, compile them into native JavaScript or TypeScript, or use AI to plan typed orchestration against existing repository contracts. Generated standalone code runs without an n8n server. The optional n8n bridge connects a dedicated sandbox for editing and reference execution.
+A8N is a visual, repository-aware workflow studio for developers, built for VS Code. Build and test supported visual workflows inside VS Code, compile them into native JavaScript or TypeScript, or use AI to plan typed orchestration against existing repository contracts. Generated standalone code runs without an n8n server. The optional n8n bridge connects a dedicated sandbox for editing and reference execution.
 
 **Release status:** v0.4.3 is published. The v0.5.0 development candidate contains additional capabilities that are not yet published. See [current capability and release gates](docs/STATUS.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
 
