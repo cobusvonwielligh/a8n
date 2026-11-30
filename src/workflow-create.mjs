@@ -1,6 +1,6 @@
 // Reviewed, create-only workflow installation. Folder choices come from local
 // repository evidence; model/user-supplied raw paths are never accepted.
-import { lstat, realpath, mkdir, rmdir, readFile, unlink } from 'node:fs/promises';
+import { lstat, realpath, mkdir, rmdir, readFile, unlink, readdir } from 'node:fs/promises';
 import { join, dirname, relative, sep } from 'node:path';
 import { analyse } from './compiler.mjs';
 import { workflowPlacement } from './workflow-placement.mjs';
@@ -37,10 +37,14 @@ async function makePreview(ws,request,context,state,signal){
   await checkedDirectory(root,dirname(dir));
   if(candidate.exists)await checkedDirectory(root,dir);
   const name=slug(request.workflow.name);
+  // Reserve case-insensitive names on all platforms so a repository created
+  // on Linux can still be checked out on Windows or case-insensitive macOS.
+  const existing = candidate.exists ? await readdir(dir) : [];
+  const occupied = new Set(existing.map(value=>value.toLowerCase()));
   let filename;
   for(let i=1;i<=100;i++){
     const f=name+(i===1?'':'-'+i)+'.json';
-    if(!await info(join(dir,f))){filename=f;break;}
+    if(!occupied.has(f)&&!await info(join(dir,f))){filename=f;break;}
   }
   invariant(filename,'E2401','No unused workflow filename; choose another name');
   const path=candidate.directory+'/'+filename;
@@ -64,6 +68,11 @@ export async function applyWorkflowCreation(ws,request,context,{signal}={}){
       await checkedDirectory(root,dirname(dir));
       if(preview.createsDirectory){await mkdir(dir,{mode:0o700});createdDirectory=true;}
       await checkedDirectory(root,dir);
+      // Recheck after directory creation and immediately before publication.
+      // Exclusive creation still protects exact-name races; independently
+      // created case variants on a case-sensitive FS cannot be locked here.
+      const folded=preview.path.split('/').at(-1).toLowerCase();
+      invariant(!(await readdir(dir)).some(value=>value.toLowerCase()===folded),'E2811','Workflow filename became occupied; review a fresh preview');
       signal?.throwIfAborted();
       // Atomic, exclusive publication. An independently created destination
       // cannot be overwritten, even between preview and apply.
