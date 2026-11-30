@@ -14,6 +14,8 @@ Implement original A8N components inspired by these interaction patterns; do not
 
 Inline file review within the sidebar: bounded, local-only preview snapshots, per-file selection, real diff statistics where available, highlighted hunk lines, stable selection during progress refresh, explicit excerpt warnings, full-code review, apply/discard and rollback remain unchanged. Browser regression asserts that review is visible without writing files. No untrusted markup or editable patch text is accepted from the webview.
 
+The **More actions** heading and **Filter workspace tools** search remain visible without opening a parent disclosure. Individual tool groups still support keyboard expansion. Filtering opens matching groups and temporarily hides unrelated groups; clearing the query restores the preceding expansion state. The installed-VSIX smoke test checks these interactions, not only markup.
+
 ## Next acceptance gates
 
 - Inline AI conversation and consequential questions, no A8N-owned modal interruptions during normal composition.
