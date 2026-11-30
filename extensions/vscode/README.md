@@ -38,7 +38,7 @@ Use Test to exercise a bundled workflow without sending your project. Single rol
 
 ## Development candidate (not yet published)
 
-The next-release branch adds reviewed native JavaScript integration, inline file-level code review, resizable node inspection with bounded recorded remote output, and explicit local IndexedDB scaffolds for React, Vue and Svelte. Existing typed service contracts are still required for external side effects. Browser-local persistence is not a hosted database. Automatic application call-site wiring, full component generation, local intermediate execution traces and full three-pane data mapping are not complete.
+The next-release branch adds reviewed native JavaScript integration, inline file-level code review, resizable node inspection with bounded recorded remote output, and explicit local IndexedDB scaffolds for React, Vue and Svelte. Existing typed service contracts are still required for external side effects. Browser-local persistence is not a hosted database. Automatic call-site wiring, popup-free setup, local intermediate traces and full three-pane editing are not yet proven complete. Arbitrary component generation is unsupported. See the [v0.5.0 release scope](https://github.com/cobusvonwielligh/a8n/blob/feat/workflow-project-integration/docs/RELEASE-0.5.0-SCOPE.md).
 
 ## Execution console
 
