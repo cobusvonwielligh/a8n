@@ -2,8 +2,9 @@
 // Does not execute any user source until the explicit test command below.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFile,writeFile,access} from 'node:fs/promises';
+import {readFile,writeFile,unlink,access} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {previewBmiSourceWiring as preview,applyBmiSourceWiring as apply} from '../src/bmi-source-wiring.mjs';
 import {rollbackNative} from '../src/native-integration.mjs';
 
@@ -12,6 +13,9 @@ assert.ok(process.argv[2],'Pass an isolated BMI checkout');
 const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim();
 assert.equal(git('rev-parse','HEAD'),'cedffe4cfd7b55f64632e27f4aca6d9cf5555f61');
 assert.equal(git('status','--porcelain'),'');
+// A8N's index/cache and transaction backups are legitimate metadata, not
+// source changes. Reject every other untracked file and all tracked edits.
+const applicationChanges=()=>git('status','--porcelain','--untracked-files=all').split('\n').filter(line=>line&&!line.startsWith('?? .a8n/'));
 const plan={version:1,kind:'bmi-react-local'};
 const p=await preview(root,plan);
 assert.equal(p.verification.passed,true,JSON.stringify(p.verification));
@@ -21,23 +25,43 @@ for(const f of p.files){
  if(f.status==='new')await assert.rejects(access(resolve(root,f.path)),{code:'ENOENT'});
  else assert.equal(await readFile(resolve(root,f.path),'utf8'),f.before);
 }
-assert.equal(git('status','--porcelain'),'');
+assert.deepEqual(applicationChanges(),[]);
 await assert.rejects(apply(root,plan,'0'.repeat(64)),{code:'E2943'});
 const controller=new AbortController();
 controller.abort();
 await assert.rejects(apply(root,plan,p.revision,{signal:controller.signal}),{name:'AbortError'});
-assert.equal(git('status','--porcelain'),'');
+assert.deepEqual(applicationChanges(),[]);
+// Stale source and existing output must fail closed without replacing data.
+const changed=p.files.find(f=>f.status==='modified');
+try{
+ await writeFile(resolve(root,changed.path),changed.before+'\n// external edit\n');
+ await assert.rejects(apply(root,plan,p.revision),{code:'E2941'});
+ assert.equal(await readFile(resolve(root,changed.path),'utf8'),changed.before+'\n// external edit\n');
+}finally{await writeFile(resolve(root,changed.path),changed.before);}
+const collision=p.files.find(f=>f.status==='new');
+try{
+ await writeFile(resolve(root,collision.path),'// external file\n');
+ await assert.rejects(preview(root,plan),{code:'E2945'});
+ assert.equal(await readFile(resolve(root,collision.path),'utf8'),'// external file\n');
+}finally{await unlink(resolve(root,collision.path));}
+assert.deepEqual(applicationChanges(),[]);
 await assert.rejects(apply(root,plan,p.revision,{onWritten:()=>{throw new Error('injected failure');}}),/injected failure/);
 for(const f of p.files){
  if(f.status==='new')await assert.rejects(access(resolve(root,f.path)),{code:'ENOENT'});
  else assert.equal(await readFile(resolve(root,f.path),'utf8'),f.before);
 }
+assert.deepEqual(applicationChanges(),[]);
+const midApply=new AbortController();
+await assert.rejects(apply(root,plan,p.revision,{signal:midApply.signal,onStage:stage=>{if(stage==='file:0')midApply.abort();}}),{name:'AbortError'});
+assert.deepEqual(applicationChanges(),[]);
 const a=await apply(root,plan,p.revision);
 try{
  assert.equal(a.verification.passed,true,JSON.stringify(a.verification));
  for(const f of p.files)assert.equal(await readFile(resolve(root,f.path),'utf8'),f.after);
  execFileSync(process.execPath,['node_modules/typescript/bin/tsc','--noEmit'],{cwd:root,stdio:'inherit'});
  execFileSync('npm',['run','build'],{cwd:root,stdio:'inherit',env:{...process.env,NODE_OPTIONS:'--openssl-legacy-provider',PUBLIC_URL:'/'}});
+ assert.ok(process.argv[3],'Pass a separate browser evidence directory');
+ execFileSync('python',[fileURLToPath(new URL('./proof-bmi-wired.py',import.meta.url)),root,resolve(process.argv[3])],{stdio:'inherit'});
 }finally{
  const result=await rollbackNative(root,p.revision);
  assert.equal(result.state,'rolled-back');
@@ -47,4 +71,5 @@ for(const f of p.files){
  else assert.equal(await readFile(resolve(root,f.path),'utf8'),f.before);
 }
 git('diff','--exit-code');
-console.log('Exact BMI source preview, cancellation, failure rollback, apply, pinned compiler/build and source rollback passed.');
+assert.deepEqual(applicationChanges(),[]);
+console.log('Exact BMI source preview, cancellation, failure rollback, apply, pinned compiler/build, browser journey and source rollback passed.');

@@ -6,6 +6,7 @@ on:
       - 'src/local-persistence.mjs'
       - 'src/react-local-records.mjs'
       - 'scripts/proof-bmi-source-wiring.mjs'
+      - 'scripts/proof-bmi-wired.py'
       - '.github/workflows/bmi-source-wiring.yml'
 permissions:
   contents: read
@@ -26,9 +27,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.55.0
+      - run: python -m playwright install chromium --with-deps
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - working-directory: legacy-bmi
         run: npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
       - working-directory: legacy-bmi
         run: node -e 'const assert=require("node:assert/strict");for(const [p,v] of Object.entries({"react":"16.11.0","react-scripts":"3.1.1","typescript":"3.5.3"}))assert.equal(require(p+"/package.json").version,v)'
-      - run: node scripts/proof-bmi-source-wiring.mjs legacy-bmi
+      - run: node scripts/proof-bmi-source-wiring.mjs legacy-bmi "$RUNNER_TEMP/bmi-wired"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wired-bmi-browser-proof
+          path: ${{ runner.temp }}/bmi-wired
+          if-no-files-found: error
