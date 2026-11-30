@@ -93,10 +93,11 @@ function inlineWindow({getView,focus,guard}){
  }
  function showQuickPick(items,options={}){
   if(!Array.isArray(items)||!items.length||items.length>64)throw Error('Invalid setup choices.');
-  const choices=items.map((item,i)=>({id:String(i),label:display(typeof item==='string'?item:item.label),description:display(item?.description)}));
+  const candidates=items.slice();
+  const choices=candidates.map((item,i)=>({id:String(i),label:display(typeof item==='string'?item:item.label),description:display(item?.description)}));
   return request({kind:'choice',title:display(options.title||'Choose an option'),prompt:display(options.placeHolder),choices},value=>{
    if(typeof value!=='string'||!choices.some(c=>c.id===value))return {error:'Choose one of the available options.'};
-   return {value:items[Number(value)]};
+   return {value:candidates[Number(value)]};
   });
  }
  function showInputBox(options={}){
@@ -112,14 +113,19 @@ function inlineWindow({getView,focus,guard}){
   if(!['inlineAnswer','inlineCancel'].includes(message?.action))return false;
   const item=pending;
   if(!item||view!==getView()||item.view!==view||message.id!==item.id)return true;
-  if(message.action==='inlineCancel'){finish(item);return true;}
+  if(message.action==='inlineCancel'||!view.visible){finish(item);return true;}
   try{guard();}catch{finish(item);return true;}
   let checked;
   try{checked=item.validate(message.value);}catch{checked={error:'Invalid input. Correct the value and try again.'};}
   if(checked.error){void post(view,{type:'inlineError',id:item.id,message:checked.error}).then(ok=>{if(ok===false)finish(item);});return true;}
   finish(item,checked.value);return true;
  }
- function ready(view){const item=pending;if(item?.view===view)void post(view,{type:'inlineQuestion',id:item.id,...item.descriptor}).then(ok=>{if(ok===false)finish(item);});}
+ function ready(view){
+  const item=pending;
+  if(!item||view!==getView())return;
+  if(item.view!==view||!view.visible){finish(item);return;}
+  void post(view,{type:'inlineQuestion',id:item.id,...item.descriptor}).then(ok=>{if(ok===false)finish(item);});
+ }
  function dispose(view){if(pending&&(!view||pending.view===view))finish(pending);}
  return {showQuickPick,showInputBox,showInformationMessage:(message,...choices)=>showQuickPick(choices,{title:'Confirm action',placeHolder:message}),handle,ready,dispose};
 }

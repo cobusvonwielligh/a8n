@@ -309,7 +309,7 @@ function activate(context) {
   async function canvas(f,openRun=false){
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
     let pending=Promise.resolve(),disposed=false;
-    function ensureActive(){guard();if(disposed)throw new Error('Canvas closed. Reopen it to continue.');}
+    function ensureActive(){guard();if(disposed||!panel.visible)throw new Error('Canvas is no longer visible. Reopen it to continue.');}
     const questions=inlineWindow({getView:()=>disposed?undefined:panel,focus:()=>panel.reveal(),guard:ensureActive});
     const post=m=>panel.webview.postMessage(m);
     let lastEdit,initial=true;

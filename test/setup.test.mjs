@@ -112,3 +112,29 @@ test('a removed entry cannot change workflow selection; the browser recovers',as
   assert.equal(result,path.join(await fs.realpath(root),'remaining.json'));
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test('hidden view answers cancel consent even before the visibility callback fires',async()=>{
+ const h=inlineHarness();let effects=0;
+ const result=h.bridge.showInformationMessage('Remote write','Approve').then(v=>{if(v==='Approve')effects++;return v;});
+ const id=h.messages.at(-1).id;h.view.visible=false;
+ h.bridge.handle(h.view,{action:'inlineAnswer',id,value:'0'});
+ assert.equal(await result,undefined);assert.equal(effects,0);
+ h.view.visible=true;const next=h.bridge.showInformationMessage('Remote write','Approve'),current=h.messages.at(-1).id;
+ h.bridge.handle(h.view,{action:'inlineAnswer',id,value:'0'});
+ h.bridge.handle(h.view,{action:'inlineAnswer',id:current,value:'0'});
+ assert.equal(await next,'Approve');
+});
+test('replacement view retires an unanswered question without replaying credentials or consent',async()=>{
+ const h=inlineHarness(),first=h.bridge.showInputBox({password:true}),old=h.messages.at(-1).id;
+ const replacement={visible:true,webview:{postMessage:async m=>{h.messages.push(m);return true;}}};
+ h.changeView(replacement);h.bridge.ready(replacement);assert.equal(await first,undefined);
+ const next=h.bridge.showQuickPick(['Continue']),id=h.messages.at(-1).id;
+ h.bridge.handle(h.view,{action:'inlineAnswer',id:old,value:'late-secret'});
+ h.bridge.handle(replacement,{action:'inlineAnswer',id,value:'0'});
+ assert.equal(await next,'Continue');assert.doesNotMatch(JSON.stringify(h.messages),/late-secret/);
+});
+test('question choice IDs retain the original order if the caller mutates its list',async()=>{
+ const h=inlineHarness(),items=['Keep','Replace'],answer=h.bridge.showQuickPick(items),id=h.messages.at(-1).id;
+ items.reverse();h.bridge.handle(h.view,{action:'inlineAnswer',id,value:'0'});
+ assert.equal(await answer,'Keep');
+});

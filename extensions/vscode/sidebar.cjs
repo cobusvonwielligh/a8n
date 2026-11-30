@@ -253,8 +253,8 @@ const stored=api.getState()||{};prompt.value=typeof stored.prompt==='string'?sto
 let question=null,answerPending=false,returnFocus=null;
 const questionPanel=byId('inline-question'),questionInput=byId('inline-value'),questionForm=byId('inline-form');
 function clearQuestion(){questionInput.value='';questionInput.type='text';byId('inline-choices').replaceChildren();byId('inline-error').textContent='';questionPanel.hidden=true;question=null;answerPending=false;}
-function answer(value,cancel=false){
- if(!question||answerPending)return;
+function answer(value,cancel=false,id=question?.id){
+ if(!question||id!==question.id||answerPending)return;
  answerPending=true;if(question.kind==='secret'||cancel)questionInput.value='';byId('inline-submit').disabled=true;byId('inline-cancel').disabled=true;
  if(typeof document.createElement==='function')for(const button of byId('inline-choices').querySelectorAll('button'))button.disabled=true;
  api.postMessage(cancel?{action:'inlineCancel',id:question.id}:{action:'inlineAnswer',id:question.id,value});
@@ -270,7 +270,7 @@ function showQuestion(m){
  questionForm.hidden=m.kind==='choice';byId('inline-choices').hidden=m.kind!=='choice';
  if(m.kind==='choice'){
   if(typeof document.createElement==='function'){
-   byId('inline-choices').replaceChildren(...m.choices.map(choice=>{const button=document.createElement('button');button.type='button';button.dataset.choiceId=choice.id;const label=document.createElement('strong');label.textContent=choice.label;button.append(label);if(choice.description){const text=document.createElement('span');text.className='hint';text.textContent=choice.description;button.append(text);}button.addEventListener('click',()=>answer(choice.id));return button;}));
+   byId('inline-choices').replaceChildren(...m.choices.map(choice=>{const button=document.createElement('button');button.type='button';button.dataset.choiceId=choice.id;const label=document.createElement('strong');label.textContent=choice.label;button.append(label);if(choice.description){const text=document.createElement('span');text.className='hint';text.textContent=choice.description;button.append(text);}button.addEventListener('click',()=>answer(choice.id,false,m.id));return button;}));
   }
   byId('inline-title').focus?.();
  }else{
