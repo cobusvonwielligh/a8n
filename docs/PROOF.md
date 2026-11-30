@@ -12,6 +12,8 @@ Run `node scripts/live-discount.mjs` with Docker available. It runs both discoun
 
 Set `VSCODE_BINARY` to the VS Code executable and run `python scripts/smoke-vscode.py` with Python Playwright and a display. On headless Linux use `xvfb-run -a python scripts/smoke-vscode.py`. The script stages the extension and exercises its canvas through a real Extension Host. On Linux set `VSCODE_VSIX` to exercise a packaged extension installed in the temporary profile. GitHub Actions retains the npm package, VSIX and per-command proof logs as workflow artifacts.
 
+Run `node scripts/live-control-flow.mjs` to check the control-flow and composite examples and the generated comparison matrix against the pinned n8n 1.119.2 sandbox and generated HTTP server. The matrix uses independently specified expected outcomes, covers each advertised comparator (including case and empty-string boundaries), and checks unknown scenario routing. The offline companion test also compiles the matrix as strict TypeScript and checks local rejection of malformed operands. The live matrix checks valid input and explicit fallback responses; it does not assert that n8n and A8N produce identical error payloads or coercion for malformed requests.
+
 ## Manual n8n editor round trip
 
 1. Start a pinned, compatible n8n version using `sandbox/compose.yaml` or an existing isolated instance. Record its exact version and image digest. Create an API key with workflow read/write and execution read permissions. Do not use production credentials or workflows.

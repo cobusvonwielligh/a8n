@@ -6,7 +6,7 @@ import { capabilities, conditionCatalog } from './node-capabilities.mjs';
 export { capabilities };
 function checkNode(n) {
     invariant(isObject(n) && typeof n.name === 'string' && n.name && typeof n.id === 'string', 'E1000', 'Node requires id and name');
-    const type = n.type?.startsWith(prefix) ? n.type.slice(prefix.length) : '';
+    const type = typeof n.type === 'string' && n.type.startsWith(prefix) ? n.type.slice(prefix.length) : '';
     invariant(Object.hasOwn(capabilities,type)&&capabilities[type].includes(n.typeVersion), 'E1100', `Unsupported node/version: ${n.type}@${n.typeVersion}`, { node: n.name });
     for (const k of ['disabled', 'executeOnce', 'alwaysOutputData', 'retryOnFail', 'continueOnFail', 'credentials', 'onError', 'webhookId']) {
         if (k === 'webhookId')
@@ -73,8 +73,10 @@ export function analyse(workflow) {
     invariant(workflow.nodes.length <= 500, 'E1400', 'Workflow exceeds 500 nodes');
     const notes = workflow.nodes.filter(n => n?.type === 'n8n-nodes-base.stickyNote');
     const noteNames = new Set(notes.map(n => n.name));
-    for (const [name, c] of Object.entries(workflow.connections))
+    for (const [name, c] of Object.entries(workflow.connections)) {
+        invariant(isObject(c), 'E1000', 'connections must be an object');
         invariant(!noteNames.has(name) && !Object.values(c).flat(2).some(e => noteNames.has(e?.node)), 'E1400', 'Sticky notes must be unconnected');
+    }
     const settings = workflow.settings ?? {};
     for (const k of ['errorWorkflow', 'callerPolicy', 'timezone']) {
         if (k === 'timezone' || k === 'callerPolicy')

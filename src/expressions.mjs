@@ -58,8 +58,10 @@ export function parseValue(value) {
             invariant(Number.isFinite(value), 'E1200', 'Non-finite number');
             return { kind: 'literal', value };
         }
-        if (t.startsWith('"'))
-            return { kind: 'literal', value: JSON.parse(t) };
+        if (t.startsWith('"')) {
+            try { return { kind: 'literal', value: JSON.parse(t) }; }
+            catch { invariant(false, 'E1200', 'Invalid JSON string literal in expression'); }
+        }
         invariant(false, 'E1200', `Unsupported expression token: ${t}`);
     }
     const prec = { '+': 1, '-': 1, '*': 2, '/': 2, '%': 2 };

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {comparisonReferenceMatrix} from './compiler-reference-matrix.mjs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {verifyRevision,image,localCli} from './reference-sandbox.mjs';
@@ -12,5 +13,11 @@ try{
  const composite=JSON.parse(await readFile(new URL('../examples/composite-flow/workflow.json',import.meta.url),'utf8'));
  const second=await verifyRevision(composite,new URL('../examples/composite-flow/fixtures.json',import.meta.url),join(root,'composite'));
  assert.equal(second.passed,true);assert.equal(second.results.length,3);
- console.log(JSON.stringify({...report,composite:second,referenceProvenance:localCli?{version:'1.119.2'}:{image}},null,2));
+ const scenarios=JSON.parse(await readFile(new URL('../fixtures/compiler-differential/scenarios.json',import.meta.url),'utf8'));
+ const matrix=comparisonReferenceMatrix(scenarios.comparisons);
+ const matrixFixtures=join(root,'comparison-fixtures.json');
+ await writeFile(matrixFixtures,JSON.stringify(matrix.fixtures));
+ const comparisons=await verifyRevision(matrix.workflow,matrixFixtures,join(root,'comparisons'));
+ assert.equal(comparisons.passed,true);assert.equal(comparisons.results.length,matrix.fixtures.length);
+ console.log(JSON.stringify({...report,composite:second,comparisons,referenceProvenance:localCli?{version:'1.119.2'}:{image}},null,2));
 }finally{await rm(root,{recursive:true,force:true});}
