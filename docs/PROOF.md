@@ -18,6 +18,8 @@ The strict TypeScript regression suite additionally exercises constant and neste
 
 The arithmetic reference matrix exercises all existing numeric operators, four supported Math helpers, parentheses and unary negation across all four OR truth-table combinations. Its offline companion checks division by zero, overflow, missing fields and wrong scalar types in JS and strict TS. Live acceptance is recorded separately under `arithmetic` in the control-flow reference artifact; no live malformed arithmetic parity is asserted.
 
+The pure expression grammar rejects adjacent `--` decrement tokens and ambiguous leading-zero numeric literals with `E1200`; these must not be silently reinterpreted as arithmetic. Spaced subtraction and unary negation (`1 - -2`), ordinary decimal literals (`0.5`) and quoted strings are still accepted. The regression checks the original input remains unchanged.
+
 ## Manual n8n editor round trip
 
 1. Start a pinned, compatible n8n version using `sandbox/compose.yaml` or an existing isolated instance. Record its exact version and image digest. Create an API key with workflow read/write and execution read permissions. Do not use production credentials or workflows.

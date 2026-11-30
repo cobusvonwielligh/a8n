@@ -19,6 +19,12 @@ export function parseValue(value) {
         const m = tokenPattern.exec(s);
         invariant(m, 'E1200', `Unsupported expression at offset ${pos}`);
         pos = tokenPattern.lastIndex;
+        // Adjacent minus characters form a JavaScript decrement token, not
+        // two pure arithmetic operators. Do not reinterpret mutating syntax.
+        invariant(m[5] !== '-' || s[pos] !== '-', 'E1200', 'Decrement is unsupported; separate arithmetic minus operators with whitespace');
+        // Leading-zero numerals may have legacy octal semantics or be invalid
+        // in JavaScript. Accept only unambiguous decimal literals.
+        invariant(!m[3] || !/^0\d/.test(m[3]), 'E1200', 'Leading-zero numeric literals are unsupported');
         ts.push(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]);
     }
     invariant(ts.length <= 256, 'E1200', 'Expression exceeds 256 tokens');
