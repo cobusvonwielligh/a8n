@@ -1,0 +1,23 @@
+name: Legacy persistence compatibility
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  legacy-typescript:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Typecheck emitted persistence using the original BMI compiler options
+        shell: bash
+        run: |
+          legacy="$(mktemp -d "$RUNNER_TEMP/a8n-legacy-XXXXXX")"
+          npm install --prefix "$legacy" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund typescript@3.5.3 @types/react@16.9.11 @types/prop-types@15.7.15 csstype@2.6.21
+          node scripts/proof-legacy-persistence.mjs "$legacy"
