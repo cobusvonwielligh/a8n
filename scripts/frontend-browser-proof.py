@@ -446,12 +446,26 @@ for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
             return {id:value.id,bmi:value.bmi};
           };
           const a=createLocalRecordStore(decode), b=createLocalRecordStore(decode);
-          const first=await a.initialize([{id:'legacy',bmi:20}]);
+          // A broken first migration must abort, then permit a clean retry.
+          let migrationFailed=false;
+          try {await a.initializeFrom(()=>{throw Error('legacy unreadable');});}
+          catch(e){migrationFailed=/legacy unreadable/.test(String(e));}
+          if(!migrationFailed || a.getSnapshot().length!==0) throw Error('failed migration changed snapshot');
+          let reads=0;
+          const migrated=await Promise.all([
+            a.initializeFrom(()=>{reads++;return [{id:'legacy',bmi:20}];}),
+            b.initializeFrom(()=>{reads++;return [{id:'legacy',bmi:20}];})
+          ]);
+          if(reads!==1 || JSON.stringify(migrated[0])!==JSON.stringify(migrated[1]))
+            throw Error('concurrent migration read legacy twice');
+          const first=migrated[0];
           if(first.length!==1 || first[0].id!=='legacy') throw Error('legacy import failed');
           const second=await b.initialize([{id:'other',bmi:21}]);
           if(JSON.stringify(second)!==JSON.stringify(first)) throw Error('legacy import overwrote database');
           await a.remove('legacy');
           if((await b.initialize([{id:'legacy',bmi:20}])).length!==0) throw Error('deleted legacy data resurrected');
+          if((await b.initializeFrom(()=>{throw Error('must not read obsolete legacy');})).length!==0)
+            throw Error('empty committed snapshot ignored');
           // Both instances now see an empty committed snapshot. One wins a
           // compare-and-replace; the other must reject, not lose the winner.
           const attempts=await Promise.allSettled([
@@ -507,7 +521,8 @@ for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
         assert recovered == outcome, recovered
         results.append({"language": extension, "indexedDB": True, "reload": True,
                         "concurrency": True, "abortPreservesData": True, "store": True,
-                        "initializeOnce": True, "compareAndReplace": True})
+                        "initializeOnce": True, "compareAndReplace": True,
+                        "lazyMigration": True, "migrationFailureRecovery": True})
     report["localPersistence"] = results
 
 
@@ -584,9 +599,18 @@ createRoot(document.getElementById('root')).render(h(React.StrictMode,null,h(App
         expect(status).to_have_text("ready")
         expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next,external")
         assert app.evaluate("(ext)=>JSON.parse(localStorage.getItem('legacy-'+ext)).length", ext) == 7
+        # Simulate corrupt obsolete legacy data after successful migration.
+        # A fresh mount must load the committed IndexedDB snapshot without
+        # parsing, deleting or replacing the legacy value.
+        app.evaluate("(ext)=>localStorage.setItem('legacy-'+ext,'{broken')", ext)
+        app.reload(wait_until="networkidle")
+        expect(status).to_have_text("ready")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next,external")
+        assert app.evaluate("(ext)=>localStorage.getItem('legacy-'+ext)", ext) == "{broken"
     report["reactLocalRecords"] = {"languages": ["typescript", "javascript"], "migration": True,
         "retention": True, "deleteUndo": True, "invalidSavePreservedState": True,
-        "conflictRecovery": True, "reload": True, "legacyPreserved": True, "strictMode": True}
+        "conflictRecovery": True, "reload": True, "legacyPreserved": True, "strictMode": True,
+        "obsoleteMalformedLegacyIgnored": True}
 
 
 def exercise_vue_svelte_records(app, url, workspace, report, engine):

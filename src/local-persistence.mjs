@@ -7,6 +7,7 @@ const source=String.raw`export interface LocalRecord { id: string }
 export interface LocalRecordStore<T extends LocalRecord> {
   load(): Promise<ReadonlyArray<T>>;
   initialize(records: ReadonlyArray<T>): Promise<ReadonlyArray<T>>;
+  initializeFrom(readLegacy: () => ReadonlyArray<T>): Promise<ReadonlyArray<T>>;
   replaceIfUnchanged(expected: ReadonlyArray<T>, records: ReadonlyArray<T>): Promise<ReadonlyArray<T>>;
   save(record: T): Promise<T>;
   remove(id: string): Promise<void>;
@@ -148,6 +149,16 @@ export function createLocalRecordStore<T extends LocalRecord>(
       const initial = records(values);
       return enqueue(async () => {
         const items = await transact((current, initialized) => initialized ? current : initial);
+        publish(items);
+        return items;
+      });
+    },
+    // Read legacy storage only if the database has no committed snapshot.
+    // Keep the check and synchronous migration in the same transaction so
+    // competing mounts cannot re-import data or evaluate a stale legacy reader.
+    async initializeFrom(readLegacy: () => ReadonlyArray<T>): Promise<ReadonlyArray<T>> {
+      return enqueue(async () => {
+        const items = await transact((current, initialized) => initialized ? current : readLegacy());
         publish(items);
         return items;
       });
