@@ -95,8 +95,6 @@ flowchart LR
     H --> I[Review and approve]
 ```
 
-**See A8N in action:** [installed-extension screenshots and proof](https://github.com/cobusvonwielligh/a8n/actions/runs/46502251851#artifacts) from candidate commit `217b0be4` (open `installed-canvas-evidence`; GitHub sign-in may be required). See [verification](docs/PROOF.md) for scope.
-
 ## Documentation
 
 | Start here | Reference |
