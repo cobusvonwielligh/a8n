@@ -8,12 +8,13 @@ import {emitLocalPersistence} from './local-persistence.mjs';
 import {emitReactLocalRecords} from './react-local-records.mjs';
 import {emitFrontendLocalRecords} from './frontend-local-records.mjs';
 import {normalizeLegacyRecordReader,emitLegacyRecordReader} from './legacy-record-reader.mjs';
+import {normalizeHistoryWiring,rewriteReactHistory,emitReactHistory} from './react-history-wiring.mjs';
 import {detectTechnologies} from './repo-target.mjs';
 import {loadConfig,createProject,projectDiagnostics} from './native-check.mjs';
 import {safeTarget,unifiedDiff,writePatch,withNativeLock,pendingPatches} from './native-patch.mjs';
 
 function normalize(request){
-  keys(request,['version','kind','anchor','language','namespace','collection','binding','legacy'],'persistence scaffold');
+  keys(request,['version','kind','anchor','language','namespace','collection','binding','legacy','wiring'],'persistence scaffold');
   invariant(request.version===1&&request.kind==='indexeddb','E2941','Select browser-local IndexedDB explicitly; no hosted database is configured');
   invariant(typeof request.anchor==='string'&&request.anchor.length<=240&&/^[A-Za-z0-9_@./() -]+\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(request.anchor)&&!request.anchor.split('/').some(s=>!s||s.startsWith('.')),'E2945','Choose an indexed project source file');
   invariant(request.language===(/\.(?:ts|tsx)$/.test(request.anchor)?'typescript':'javascript'),'E2941','Scaffold language must match the source anchor');
@@ -21,7 +22,9 @@ function normalize(request){
   const {version,kind,anchor,language,namespace,collection,binding}=request;
   const legacy=request.legacy===undefined?undefined:normalizeLegacyRecordReader(request.legacy);
   invariant(!legacy||(language==='typescript'&&binding==='react'),'E2941','Legacy scalar reader currently requires a TypeScript React binding');
-  return {version,kind,anchor,language,namespace,collection,...(binding?{binding}:{}),...(legacy?{legacy}:{})};
+  const wiring=request.wiring===undefined?undefined:normalizeHistoryWiring(request.wiring);
+  invariant(!wiring||(legacy&&anchor.endsWith('.tsx')&&wiring.undoKey!==legacy.key),'E2941','History wiring requires an explicit TypeScript React legacy record and undo key');
+  return {version,kind,anchor,language,namespace,collection,...(binding?{binding}:{}),...(legacy?{legacy}:{}),...(wiring?{wiring}:{})};
 }
 
 async function inspect(root,request,{signal}={}){
@@ -44,27 +47,37 @@ async function inspect(root,request,{signal}={}){
     generated.push(...(plan.language==='typescript'?[[hookStem+'.ts',hook.code]]:[[hookStem+'.mjs',hook.code],[hookStem+'.d.mts',hook.declaration]]));
   }
   const config=loadConfig(root,{javascript:plan.language==='javascript',files:index.files.map(f=>f.path)});
+  let modification;
   if(plan.legacy){
     const record=index.files.find(f=>f.path===plan.legacy.file);
     invariant(record,'E2945','Legacy record file is unavailable in the project index');
     const recordPath=await safeTarget(root,plan.legacy.file,{exists:true});
     invariant(hash(await readFile(recordPath,'utf8'))===record.hash,'E2943','Legacy record file changed during preview; retry');
     const path=posix.join(posix.dirname(plan.anchor),'a8n-'+plan.collection+'-legacy.ts');
-    const reader=emitLegacyRecordReader(createProject(root,new Map(),{config}),recordPath,resolve(root,path),plan.legacy);
+    const program=createProject(root,new Map(),{config});
+    const reader=emitLegacyRecordReader(program,recordPath,resolve(root,path),plan.legacy);
     generated.push([path,reader.code]);
+    if(plan.wiring){
+      const history=posix.join(posix.dirname(plan.anchor),'a8n-'+plan.collection+'-history.ts');
+      const {before,after}=rewriteReactHistory(program,anchorPath,recordPath,plan.legacy,plan.wiring,resolve(root,history));
+      invariant(hash(before)===anchor.hash,'E2943','Component changed during preview');
+      modification={path:plan.anchor,status:'modified',role:'application',before,after,hash:{before:hash(before),after:hash(after)},diff:unifiedDiff(plan.anchor,before,after)};
+      generated.push([history,emitReactHistory(plan.collection,plan.wiring.undoKey)]);
+    }
   }
   const files=[];
   for(const [path,after] of generated){
     await safeTarget(root,path,{exists:false});
     files.push({path,status:'new',role:'persistence',after,hash:{after:hash(after)},diff:unifiedDiff(path,null,after)});
   }
+  if(modification)files.push(modification);
   const interrupted=(await pendingPatches(root)).find(p=>p.files.some(f=>files.some(x=>x.path===f.path)));
   invariant(!interrupted,'E2943','An interrupted apply touches this scaffold; recover it with rollback first');
   const overlays=new Map(files.map(f=>[resolve(root,f.path),f.after]));
   const verification=projectDiagnostics(createProject(root,overlays,{config}),root);
   const revision=hash({root,plan,semantics:emitted.semantics,files:files.map(f=>[f.path,f.hash.after]),config:config.configText,index:index.files.map(f=>[f.path,f.hash]).sort((a,b)=>a[0].localeCompare(b[0]))});
   signal?.throwIfAborted();
-  return {plan,semantics:emitted.semantics,files,verification,revision,review:['Browser-local persistence only; no remote database or synchronization','Creates new files beside the indexed source anchor',...(plan.binding?['Includes a '+plan.binding+' binding with commit-before-render state and explicit recovery']:[]),...(plan.legacy?['Includes a typed, read-only legacy localStorage reader; invalid snapshots fail closed and original storage is retained']:[]),'Application call sites and existing data migration are not changed']};
+  return {plan,semantics:emitted.semantics,files,verification,revision,review:['Browser-local persistence only; no remote database or synchronization','Creates new files beside the indexed source anchor',...(plan.binding?['Includes a '+plan.binding+' binding with commit-before-render state and explicit recovery']:[]),...(plan.legacy?['Includes a typed, read-only legacy localStorage reader; invalid snapshots fail closed and original storage is retained']:[]),...(plan.wiring?['Replaces verified React localStorage call sites; record and undo snapshots commit together. Original legacy keys remain unchanged. Requires runtime verification before use.']:['Application call sites and existing data migration are not changed'])]};
 }
 
 export async function previewPersistenceScaffold(root,request,options={}){
