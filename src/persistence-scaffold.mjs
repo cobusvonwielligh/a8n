@@ -6,6 +6,7 @@ import {keys,invariant,hash} from './util.mjs';
 import {indexProject} from './project-index.mjs';
 import {emitLocalPersistence} from './local-persistence.mjs';
 import {emitReactLocalRecords} from './react-local-records.mjs';
+import {emitFrontendLocalRecords} from './frontend-local-records.mjs';
 import {detectTechnologies} from './repo-target.mjs';
 import {loadConfig,createProject,projectDiagnostics} from './native-check.mjs';
 import {safeTarget,unifiedDiff,writePatch,withNativeLock,pendingPatches} from './native-patch.mjs';
@@ -15,7 +16,7 @@ function normalize(request){
   invariant(request.version===1&&request.kind==='indexeddb','E2941','Select browser-local IndexedDB explicitly; no hosted database is configured');
   invariant(typeof request.anchor==='string'&&request.anchor.length<=240&&/^[A-Za-z0-9_@./() -]+\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(request.anchor)&&!request.anchor.split('/').some(s=>!s||s.startsWith('.')),'E2945','Choose an indexed project source file');
   invariant(request.language===(/\.(?:ts|tsx)$/.test(request.anchor)?'typescript':'javascript'),'E2941','Scaffold language must match the source anchor');
-  invariant(request.binding===undefined||request.binding==='react','E2941','Unsupported persistence binding');
+  invariant(request.binding===undefined||['react','vue','svelte'].includes(request.binding),'E2941','Unsupported persistence binding');
   const {version,kind,anchor,language,namespace,collection,binding}=request;
   return {version,kind,anchor,language,namespace,collection,...(binding?{binding}:{})};
 }
@@ -32,10 +33,11 @@ async function inspect(root,request,{signal}={}){
   invariant(hash(await readFile(anchorPath,'utf8'))===anchor.hash,'E2943','Source anchor changed during preview; retry');
   const stem=posix.join(posix.dirname(plan.anchor),'a8n-'+plan.collection+'-store');
   const generated=plan.language==='typescript'?[[stem+'.ts',emitted.code]]:[[stem+'.mjs',emitted.code],[stem+'.d.mts',emitted.declaration]];
-  if(plan.binding==='react'){
-    invariant((await detectTechnologies(root)).technologies.includes('react'),'E2941','React must be detected in the project before proposing a React binding');
-    const hook=emitReactLocalRecords({language:plan.language,collection:plan.collection});
-    const hookStem=posix.join(posix.dirname(plan.anchor),'a8n-'+plan.collection+'-react');
+  if(plan.binding){
+    invariant((await detectTechnologies(root)).technologies.includes(plan.binding),'E2941','Selected frontend must be detected before proposing a persistence binding');
+    const options={language:plan.language,collection:plan.collection};
+    const hook=plan.binding==='react'?emitReactLocalRecords(options):emitFrontendLocalRecords({...options,framework:plan.binding});
+    const hookStem=posix.join(posix.dirname(plan.anchor),'a8n-'+plan.collection+'-'+plan.binding);
     generated.push(...(plan.language==='typescript'?[[hookStem+'.ts',hook.code]]:[[hookStem+'.mjs',hook.code],[hookStem+'.d.mts',hook.declaration]]));
   }
   const files=[];
@@ -50,7 +52,7 @@ async function inspect(root,request,{signal}={}){
   const verification=projectDiagnostics(createProject(root,overlays,{config}),root);
   const revision=hash({root,plan,semantics:emitted.semantics,files:files.map(f=>[f.path,f.hash.after]),config:config.configText,index:index.files.map(f=>[f.path,f.hash]).sort((a,b)=>a[0].localeCompare(b[0]))});
   signal?.throwIfAborted();
-  return {plan,semantics:emitted.semantics,files,verification,revision,review:['Browser-local persistence only; no remote database or synchronization','Creates new files beside the indexed source anchor',...(plan.binding==='react'?['Includes a React hook with commit-before-render state and explicit recovery']:[]),'Application call sites and existing data migration are not changed']};
+  return {plan,semantics:emitted.semantics,files,verification,revision,review:['Browser-local persistence only; no remote database or synchronization','Creates new files beside the indexed source anchor',...(plan.binding?['Includes a '+plan.binding+' binding with commit-before-render state and explicit recovery']:[]),'Application call sites and existing data migration are not changed']};
 }
 
 export async function previewPersistenceScaffold(root,request,options={}){

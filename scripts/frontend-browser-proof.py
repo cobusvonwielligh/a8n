@@ -319,7 +319,7 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             context.tracing.start(screenshots=True, snapshots=True, sources=True)
             app = context.new_page()
             errors = []
-            app.on("pageerror", lambda error: errors.append(str(error)))
+            app.on("pageerror", lambda error: errors.append({"url": app.url, "message": str(error), "stack": getattr(error, "stack", None)}))
             try:
                 app.goto(url, wait_until="networkidle")
                 for case, (label, tech, _, _, _) in zip(report["cases"], TARGETS):
@@ -342,6 +342,7 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
                 exercise_bmi_browser(app, url, workspace, report, evidence)
                 exercise_local_persistence(app, url, workspace, report, engine)
                 exercise_react_local_records(app, url, workspace, report, engine)
+                exercise_vue_svelte_records(app, url, workspace, report, engine)
                 assert not errors, errors
                 assert len(report["cases"]) == len(TARGETS) and all(case["browser"] for case in report["cases"]), report
                 app.screenshot(path=evidence / "frontend-browser.png")
@@ -586,3 +587,90 @@ createRoot(document.getElementById('root')).render(h(React.StrictMode,null,h(App
     report["reactLocalRecords"] = {"languages": ["typescript", "javascript"], "migration": True,
         "retention": True, "deleteUndo": True, "invalidSavePreservedState": True,
         "conflictRecovery": True, "reload": True, "legacyPreserved": True, "strictMode": True}
+
+
+def exercise_vue_svelte_records(app, url, workspace, report, engine):
+    generator = """
+import {pathToFileURL} from 'node:url';
+import {writeFile} from 'node:fs/promises';
+const {emitLocalPersistence}=await import(pathToFileURL(process.argv[1]+'/src/local-persistence.mjs').href);
+const {emitFrontendLocalRecords}=await import(pathToFileURL(process.argv[1]+'/src/frontend-local-records.mjs').href);
+for(const framework of ['vue','svelte'])for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
+ const collection=framework+'-'+ext;
+ const store=emitLocalPersistence({language,namespace:'a8n-cross-framework-proof',collection});
+ const binding=emitFrontendLocalRecords({framework,language,collection});
+ await writeFile('a8n-'+collection+'-store.'+ext,store.code);
+ await writeFile('a8n-'+collection+'-'+framework+'.'+ext,binding.code);
+}
+"""
+    subprocess.run(["node", "--input-type=module", "-e", generator, str(engine)],
+                   cwd=workspace, check=True, timeout=30)
+    proofs = []
+    for framework in ["vue", "svelte"]:
+        for ext in ["ts", "mjs"]:
+            name = framework + "-" + ext
+            (workspace / (name + ".html")).write_text(
+                '<!doctype html><div id="root"></div><script type="module" src="/' + name + '-app.mjs"></script>')
+            common = """
+const decode=v=>{if(!v||typeof v.id!=='string'||typeof v.bmi!=='number')throw Error('invalid');return {id:v.id,bmi:v.bmi};};
+const legacy=()=>[{id:'legacy',bmi:20}];
+"""
+            if framework == "vue":
+                code = """
+import {createApp,h} from 'vue';
+import {useLocalRecords} from './a8n-NAME-vue.EXT';
+""" + common + """
+createApp({setup(){
+ const binding=useLocalRecords(decode,legacy);
+ return ()=>{const s=binding.state.value;return h('main',[
+ h('p',{role:'status'},s.status),h('p',{id:'records'},s.records.map(x=>x.id).join(',')),
+ h('button',{disabled:s.status!=='ready',onClick:()=>binding.replace(s.records,[...s.records,{id:'new',bmi:22}])},'Add'),
+ h('button',{disabled:s.status!=='ready',onClick:()=>binding.replace(s.records,[{id:'invalid',bmi:'bad'}])},'Invalid'),
+ h('button',{onClick:binding.reload},'Reload')]);};
+}}).mount('#root');
+"""
+            else:
+                component = """
+<script>
+ import {onMount} from 'svelte';
+ import {createLocalRecordsController} from './a8n-NAME-svelte.EXT';
+""" + common + """
+ const binding=createLocalRecordsController(decode,legacy);
+ onMount(()=>{void binding.start();return ()=>binding.dispose();});
+</script>
+<p role="status">{$binding.status}</p>
+<p id="records">{$binding.records.map(x=>x.id).join(',')}</p>
+<button disabled={$binding.status!=='ready'} onclick={()=>binding.replace($binding.records,[...$binding.records,{id:'new',bmi:22}])}>Add</button>
+<button disabled={$binding.status!=='ready'} onclick={()=>binding.replace($binding.records,[{id:'invalid',bmi:'bad'}])}>Invalid</button>
+<button onclick={binding.reload}>Reload</button>
+"""
+                (workspace / (name + ".svelte")).write_text(component.replace("NAME", name).replace("EXT", ext))
+                subprocess.run(["node", "--input-type=module", "-e",
+                    "import {compile} from 'svelte/compiler';import {readFileSync,writeFileSync} from 'node:fs';const f=process.argv[1];writeFileSync(f+'.mjs',compile(readFileSync(f,'utf8'),{filename:f,generate:'client',runes:true}).js.code);",
+                    name + ".svelte"], cwd=workspace, check=True, timeout=30)
+                code = "import {mount} from 'svelte';import App from './NAME.svelte.mjs';mount(App,{target:document.getElementById('root')});"
+            (workspace / (name + "-app.mjs")).write_text(code.replace("NAME", name).replace("EXT", ext))
+            case_errors = []
+            def capture(error):
+                case_errors.append({"url": app.url, "message": str(error), "stack": getattr(error, "stack", None)})
+            app.on("pageerror", capture)
+            app.goto(url + name + ".html", wait_until="networkidle")
+            status = app.get_by_role("status")
+            records = app.locator("#records")
+            expect(status).to_have_text("ready")
+            expect(records).to_have_text("legacy")
+            app.get_by_role("button", name="Add", exact=True).click()
+            expect(records).to_have_text("legacy,new")
+            app.get_by_role("button", name="Invalid", exact=True).click()
+            expect(status).to_have_text("error")
+            expect(records).to_have_text("legacy,new")
+            app.get_by_role("button", name="Reload", exact=True).click()
+            expect(status).to_have_text("ready")
+            app.reload(wait_until="networkidle")
+            expect(status).to_have_text("ready")
+            expect(records).to_have_text("legacy,new")
+            # Do not suppress runtime errors or allow later cases to obscure their origin.
+            app.remove_listener("pageerror", capture)
+            assert not case_errors, (framework, ext, case_errors)
+            proofs.append({"framework":framework,"language":ext,"migration":True,"commit":True,"failure":True,"reload":True})
+    report["vueSvelteLocalRecords"] = proofs

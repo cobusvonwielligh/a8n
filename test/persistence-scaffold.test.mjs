@@ -138,3 +138,28 @@ test('optional React scaffold generates a typed binding in the same reviewed tra
  await rollbackNative(root,p.revision);
  for(const f of p.files)await assert.rejects(access(join(root,f.path)),{code:'ENOENT'});
 });
+
+for(const framework of ['vue','svelte'])test(framework+' binding is explicit, detected and rollback-safe',async t=>{
+ const {root,plan}=await fixture(t);
+ const request={...plan,binding:framework};
+ await assert.rejects(preview(root,request),{code:'E2941'});
+ await writeFile(join(root,'package.json'),JSON.stringify({dependencies:{[framework]:'1.0.0'}}));
+ if(framework==='vue'){
+  await mkdir(join(root,'node_modules','vue'),{recursive:true});
+  await writeFile(join(root,'node_modules','vue','package.json'),'{"types":"index.d.ts"}');
+  await writeFile(join(root,'node_modules','vue','index.d.ts'),[
+   'export interface ShallowRef<T>{value:T}',
+   'export function shallowRef<T>(value:T):ShallowRef<T>;',
+   'export function onMounted(fn:()=>void):void;',
+   'export function onUnmounted(fn:()=>void):void;'
+  ].join('\n'));
+ }
+ await writeFile(join(root,'tsconfig.json'),JSON.stringify({compilerOptions:{target:'ES5',module:'ESNext',moduleResolution:'node',lib:['DOM','ES2015'],strict:true,types:[]},include:['src']}));
+ const p=await preview(root,request);
+ assert.equal(p.verification.passed,true,JSON.stringify(p.verification));
+ assert.deepEqual(p.files.map(f=>f.path),['src/a8n-entries-store.ts','src/a8n-entries-'+framework+'.ts']);
+ assert.match(p.files[1].after,/createLocalRecordsController/);
+ await apply(root,request,p.revision);
+ await rollbackNative(root,p.revision);
+ for(const f of p.files)await assert.rejects(access(join(root,f.path)),{code:'ENOENT'});
+});
