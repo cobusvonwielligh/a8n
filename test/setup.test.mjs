@@ -46,3 +46,37 @@ test('inline consent is rejected after trust is revoked',async()=>{const h=inlin
 
 test('an undeliverable question releases the single-flight request even if postMessage throws synchronously',async()=>{const h=inlineHarness();h.view.webview.postMessage=()=>{throw Error('disposed');};assert.equal(await h.bridge.showInputBox({password:true}),undefined);h.view.webview.postMessage=async m=>{h.messages.push(m);return true;};const next=h.bridge.showQuickPick(['Continue']);const id=h.messages.at(-1).id;h.bridge.handle(h.view,{action:'inlineAnswer',id,value:'0'});assert.equal(await next,'Continue');});
 test('undeliverable validation feedback cancels the outstanding request',async()=>{const h=inlineHarness();const answer=h.bridge.showInputBox({validateInput:()=> 'invalid'});const id=h.messages.at(-1).id;h.view.webview.postMessage=async()=>false;h.bridge.handle(h.view,{action:'inlineAnswer',id,value:'x'});assert.equal(await answer,undefined);});
+
+test('workspace browser lists folders and JSON, navigates and keeps cancellation side-effect free',async()=>{
+ const fs=await import('node:fs/promises'),path=await import('node:path'),os=await import('node:os');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'a8n-picker-'));
+ try{
+  await fs.mkdir(path.join(root,'workflows'));await fs.writeFile(path.join(root,'workflows','a.json'),'{}');await fs.writeFile(path.join(root,'ignored.txt'),'no');
+  const result=await setup.chooseWorkspaceJson({root,guard(){},window:{async showQuickPick(items){assert.ok(items.length<=64);assert.ok(!items.some(x=>x.label==='ignored.txt'));return items.find(x=>x.label==='workflows')??items.find(x=>x.label==='a.json');}}});
+  assert.equal(result,await fs.realpath(path.join(root,'workflows','a.json')));
+  assert.equal(await setup.chooseWorkspaceJson({root,guard(){},window:{async showQuickPick(){return undefined;}}}),undefined);
+  assert.equal(await fs.readFile(result,'utf8'),'{}');
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test('relative file selection rejects traversal and nonexistent files; new destination never overwrites',async()=>{
+ const fs=await import('node:fs/promises'),path=await import('node:path'),os=await import('node:os');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'a8n-picker-'));
+ try{
+  await fs.writeFile(path.join(root,'existing.json'),'unchanged');
+  const values=['../outside.json','C:\\outside.json','missing.json','existing.json'],prompts=[];
+  const file=await setup.chooseWorkspaceJson({root,guard(){},window:{async showQuickPick(items){return items.find(x=>x.kind==='path');},async showInputBox(opts){prompts.push(opts.prompt);return values.shift();}}});
+  assert.equal(file,await fs.realpath(path.join(root,'existing.json')));assert.equal(prompts.length,4);
+  const names=['existing.json','new.json'];
+  const dest=await setup.chooseWorkspaceJson({root,guard(){},create:true,window:{async showInputBox(){return names.shift();}}});
+  assert.equal(dest,path.join(await fs.realpath(root),'new.json'));await assert.rejects(fs.stat(dest),{code:'ENOENT'});assert.equal(await fs.readFile(file,'utf8'),'unchanged');
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test('directory pagination exposes bounded choices and later entries',async()=>{
+ const fs=await import('node:fs/promises'),path=await import('node:path'),os=await import('node:os');
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'a8n-picker-'));
+ try{
+  for(let i=0;i<55;i++)await fs.writeFile(path.join(root,String(i).padStart(2,'0')+'.json'),'{}');
+  const result=await setup.chooseWorkspaceJson({root,guard(){},window:{async showQuickPick(items){assert.ok(items.length<=64);return items.find(x=>x.label==='54.json')??items.find(x=>x.kind==='next');}}});
+  assert.equal(result,path.join(await fs.realpath(root),'54.json'));
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});

@@ -7,7 +7,7 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
-const { smartSetup, detectedProfile, executionDefaults, inlineWindow } = require('./setup.cjs');
+const { smartSetup, detectedProfile, executionDefaults, inlineWindow, chooseWorkspaceJson } = require('./setup.cjs');
 const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
 const { integrationFiles,previewSummary,reviewText,applySummary,inlineReview } = require('./integration-review.cjs');
 
@@ -44,9 +44,11 @@ function activate(context) {
   }
   async function select() {
     guard();
-    const f = await vscode.window.showOpenDialog({defaultUri:vscode.Uri.file(root()),filters:{'Workflow JSON':['json']},canSelectMany:false});
-    if (f) { const file=await contained(f[0].fsPath); await cli(['workspace','select',file]); await context.workspaceState.update('workflow', file); refresh(); }
-    return workflow();
+    const f=await chooseWorkspaceJson({root:root(),window:inline,guard});
+    if(!f)return;
+    const file=await contained(f);
+    saved(file);await cli(['workspace','select',file]);await context.workspaceState.update('workflow',file);
+    result('Selected workflow: '+path.relative(root(),file));return file;
   }
   function saved(file) {
     if (vscode.workspace.textDocuments.find(d => d.uri.fsPath === file)?.isDirty) throw new Error('Save or discard unsaved workflow changes first.');
@@ -118,12 +120,12 @@ function activate(context) {
     const page=JSON.parse(await cli(['n8n','list']));n8nLabel='Connected';refresh();
     const choices=page.workflows.map(w=>({label:w.name,description:`${w.active?'Published':'Draft'} · ${w.id}`,id:w.id}));
     if(page.nextCursor)choices.push({label:'Enter workflow ID from a later page',id:null});
-    const choice=await vscode.window.showQuickPick(choices,{placeHolder:'Adopt existing n8n workflow (read-only remote operation)'});
+    const choice=await inline.showQuickPick(choices.length?choices:[{label:'Enter workflow ID',id:null}],{title:'Adopt n8n workflow',placeHolder:'Read-only remote operation; a new local file will be created.'});
     if(!choice)return;
-    const id=choice.id??await vscode.window.showInputBox({prompt:'Workflow ID'});if(!id)return;
+    const id=choice.id??await inline.showInputBox({title:'Adopt n8n workflow',prompt:'Workflow ID',validateInput:v=>v.trim()&&v.length<=200?undefined:'Enter a workflow ID up to 200 characters.'});if(!id)return;
     const filename=(choice.id?choice.label:'workflow').replace(/[^a-zA-Z0-9_-]/g,'-').slice(0,80)||'workflow';
-    const f=await vscode.window.showSaveDialog({defaultUri:vscode.Uri.file(path.join(root(),`${filename}.workflow.json`)),filters:{'Workflow JSON':['json']}});if(!f)return;
-    const dest=await contained(f.fsPath,true);
+    const f=await chooseWorkspaceJson({root:root(),window:inline,guard,title:'Save adopted workflow',create:true,suggested:filename+'.workflow.json'});if(!f)return;
+    const dest=await contained(f,true);
     await cli(['n8n','adopt',dest,'--id',id]);await cli(['workspace','select',dest]);await context.workspaceState.update('workflow',dest);await vscode.window.showTextDocument(vscode.Uri.file(dest));
   }
   async function sharedSelection(){const state=JSON.parse(await cli(['workspace','status']));setModelLabel(state.profile);if(state.selected){const f=await contained(path.resolve(root(),state.selected));await context.workspaceState.update('workflow',f);return f;}return workflow()??await select();}
@@ -181,7 +183,7 @@ function activate(context) {
     const state=JSON.parse(await cli(['workspace','status']));let p=state.profile;setModelLabel(p);
     if(!p||p.provider==='compatible')p=await profile(size);if(!p)return;
     const provider=p.provider,teamSize=size??p.teamSize;
-    const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the workflow to create or revise'});if(!prompt)return;
+    const prompt=draft??await inline.showInputBox({title:'Generate workflow',prompt:'Describe the workflow to create or revise',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'});if(!prompt)return;
     const auth=await credentials(provider);if(!auth)return;const extra={...auth,...timeoutEnvironment()};
     // Explicit Send action; data disclosure is inline in the composer.
     saved(f);startRun();recordProgress('Preparing workflow and project context.');
@@ -190,7 +192,7 @@ function activate(context) {
   }
   async function integrate(draft,framework,requestedRoles=1){
     let p=JSON.parse(await cli(['workspace','status'])).profile;if(!p)p=await profile(1);if(!p)return;
-    const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the project-native integration'});if(!prompt)return;
+    const prompt=draft??await inline.showInputBox({title:'Plan native integration',prompt:'Describe the project-native integration',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'});if(!prompt)return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before analysing the integration.');
     const auth=await credentials(p.provider);if(!auth)return;
     nativePreview=undefined;startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');if(requestedRoles>1)recordProgress('Project integration uses a single planner and deterministic verification; multi-role review is not yet available for native integration.');recordProgress('Analysing repository for native service bindings.');
@@ -374,7 +376,7 @@ function activate(context) {
       if(['generate','team','team10'].includes(name)){
         // Resolve command-palette prompts before routing as well. Never require a
         // selected standalone graph for an app-level integration.
-        if(draft===undefined) { draft=await vscode.window.showInputBox({prompt:'Describe what the workflow should do'}); if(!draft)return; }
+        if(draft===undefined) { draft=await inline.showInputBox({title:'Generate workflow',prompt:'Describe what the workflow should do',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'}); if(!draft)return; }
         if(typeof draft==='string'&&draft.trim()){
           const route=JSON.parse(await cli(['workspace','prompt-route','--stdin'],{},draft));
           if(route.mode==='native'){await integrate(draft,route.framework,name==='team10'?10:name==='team'?5:1);return;}
@@ -399,8 +401,8 @@ function activate(context) {
         await vscode.commands.executeCommand('vscode.diff',vscode.Uri.file(remote),vscode.Uri.file(f),'A8N: n8n draft ↔ local workflow');return;
       }
       if(name==='push'||name==='draft') {
-        if(await vscode.window.showWarningMessage(name==='draft'?'Write an arbitrary draft to the configured sandbox? It may be unsupported by the compiler. Do not execute untrusted workflows.':'Write workflow to the configured n8n sandbox?',{modal:true},'Continue')!=='Continue')return;
-        await cli(['n8n','push',f,'--yes',...(name==='draft'?['--draft']:[])]);
+        if(await inline.showInformationMessage(name==='draft'?'Write an arbitrary draft to the configured sandbox? It may be unsupported by the compiler. Do not execute untrusted workflows.':'Write workflow to the configured n8n sandbox?','Continue')!=='Continue')return;
+        saved(f);await contained(f);await cli(['n8n','push',f,'--yes',...(name==='draft'?['--draft']:[])]);
       } else if(name==='pull')await cli(['n8n','pull',f]);
       else if(name==='open') {
         const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');
@@ -414,13 +416,13 @@ function activate(context) {
         const preview=JSON.parse(await cli(['n8n','merge',f]));
         result(JSON.stringify(preview,null,2));
         if(!preview.clean)return;
-        if(await vscode.window.showWarningMessage('Apply the clean merge locally? Both drafts are backed up; no remote push occurs.',{modal:true},'Apply')!=='Apply')return;
+        if(await inline.showInformationMessage('Apply the clean merge locally? Both drafts are backed up; no remote push occurs.','Apply')!=='Apply')return;
         saved(f);await cli(['n8n','merge',f,'--apply','--yes']);
       } else if(name==='resolve') {
-        const choice=await vscode.window.showQuickPick([{label:'Keep local draft',description:'Back up remote version; push remains explicit.',value:'local'},{label:'Take remote draft',description:'Back up local version; replace local JSON.',value:'remote'}],{placeHolder:'Choose how to resolve the conflict'});
+        const choice=await inline.showQuickPick([{label:'Keep local draft',description:'Back up remote version; push remains explicit.',value:'local'},{label:'Take remote draft',description:'Back up local version; replace local JSON.',value:'remote'}],{placeHolder:'Choose how to resolve the conflict'});
         if(!choice)return;
-        if(await vscode.window.showWarningMessage(`Resolve by keeping the ${choice.value} draft?`,{modal:true},'Resolve')!=='Resolve')return;
-        await cli(['n8n','resolve',f,'--take',choice.value,'--yes']);
+        if(await inline.showInformationMessage(`Resolve by keeping the ${choice.value} draft?`,'Resolve')!=='Resolve')return;
+        saved(f);await contained(f);await cli(['n8n','resolve',f,'--take',choice.value,'--yes']);
       } else if(name==='generate'||name==='team'||name==='team10') {
         const completed=await generate(f,name==='team10'?10:name==='team'?5:1,draft);
         if(!completed){result('Generation cancelled.');return;}
@@ -428,11 +430,11 @@ function activate(context) {
         result('Workflow updated. Open the canvas to review the generated nodes, then Compile or Verify.');
       }
       else if(name==='verify') {
-        const fixtures=await vscode.window.showOpenDialog({defaultUri:vscode.Uri.file(path.dirname(f)),filters:{'Fixtures JSON':['json']},canSelectMany:false});if(!fixtures)return;
-        const fixture=await contained(fixtures[0].fsPath);const out=await cli(['verify',f,'--fixtures',fixture]);await showResult(out);return;
+        const fixtures=await chooseWorkspaceJson({root:root(),window:inline,guard,title:'Select acceptance fixtures',initial:path.dirname(f)});if(!fixtures)return;
+        const fixture=await contained(fixtures);saved(fixture);const out=await cli(['verify',f,'--fixtures',fixture]);await showResult(out);return;
       }
-      if(name!=='open')vscode.window.showInformationMessage(`A8N: ${name} completed`);
-    }catch(e){errorText=e.message;if(!view?.visible)vscode.window.showErrorMessage(e.message);log.appendLine(e.message);}finally{busy=false;progressText='';finishRun();refresh();}
+      if(name!=='open'&&name!=='build')result(`A8N: ${name} completed`);
+    }catch(e){errorText=e.message;if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus').catch(()=>{});log.appendLine(e.message);}finally{busy=false;progressText='';finishRun();refresh();}
   }
   function refresh(){
     const file=workflow();

@@ -123,4 +123,87 @@ function inlineWindow({getView,focus,guard}){
  function dispose(view){if(pending&&(!view||pending.view===view))finish(pending);}
  return {showQuickPick,showInputBox,showInformationMessage:(message,...choices)=>showQuickPick(choices,{title:'Confirm action',placeHolder:message}),handle,ready,dispose};
 }
-module.exports={parseInput,executionDefaults,setupWizard,detectedProfile,setupSummary,smartSetup,inlineWindow};
+
+// Browse only one workspace directory at a time. The webview sees display labels
+// and opaque question IDs, never arbitrary filesystem commands or file contents.
+const path=require('node:path'),fs=require('node:fs/promises');
+const PAGE_SIZE=48,MAX_DIRECTORY_ENTRIES=4096;
+function inside(base,file,allowRoot=false){
+ const relative=path.relative(base,file);
+ return (allowRoot||relative!=='')&&relative!=='..'&&!relative.startsWith('..'+path.sep)&&!path.isAbsolute(relative);
+}
+function relativeJson(base,value){
+ if(typeof value!=='string'||!value.trim()||value.length>4096||/[\u0000-\u001f]/.test(value)||path.posix.isAbsolute(value)||path.win32.isAbsolute(value)||/^[A-Za-z]:/.test(value))throw Error('Enter a workspace-relative JSON file path.');
+ const parts=value.split(/[\\/]/);
+ if(parts.includes('..')||parts.some(part=>part.includes(':')))throw Error('Use a JSON path inside the workspace, without parent traversal.');
+ const file=path.resolve(base,...parts);
+ if(!inside(base,file)||path.extname(file).toLowerCase()!=='.json')throw Error('Choose a JSON file inside the workspace.');
+ return file;
+}
+async function checkedJson(base,file,create=false){
+ if(!inside(base,file)||path.extname(file).toLowerCase()!=='.json')throw Error('Choose a JSON file inside the workspace.');
+ if(create){
+  const parent=await fs.realpath(path.dirname(file));
+  if(!inside(base,parent,true)||!(await fs.stat(parent)).isDirectory())throw Error('Choose an existing folder inside the workspace.');
+  const dest=path.join(parent,path.basename(file));
+  try{await fs.lstat(dest);throw Error('That file already exists. Choose a new name.');}
+  catch(error){if(error.code!=='ENOENT')throw error;}
+  return dest;
+ }
+ const resolved=await fs.realpath(file);
+ if(!inside(base,resolved)||!(await fs.stat(resolved)).isFile())throw Error('Choose a regular JSON file inside the workspace.');
+ return resolved;
+}
+async function chooseWorkspaceJson({root,window,guard,title='Select local workflow',initial=root,create=false,suggested='workflow.json'}){
+ guard();
+ const base=await fs.realpath(root);
+ let folder=await fs.realpath(initial).catch(()=>base);
+ if(!inside(base,folder,true))folder=base;
+ let page=0,errorText='';
+ async function askPath(){
+  let value=create?suggested:'';
+  for(;;){
+   guard();
+   const answer=await window.showInputBox({title,prompt:errorText||'Enter a workspace-relative JSON path.',value,placeHolder:'e.g. workflows/order.workflow.json'});
+   if(answer===undefined)return;
+   guard();value=answer;
+   try{return await checkedJson(base,relativeJson(base,answer),create);}
+   catch(error){errorText=error.code==='ENOENT'?'File or parent folder not found. Enter a workspace-relative JSON path.':error.code==='EACCES'?'Access denied. Choose another file or folder.':error.code?'Cannot access that path. Choose another file or folder.':error.message;}
+  }
+ }
+ if(create)return askPath();
+ for(;;){
+  guard();
+  const current=await fs.realpath(folder);
+  if(!inside(base,current,true))throw Error('Folder is outside the workspace.');
+  const entries=[];let count=0,limited=false;
+  const directory=await fs.opendir(current);
+  for await(const entry of directory){
+   if(++count>MAX_DIRECTORY_ENTRIES){limited=true;break;}
+   if(entry.isDirectory()||entry.isFile()&&path.extname(entry.name).toLowerCase()==='.json')entries.push({name:entry.name,directory:entry.isDirectory()});
+  }
+  entries.sort((a,b)=>Number(b.directory)-Number(a.directory)||a.name.localeCompare(b.name,'en'));
+  page=Math.max(0,Math.min(page,Math.ceil(entries.length/PAGE_SIZE)-1));
+  const choices=[{label:'Enter relative path',description:'Choose any JSON file in the workspace, including files not listed',kind:'path'}];
+  if(current!==base)choices.push({label:'Up one folder',kind:'up'});
+  if(page>0)choices.push({label:'Previous page',kind:'previous'});
+  if((page+1)*PAGE_SIZE<entries.length)choices.push({label:'Next page',kind:'next'});
+  for(const entry of entries.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE))choices.push({label:entry.name,description:entry.directory?'Folder':'JSON file',kind:entry.directory?'folder':'file',file:path.join(current,entry.name)});
+  const selected=await window.showQuickPick(choices,{title,placeHolder:(path.relative(base,current)||'Workspace root')+' · page '+(page+1)+(limited?' · listing limited; use relative path for other files':'')+(errorText?' · '+errorText:'')});
+  if(!selected)return;
+  guard();errorText='';
+  if(selected.kind==='path')return askPath();
+  if(selected.kind==='up'){folder=path.dirname(current);page=0;continue;}
+  if(selected.kind==='previous'){page--;continue;}
+  if(selected.kind==='next'){page++;continue;}
+  try{
+   if(selected.kind==='folder'){
+    const next=await fs.realpath(selected.file);
+    if(!inside(base,next,true)||!(await fs.stat(next)).isDirectory())throw Error('Folder changed; choose another.');
+    folder=next;page=0;continue;
+   }
+   if(selected.kind==='file')return await checkedJson(base,selected.file);
+  }catch{errorText='The selected entry changed or cannot be accessed. Choose another.';}
+ }
+}
+module.exports={parseInput,executionDefaults,setupWizard,detectedProfile,setupSummary,smartSetup,inlineWindow,chooseWorkspaceJson};
