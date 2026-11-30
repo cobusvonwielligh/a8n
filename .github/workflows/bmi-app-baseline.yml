@@ -1,0 +1,50 @@
+name: Original BMI app baseline
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/bmi-app-baseline.yml'
+      - 'scripts/proof-bmi-original.py'
+permissions:
+  contents: read
+jobs:
+  original-bmi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: cobusvonwielligh/bmi-calculator
+          ref: cedffe4cfd7b55f64632e27f4aca6d9cf5555f61
+          path: legacy-bmi
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.55.0
+      - run: python -m playwright install chromium --with-deps
+      - name: Install original locked dependencies
+        working-directory: legacy-bmi
+        run: npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - name: Verify original compiler and build
+        working-directory: legacy-bmi
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+          PUBLIC_URL: /
+        run: |
+          node -e 'const assert=require("node:assert/strict");for(const [p,v] of Object.entries({"react":"16.11.0","react-scripts":"3.1.1","typescript":"3.5.3"}))assert.equal(require(p+"/package.json").version,v)'
+          node node_modules/typescript/bin/tsc --noEmit
+          npm run build
+          git diff --exit-code
+      - name: Exercise original form, persistence, retention and undo
+        run: python scripts/proof-bmi-original.py legacy-bmi "$RUNNER_TEMP/bmi-baseline"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-bmi-baseline
+          path: ${{ runner.temp }}/bmi-baseline
+          if-no-files-found: error
