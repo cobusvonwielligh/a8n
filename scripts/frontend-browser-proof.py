@@ -340,6 +340,7 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
                     assert hashlib.sha256((workspace / case["generatedPath"]).read_bytes()).hexdigest() == case["sha256"]
                     save()
                 exercise_bmi_browser(app, url, workspace, report, evidence)
+                exercise_local_persistence(app, url, workspace, report, engine)
                 assert not errors, errors
                 assert len(report["cases"]) == len(TARGETS) and all(case["browser"] for case in report["cases"]), report
                 app.screenshot(path=evidence / "frontend-browser.png")
@@ -416,3 +417,70 @@ def exercise_bmi_browser(app, url, workspace, report, evidence):
         api.shutdown()
         api.server_close()
         thread.join(timeout=5)
+
+
+def exercise_local_persistence(app, url, workspace, report, engine):
+    # Real browser IndexedDB, independent synthetic data and generated JS/TS.
+    # No test double or localStorage fallback.
+    generator = """
+import {pathToFileURL} from 'node:url';
+import {writeFile} from 'node:fs/promises';
+const {emitLocalPersistence}=await import(pathToFileURL(process.argv[1]+'/src/local-persistence.mjs').href);
+for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
+ const value=emitLocalPersistence({language,namespace:'a8n-browser-proof',collection:language});
+ await writeFile('local-store.'+ext,value.code);
+}
+"""
+    subprocess.run(["node", "--input-type=module", "-e", generator, str(engine)],
+                   cwd=workspace, check=True, timeout=30)
+    results = []
+    for extension in ["ts", "mjs"]:
+        outcome = app.evaluate("""async ({url, extension}) => {
+          const {createLocalRecordStore} = await import(url + 'local-store.' + extension);
+          const decode = value => {
+            if (!value || typeof value.id !== 'string' || typeof value.bmi !== 'number' || value.bmi < 0) {
+              throw Error('invalid BMI');
+            }
+            return {id:value.id,bmi:value.bmi};
+          };
+          const a=createLocalRecordStore(decode), b=createLocalRecordStore(decode);
+          await a.load();
+          let notifications=0;
+          const stop=a.subscribe(()=>notifications++);
+          a.subscribe(()=>{throw Error('observer failed');});
+          await a.save({id:'z',bmi:23.4});
+          const stored=await b.load();
+          if (stored.length!==1 || stored[0].bmi!==23.4) throw Error('database did not persist');
+          await Promise.all([a.save({id:'a',bmi:22}), b.save({id:'b',bmi:24})]);
+          await a.load();
+          if (a.getSnapshot().length!==3) throw Error('concurrent write lost data');
+          const before=JSON.stringify(a.getSnapshot());
+          let rejected=false;
+          try {await a.replaceAll([{id:'x',bmi:22},{id:'x',bmi:24}]);} catch {rejected=true;}
+          if (!rejected || JSON.stringify(await a.load())!==before) throw Error('failed replacement changed data');
+          // Cause a real IDB transaction abort after reading a valid snapshot.
+          let abortOnce=true;
+          const bad=createLocalRecordStore(value=>{
+            if(abortOnce){abortOnce=false;throw Error('decoder failed in transaction');}
+            return decode(value);
+          });
+          rejected=false;
+          try {await bad.remove('a');} catch {rejected=true;}
+          if(!rejected || JSON.stringify(await a.load())!==before) throw Error('abort changed committed data');
+          await a.replaceAll([{id:'z',bmi:23.4},{id:'a',bmi:22}]);
+          await a.remove('a');
+          await a.save({id:'q',bmi:25});
+          stop();
+          if(notifications<4 || !Object.isFrozen(a.getSnapshot())) throw Error('store notification/snapshot failed');
+          return a.getSnapshot();
+        }""", {"url": url, "extension": extension})
+        assert outcome == [{"id": "z", "bmi": 23.4}, {"id": "q", "bmi": 25}], outcome
+        app.reload(wait_until="networkidle")
+        recovered = app.evaluate("""async ({url, extension}) => {
+          const {createLocalRecordStore}=await import(url+'local-store.'+extension);
+          return await createLocalRecordStore(value=>value).load();
+        }""", {"url": url, "extension": extension})
+        assert recovered == outcome, recovered
+        results.append({"language": extension, "indexedDB": True, "reload": True,
+                        "concurrency": True, "abortPreservesData": True, "store": True})
+    report["localPersistence"] = results
