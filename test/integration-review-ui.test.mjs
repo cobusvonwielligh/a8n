@@ -18,3 +18,9 @@ test('local scaffold review states local-only scope and incomplete wiring',()=>{
  assert.equal(review.reviewText(p).language,'javascript');
  assert.match(review.applySummary({backup:'receipt'},p),/application wiring still required/);
 });
+
+test('legacy integration review omits the scaffold discriminator entirely',()=>{
+ const summary=review.previewSummary(single);
+ assert.equal(Object.hasOwn(summary,'kind'),false);
+ assert.equal(Object.hasOwn(review.previewSummary(multi),'kind'),false);
+});

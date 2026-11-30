@@ -12,7 +12,7 @@ function integrationFiles(preview){
 }
 function previewSummary(preview){
  const files=integrationFiles(preview);
- return {file:files[0]?.path??preview.plan?.file,files:files.map(({path,status})=>({path,status})),steps:preview.kind==='persistence-scaffold'?['Browser-local IndexedDB database and observable store','No hosted database, source wiring or data migration','Apply installs new infrastructure files only']:(preview.plan?.steps??[]).map(s=>[s.service,s.method].filter(Boolean).join('.')),kind:preview.kind,passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
+ return {file:files[0]?.path??preview.plan?.file,files:files.map(({path,status})=>({path,status})),steps:preview.kind==='persistence-scaffold'?['Browser-local IndexedDB database and observable store','No hosted database, source wiring or data migration','Apply installs new infrastructure files only']:(preview.plan?.steps??[]).map(s=>[s.service,s.method].filter(Boolean).join('.')),...(preview.kind==='persistence-scaffold'?{kind:preview.kind}:{}),passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
 }
 function reviewText(preview){
  const files=integrationFiles(preview);
