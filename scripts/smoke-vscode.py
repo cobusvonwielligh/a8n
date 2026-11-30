@@ -351,6 +351,10 @@ def exercise(page, workspace):
     assert not stale_controls, f"Inspector controls enabled during selection: {stale_controls}"
     expect(save).to_be_enabled()
     assert json.loads(params.input_value()) == third["parameters"]
+    expect(canvas.locator('#visual-parameters')).to_be_visible()
+    expect(canvas.locator('#advanced-parameters > summary')).to_be_visible()
+    assert not params.is_visible()
+    canvas.locator('#advanced-parameters > summary').click()
     assert canvas.locator('#params-highlight .json-key').count() > 0
     params.fill(json.dumps(third['parameters']))
     canvas.locator('#format-json').click()

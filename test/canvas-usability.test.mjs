@@ -25,3 +25,14 @@ test('canvas generation is always visible and exact coordinates remain optional;
 });
 
 test('raw execution input accepts objects, rejects malformed and non-object payloads',()=>{for(const value of ['{','null','[]','42','"x"'])assert.throws(()=>canvas.executionInput(value));assert.deepEqual(canvas.executionInput('{"amount":1500,"metadata":{"example":true}}'),{amount:1500,metadata:{example:true}});assert.deepEqual(canvas.executionInput('{}'),{});});
+
+test('visual parameter controls expose readable comparators, input references and response body',()=>{
+ assert.equal(canvas.expressionSummary('={{ $json }}'),'All incoming data');
+ assert.equal(canvas.expressionSummary('={{ $json.body.amount * 0.1 }}'),'Input.body.amount × 0.1');
+ const conditions=canvas.parameterControls({conditions:{combinator:'and',conditions:[{id:'1',leftValue:'={{ $json.body.amount }}',rightValue:1000,operator:{type:'number',operation:'gte'}}]}},'if');
+ assert.equal(conditions.find(r=>r.label==='Left operand').summary,'Input.body.amount');
+ assert.equal(conditions.find(r=>r.label==='Right operand').value,1000);
+ assert.deepEqual(conditions.find(r=>r.label==='Comparison').choices.find(x=>x[0]==='gte'),['gte','Greater than or equal (≥)']);
+ assert.equal(canvas.parameterControls({respondWith:'json',responseBody:'={{ $json }}',options:{responseCode:200}},'respondToWebhook').find(r=>r.label==='Response body').choices[0][1],'All incoming data');
+ assert.match(canvas.renderCanvas(),/<details id="advanced-parameters">/);
+});

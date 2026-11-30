@@ -134,3 +134,21 @@ test('malicious or malformed operations are rejected without touching the workfl
   assert.equal(JSON.stringify(await readJson(file)), snapshot);
   assert.equal(Object.prototype.polluted, undefined);
 });
+
+test('rename preserves stable IDs, branch wires and pin data; undo is exact',async t=>{
+ const {file,original}=await draft(t),n=original.nodes[1];
+ original.pinData={[n.name]:[{json:{amount:42}}]};
+ await writeFile(file,JSON.stringify(original));
+ const revision=editorSnapshot(original).revision;
+ const change=await applyEdits(file,{revision,operations:[{kind:'rename',id:n.id,name:'Discount decision'}]});
+ const next=await readJson(file);
+ assert.equal(next.nodes[1].id,n.id);assert.equal(next.nodes[1].name,'Discount decision');
+ assert.deepEqual(next.connections['Discount decision'],original.connections[n.name]);
+ assert.equal(next.connections[original.nodes[0].name].main[0][0].node,'Discount decision');
+ assert.deepEqual(next.pinData['Discount decision'],original.pinData[n.name]);
+ await undoEdit(file,change.undo);assert.deepEqual(await readJson(file),original);
+ original.nodes[2].parameters.assignments.assignments[0].value='={{ $("Eligible for discount").item.json }}';
+ await writeFile(file,JSON.stringify(original));
+ await assert.rejects(applyEdits(file,{revision:editorSnapshot(original).revision,operations:[{kind:'rename',id:n.id,name:'Unsafe rename'}]}),{code:'E2810'});
+ assert.deepEqual(await readJson(file),original);
+});
