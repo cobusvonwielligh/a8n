@@ -7,7 +7,7 @@
 - Improve canvas resizing, visual parameter controls, node renaming, shared capability catalog and bounded string conditions.
 - Add inline file review and recorded remote node output inspection; local node traces are not yet captured.
 - Add browser-local IndexedDB scaffolds, explicit React/Vue/Svelte bindings, one-time initialization and optimistic concurrency protection. No automatic hosted database or component edits.
-- Expand installed-VSIX and browser regression coverage. Exact combined-head CI and remaining acceptance gates are required before release.
+- Expand installed-VSIX and browser regression coverage. The [v0.5.0 acceptance contract](docs/RELEASE-0.5.0-SCOPE.md) defines the remaining gates; candidate changes are not published until combined evidence and owner approval are obtained.
 
 ## 0.4.3
 

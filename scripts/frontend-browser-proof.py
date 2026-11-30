@@ -451,8 +451,12 @@ for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
           try {await a.initializeFrom(()=>{failedReads++;throw Error('legacy storage inaccessible');});} catch(e){migrationRejected=/legacy storage inaccessible/.test(String(e));}
           if(!migrationRejected || failedReads!==1 || a.getSnapshot().length!==0) throw Error('failed lazy migration published records');
           let legacyReads=0;
-          const first=await a.initializeFrom(()=>{legacyReads++;return [{id:'legacy',bmi:20}];});
-          if(legacyReads!==1) throw Error('legacy migration did not read once');
+          const migrated=await Promise.all([
+            a.initializeFrom(()=>{legacyReads++;return [{id:'legacy',bmi:20}];}),
+            b.initializeFrom(()=>{legacyReads++;return [{id:'legacy',bmi:20}];})
+          ]);
+          const first=migrated[0];
+          if(legacyReads!==1 || JSON.stringify(migrated[1])!==JSON.stringify(first)) throw Error('concurrent migration did not read exactly once');
           const existing=await b.initializeFrom(()=>{throw Error('must not read legacy again');});
           if(JSON.stringify(existing)!==JSON.stringify(first)) throw Error('committed snapshot not authoritative');
           if(first.length!==1 || first[0].id!=='legacy') throw Error('legacy import failed');
@@ -516,7 +520,8 @@ for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
         assert recovered == outcome, recovered
         results.append({"language": extension, "indexedDB": True, "reload": True,
                         "concurrency": True, "abortPreservesData": True, "store": True,
-                        "initializeOnce": True, "compareAndReplace": True})
+                        "initializeOnce": True, "compareAndReplace": True,
+                        "lazyMigration": True, "migrationFailureRecovery": True})
     report["localPersistence"] = results
 
 
@@ -562,12 +567,21 @@ function App(){
  h('button',{disabled,onClick:async()=>{await createLocalRecordStore(decode).save({id:'external',bmi:24});document.getElementById('external').textContent='done';}},'External write'),
  h('p',{id:'external'}));
 }
+if(new URLSearchParams(location.search).has('denyStorage')){
+ const original=Object.getOwnPropertyDescriptor(window,'indexedDB');
+ Object.defineProperty(window,'indexedDB',{configurable:true,get(){throw Error('proof storage denied');}});
+ window.restoreProofStorage=()=>{if(original)Object.defineProperty(window,'indexedDB',original);else delete window.indexedDB;};
+}
 createRoot(document.getElementById('root')).render(h(React.StrictMode,null,h(App)));
 """.replace("EXT", ext))
         app.evaluate("""({ext})=>localStorage.setItem('legacy-'+ext,JSON.stringify(Array.from({length:7},(_,i)=>({id:'r'+i,bmi:20+i}))))""", {"ext": ext})
-        app.goto(url + "binding-" + ext + ".html", wait_until="networkidle")
+        app.goto(url + "binding-" + ext + ".html?denyStorage=1", wait_until="networkidle")
         status = app.get_by_role("status")
         records = app.locator("#records")
+        expect(status).to_have_text("error")
+        expect(records).to_have_text("")
+        app.evaluate("window.restoreProofStorage()")
+        app.get_by_role("button", name="Reload", exact=True).click()
         expect(status).to_have_text("ready")
         expect(records).to_have_text("r0,r1,r2,r3,r4,r5,r6")
         app.get_by_role("button", name="Add", exact=True).click()
@@ -603,7 +617,8 @@ createRoot(document.getElementById('root')).render(h(React.StrictMode,null,h(App
         app.evaluate("({ext,legacy})=>localStorage.setItem('legacy-'+ext,legacy)", {"ext":ext,"legacy":legacy_bytes})
     report["reactLocalRecords"] = {"languages": ["typescript", "javascript"], "migration": True,
         "retention": True, "deleteUndo": True, "invalidSavePreservedState": True,
-        "conflictRecovery": True, "reload": True, "legacyPreserved": True, "strictMode": True}
+        "conflictRecovery": True, "reload": True, "legacyPreserved": True, "strictMode": True,
+        "obsoleteMalformedLegacyIgnored": True, "deniedStorageRecovery": True}
 
 
 def exercise_vue_svelte_records(app, url, workspace, report, engine):

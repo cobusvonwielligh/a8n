@@ -4,7 +4,7 @@
 
 Published: **v0.4.3**. Development target: **v0.5.0**, not released. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
 
-Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The owner prioritizes a complete extension-first journey and bounded, fully verified capabilities over new feature breadth. PRs #95 and #96 passed their individual pipelines and are integrated at `dfa3245`; combined verification remains required.
+Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The owner prioritizes a complete extension-first journey and bounded, fully verified capabilities over new feature breadth. PRs #95 and #96 are integrated. Baseline `217b0be4b63934ec0e951946bc89d1fdb545bf23` passed all nine jobs in [CI 46502251851](https://github.com/cobusvonwielligh/a8n/actions/runs/46502251851). This is exact-commit evidence, not release approval.
 
 | Capability | Candidate contract | Boundary |
 | --- | --- | --- |
@@ -17,6 +17,16 @@ Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The
 | AI | Optional configured provider, contextual planner and role-based review | No universal provider/model compatibility or guaranteed correctness |
 
 **Evidence:** previous combined head `66201bd` passed both complete CI pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474256953), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474240569)). Linux Node 24: 474 tests, 467 passed, 0 failed, 7 skipped. Vue/Svelte head `ba1587f` passed both pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474648430), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474625840)); Linux Node 24: 472 tests, 465 passed, 0 failed, 7 skipped. These counts are separate suites, not additive unique tests. Combined integration and documentation changes require fresh exact-head verification. A successful job is not proof that optional gated tests ran; report skips and scope separately.
+
+## Remaining v0.5.0 gates
+
+- Actual BMI app wiring, migration, reload, delete/undo and rollback; equivalent supported-target proof.
+- Visual expressions with real sample data and compiler-backed validation.
+- Complete advertised n8n-lite operation matrix and pinned differential proof.
+- Inline AI setup, progress, cancellation, review and recovery in the installed VSIX.
+- Catalog-backed three-pane inspector with data provenance and accessibility proof.
+
+Scoped drafts [#97](https://github.com/cobusvonwielligh/a8n/pull/97), [#98](https://github.com/cobusvonwielligh/a8n/pull/98), [#99](https://github.com/cobusvonwielligh/a8n/pull/99) and [#100](https://github.com/cobusvonwielligh/a8n/pull/100) are not included in that baseline. Follow PR #79 for integration and fresh combined evidence. Synthetic fixtures and legacy compiler checks do not replace actual BMI application proof. Owner approval is required before publication.
 
 ## Historical v0.3.0 release scope
 

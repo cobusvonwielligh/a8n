@@ -24,19 +24,22 @@ const maxBytes = 4 * 1024 * 1024;
 // The browser scopes it to its origin. It does not synchronize across devices.
 export function createLocalRecordStore<T extends LocalRecord>(
   decode: (value: unknown) => T,
-  factory: IDBFactory = indexedDB
+  factory?: IDBFactory
 ): LocalRecordStore<T> {
   let snapshot: ReadonlyArray<T> = Object.freeze([] as T[]);
   let tail: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
 
   function freeze(value: unknown): void {
-    if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
-      for (const key of Object.keys(value)) {
-        freeze((value as { [key: string]: unknown })[key]);
-      }
-      Object.freeze(value);
+    if (value === null || typeof value !== 'object') return;
+    // TS 3.5 can retain null in an unknown value's object narrowing. The
+    // explicit runtime guard above makes this local object assertion safe.
+    const objectValue = value as object;
+    if (Object.isFrozen(objectValue)) return;
+    for (const key of Object.keys(objectValue)) {
+      freeze((objectValue as { [key: string]: unknown })[key]);
     }
+    Object.freeze(objectValue);
   }
 
   function copyJson(value: unknown): unknown {
@@ -88,7 +91,8 @@ export function createLocalRecordStore<T extends LocalRecord>(
 
   function openDatabase(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-      const request = factory.open(databaseName, 1);
+      // Resolve browser storage inside the promise, not during component render.
+      const request = (factory === undefined ? indexedDB : factory).open(databaseName, 1);
       let blocked = false;
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains('records')) request.result.createObjectStore('records');
@@ -159,7 +163,7 @@ export function createLocalRecordStore<T extends LocalRecord>(
     async initializeFrom(readLegacy: () => ReadonlyArray<T>): Promise<ReadonlyArray<T>> {
       if (typeof readLegacy !== 'function') throw new Error('A legacy reader is required');
       return enqueue(async () => {
-        const items = await transact((current, initialized) => initialized ? current : records(readLegacy()));
+        const items = await transact((current, initialized) => initialized ? current : readLegacy());
         publish(items);
         return items;
       });
