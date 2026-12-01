@@ -24,9 +24,9 @@ export function requireSupportedIntent(prompt){
 
 // Catalog technologies without a dedicated emitter can use verified typed
 // service orchestration; this does not imply framework-specific codegen.
-export function promptRoute(prompt,settings,detected){
+export function promptRoute(prompt,settings,detected,{nativeFallback=false}={}){
  const effect=externalEffect(prompt);
- if(!effect)return {mode:'workflow'};
+ if(!effect&&!nativeFallback)return {mode:'workflow'};
  const requested=promptTargetIntent(prompt),effective=effectiveTarget(settings,detected);
  const selected=effective.technologies.filter(id=>detected.technologies.includes(id));
  const client=selected.filter(id=>['react','vue','svelte'].includes(id));
@@ -36,7 +36,7 @@ export function promptRoute(prompt,settings,detected){
  if(explicit&&explicit!=='none')invariant(detected.technologies.includes(explicit),'E2940','Requested framework is not detected in this repository',{reason:'native-framework-missing'});
  if(!explicit&&!effective.adapter&&client.length>1)throw new NexusError('E2820','Multiple frontend frameworks detected; select the intended framework',{reason:'ambiguous-framework'});
  const framework=explicit??effective.adapter??(client.length===1?client[0]:supported.length===1?supported[0]:frameworks.length===1?frameworks[0]:'none');
- const language=requested.language??effective.language;
- if(!['javascript','typescript'].includes(language)&&!detected.technologies.some(t=>['javascript','typescript'].includes(t)))return {mode:'workflow'};
- return {mode:'native',framework,effect};
+ // Even a project without detected JS/TS should get a native contract
+ // diagnostic, not be sent back to a compiler that cannot perform the effect.
+ return {mode:'native',framework,effect:effect??'standalone-refused'};
 }

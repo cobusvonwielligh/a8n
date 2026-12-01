@@ -46,7 +46,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2947: 'Rollback refused because an applied file or backup changed. Your current edits were not intentionally overwritten.',
     E2940: 'Native integration could not be verified. Ensure exported input types and typed API/store methods exist in the workspace, then inspect prompt context evidence and TypeScript errors. No existing files were overwritten.',
     E2930: 'Project index unavailable. Check workspace access and local Git/TypeScript installation.',
-    E2931: 'The standalone workflow compiler cannot perform external actions. Select Use my existing code to plan against your typed API, repository or store. No workflow was replaced. Preparing a payload is not equivalent to performing the action.',
+    E2931: 'This action requires native application integration. Standalone generation cannot execute external actions or substitute a payload for delivery. No workflow was replaced.',
     E2920: 'Enter a valid JSON object up to 256 KiB.',
     E2921: 'Input did not match the compiled workflow contract.',
     E2922: 'Select a running or waiting execution belonging to this workflow. Refresh history to confirm its current status.',
@@ -124,4 +124,15 @@ function commandDiagnostic(command, stderr, exitSignal) {
 function commandFailure(command, stderr) {
   return commandDiagnostic(command, stderr).message;
 }
-module.exports = { secretName, cliEnvironment, commandFailure, commandDiagnostic };
+// A standalone refusal is recoverable exactly once, not a license to bypass
+// validation. Native errors propagate unchanged and never trigger another retry.
+async function generateWithRecovery({generate,recover,isCancelled=()=>false}) {
+  try { return {kind:'workflow',completed:await generate()}; }
+  catch(error) {
+    if(error?.code!=='E2931')throw error;
+    if(isCancelled())return {kind:'cancelled'};
+    await recover();
+    return {kind:'native'};
+  }
+}
+module.exports = { secretName, cliEnvironment, commandFailure, commandDiagnostic, generateWithRecovery };
