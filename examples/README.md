@@ -1,5 +1,7 @@
 # Workflow gallery
 
+For the three end-to-end visual, native and browser application journeys, see the [advanced showcases](../README.md#advanced-showcases). This gallery contains the executable standalone policy modules used by showcase 01.
+
 Open the workflow JSON in A8N. These examples use typed field mappings, arithmetic, compound conditions and multiple response paths. Each includes eight acceptance fixtures.
 
 | Workflow | Nodes | Decision paths |

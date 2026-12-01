@@ -38,7 +38,7 @@ Inspect and deliver
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
-  a8n integrate --stdin --yes [--expand-query]               AI plan and typecheck native service integration
+  a8n integrate --stdin --yes [--expand-query] [--partial]               AI plan and typecheck native service integration
   a8n integration preview --stdin           Preview declarative integration plan
   a8n integration persistence-preview --stdin  Review browser-local database/store files
   a8n integration bmi-source-preview --stdin  Review verified BMI application wiring
@@ -85,7 +85,7 @@ n8n sandbox
   a8n n8n diff FILE                         List changed nodes and fields
   a8n n8n merge FILE [--apply --yes]         Preview or apply a three-way merge
   a8n n8n resolve FILE --take local|remote --yes
-  a8n execute FILE --stdin                  Run compiled workflow with a JSON body, locally
+  a8n execute FILE --stdin [--trace]        Run compiled workflow with a JSON body, locally
   a8n n8n executions FILE                   Read recent execution metadata
   a8n n8n execution FILE --id ID             Inspect an execution and node results
   a8n n8n trigger FILE --stdin --yes          Trigger a published static POST webhook

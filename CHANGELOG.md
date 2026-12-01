@@ -2,6 +2,7 @@
 
 ## 0.5.3
 
+- Retain incomplete native integration graphs with actionable missing-contract nodes, dependent-step markers and independently typechecked read-only prefix previews where available. Resolve the contracts and regenerate before apply.
 - Refine the sidebar, composer, node cards and inspector with accessible theme-specific colours.
 - Replay the actual local compiled execution path with directional animation, completion and failure markers; untaken branches remain neutral.
 - Add reviewed five-minute BMI monitoring and a main-page alert for the verified legacy React application. The check runs only while the app is open; existing storage and measurements are preserved.
