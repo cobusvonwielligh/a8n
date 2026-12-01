@@ -1,0 +1,68 @@
+{
+  "version": 2,
+  "target": "hono-handler",
+  "name": "createOrderHandler",
+  "file": "src/orders/create-order.handler.ts",
+  "input": {
+    "file": "src/orders/order.types.ts",
+    "symbol": "CreateOrder"
+  },
+  "output": {
+    "file": "src/orders/order.types.ts",
+    "symbol": "SavedOrder"
+  },
+  "services": [
+    {
+      "name": "pricing",
+      "file": "src/pricing/pricing.service.ts",
+      "symbol": "PricingService"
+    },
+    {
+      "name": "orders",
+      "file": "src/orders/orders.repository.ts",
+      "symbol": "OrdersRepository"
+    }
+  ],
+  "steps": [
+    {
+      "id": "total",
+      "service": "pricing",
+      "method": "quote",
+      "args": [
+        {
+          "ref": "input",
+          "path": [
+            "amount"
+          ]
+        },
+        {
+          "ref": "input",
+          "path": [
+            "couponCode"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "saved",
+      "service": "orders",
+      "method": "save",
+      "args": [
+        {
+          "ref": "input",
+          "path": [
+            "customerId"
+          ]
+        },
+        {
+          "ref": "total",
+          "path": []
+        }
+      ]
+    }
+  ],
+  "returns": {
+    "ref": "saved",
+    "path": []
+  }
+}

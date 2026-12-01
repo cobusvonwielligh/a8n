@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {promptRoute,requireSupportedIntent} from '../src/intent.mjs';
+import {promptRoute,requireSupportedIntent,bmiMonitorIntent} from '../src/intent.mjs';
 import {detectTechnologies,defaultTarget} from '../src/repo-target.mjs';
 import {planNative,previewNative,applyNative,rollbackNative,sourceGraphNative} from '../src/native-integration.mjs';
 import {graphToPlan} from '../src/native-graph.mjs';
@@ -159,4 +159,17 @@ test('native fallback routes model-discovered external requirements without weak
  assert.throws(()=>requireSupportedIntent(prompt),{code:'E2931'});
  const empty=await fixture(t);
  assert.equal(promptRoute(prompt,defaultTarget(),await detectTechnologies(empty)).mode,'native');
+});
+
+test('browser monitoring request takes the native route and never silently drops extra requirements',async t=>{
+ const root=await fixture(t);await put(root,'package.json',JSON.stringify({dependencies:{react:'16.11.0',typescript:'3.5.3'}}));
+ await put(root,'src/types.ts','export interface BmiEntry {id:string;bmi:string;}');
+ const request='create new workflow for updating the bmi info every 5 minutes on a shedule and checks weather you are obese. if you are obese, an alert appear on the main page';
+ assert.equal(bmiMonitorIntent(request),true);
+ assert.equal(bmiMonitorIntent(request+' and send a text message'),false);
+ assert.deepEqual(promptRoute(request,defaultTarget(),await detectTechnologies(root)),{mode:'native',framework:'react',effect:'browser-monitor'});
+ assert.throws(()=>requireSupportedIntent(request),{code:'E2931'});
+ let calls=0;
+ await assert.rejects(planNative({complete:async()=>{calls++;throw Error('unexpected provider call');}},root,request,{requiredFramework:'react',offerPersistence:true}),e=>e.code==='E2940'&&e.details.reason==='browser-monitor-contract-missing');
+ assert.equal(calls,0);
 });

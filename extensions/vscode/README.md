@@ -36,6 +36,14 @@ Detect known technologies from repository metadata, or choose the stack manually
 
 Use Test to exercise a bundled workflow without sending your project. Single role is recommended for the first prompt; team review adds independent generated fixtures and can fail even when connectivity succeeds. The sidebar Send action uses an inline data-sharing disclosure rather than a repeated modal. Review the actual activity events and errors in the composer. Local Prettier is used when available in a trusted project. Advanced tools and project context remain expandable.
 
+## Advanced showcases
+
+[Commerce operations control plane · Typed checkout and fulfillment · Browser application upgrade](https://github.com/cobusvonwielligh/a8n#advanced-showcases). Follow the examples from visual execution through native contract review, missing-binding warnings and reviewed browser persistence. Incomplete integrations remain read-only; resolve the indicated contracts and regenerate before applying.
+
+## v0.5.3 studio and execution replay
+
+Theme-aware prompt, section and node accents; grouped inspector parameters; replay of compiler-observed local execution paths. The verified legacy React BMI application can also receive a reviewed browser-local five-minute BMI check and main-page alert. No background server scheduler or general component editing is implied.
+
 ## v0.5.2 model output recovery
 
 Native integration retries truncated model output automatically with a compact plan and increased output budget. If the provider rejects the budget, A8N retries with its defaults. Existing project evidence and explicit review are preserved.

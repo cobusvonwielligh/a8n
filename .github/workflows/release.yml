@@ -101,4 +101,21 @@ jobs:
           set -euo pipefail
           npm view @vscode/vsce@4.1.1 version --registry=https://registry.npmjs.org
           npx --yes --registry=https://registry.npmjs.org --package @vscode/vsce@4.1.1 vsce publish --help | grep -- --oidc
-          npx --yes --registry=https://registry.npmjs.org --package @vscode/vsce@4.1.1 vsce publish --oidc --packagePath release/a8n.vsix
+          # Marketplace versions are immutable. Treat only an exact duplicate
+          # of the verified package identity as an already-published version.
+          # Never claim the existing Marketplace bytes match this CI artifact.
+          version="$(python -c 'import json,zipfile; print(json.loads(zipfile.ZipFile("release/a8n.vsix").read("extension/package.json"))["version"])')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          if npx --yes --registry=https://registry.npmjs.org --package @vscode/vsce@4.1.1 vsce publish --oidc --packagePath release/a8n.vsix >"$log" 2>&1; then
+            cat "$log"
+          else
+            status=$?
+            cat "$log"
+            if grep -Fxq "a8nexus-dev.a8nexus-workflow-studio v$version already exists." "$log" || grep -Fxq " ERROR  a8nexus-dev.a8nexus-workflow-studio v$version already exists." "$log"; then
+              echo "::notice::Marketplace v$version already exists. No package replaced; existing package bytes were not verified."
+            else
+              exit "$status"
+            fi
+          fi

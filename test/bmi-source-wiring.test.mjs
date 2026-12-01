@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
-import {emitBmiSnapshotWorkflow,rewriteBmiSources} from '../src/bmi-source-wiring.mjs';
+import {emitBmiSnapshotWorkflow,rewriteBmiSources,emitBmiMonitor,rewriteBmiMonitor} from '../src/bmi-source-wiring.mjs';
 
 const code=ts.transpileModule(emitBmiSnapshotWorkflow(),{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext},reportDiagnostics:true});
 const workflow=await import('data:text/javascript;base64,'+Buffer.from(code.outputText).toString('base64'));
@@ -33,4 +33,21 @@ test('BMI migration rejects corrupt or duplicate data without guessing or mutati
  assert.throws(()=>workflow.readBmiLegacy({getItem:()=>{throw Error('storage denied');}}),/storage denied/);
  assert.deepEqual(workflow.readBmiLegacy({getItem:()=>null}),[workflow.EMPTY_BMI_SNAPSHOT]);
  assert.throws(()=>workflow.decodeBmiSnapshot({id:'wrong',entries:[],undo:null}));
+});
+
+test('BMI monitor reads actual latest measurements and uses a cleaned-up five-minute timer',async()=>{
+ const compiled=ts.transpileModule(emitBmiMonitor(),{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext},reportDiagnostics:true});
+ assert.deepEqual(compiled.diagnostics,[]);
+ const runtime=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputText).toString('base64'));
+ assert.equal(runtime.latestBmi([]),null);
+ assert.equal(runtime.latestBmi([{...entry('x'),height:'0'}]),null);
+ assert.equal(runtime.latestBmi([{...entry('x'),weight:'120',height:'200'}]),30);
+ assert.equal(runtime.latestBmi([entry('x'),{...entry('y'),weight:'100',height:'200'}]),25);
+ let tick,cleared;const prior=globalThis.window;
+ globalThis.window={setInterval(fn,ms){assert.equal(ms,300000);tick=fn;return 17;},clearInterval(id){cleared=id;}};
+ try{
+  const readings=[],stop=runtime.startBmiMonitor([{...entry('x'),weight:'120',height:'200'}],v=>readings.push(v));
+  assert.deepEqual(readings,[30]);tick();assert.deepEqual(readings,[30,30]);stop();assert.equal(cleared,17);
+ }finally{if(prior===undefined)delete globalThis.window;else globalThis.window=prior;}
+ assert.throws(()=>rewriteBmiMonitor('const App = () => null;'),{code:'E2941'});
 });

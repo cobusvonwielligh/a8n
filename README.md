@@ -19,6 +19,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#advanced-showcases">Showcases</a> ·
   <a href="#examples">Examples</a> ·
   <a href="#documentation">Docs</a> ·
   <a href="https://github.com/cobusvonwielligh/a8n/issues">Issues</a>
@@ -34,7 +35,7 @@
 
 Design visual workflows in VS Code, compile them to standalone JavaScript or TypeScript, or plan typed orchestration around existing repository contracts. No n8n server is needed for standalone execution.
 
-**Current source version:** v0.5.2 · Check Releases for published packages. See [supported capabilities](docs/STATUS.md), [release scope](docs/RELEASE-0.5.0-SCOPE.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
+**Current source version:** v0.5.3 · Check Releases for published packages. See [supported capabilities](docs/STATUS.md), [release scope](docs/RELEASE-0.5.0-SCOPE.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
 
 ## Install
 
@@ -138,3 +139,153 @@ Select a workflow JSON in A8N, then open the canvas. Each example has eight acce
 </details>
 
 A8N is experimental. Native compilation supports the documented node subset only. Review workflow data before sending it to an AI provider; use dedicated n8n sandboxes. MIT license; n8n is separately licensed.
+
+---
+
+## Advanced showcases
+
+Three end-to-end journeys, from visual decision engines to existing application contracts and reviewed source integration. Open the linked fixtures in a disposable workspace; no production services are required.
+
+### 01 · Commerce operations control plane
+
+`VISUAL GRAPH` · `DETERMINISTIC JS/TS` · `LOCAL + n8n`
+
+<p align="center"><img src="docs/assets/examples/inventory-allocation.svg" width="840" alt="Inventory allocation with four decision paths"></p>
+
+Validate stock, calculate reservations and replenishment, triage operational incidents, and enforce purchasing policy. The three decision modules contain **48 nodes, 14 response paths and 24 acceptance fixtures**. Each is independently executable, not an automatically connected production system.
+
+| Module | Responsibilities |
+| --- | --- |
+| [Inventory](examples/inventory-allocation/workflow.json) | Available stock, reservation checks, backorder, reorder |
+| [Incident response](examples/incident-triage/workflow.json) | Compound boolean conditions, priority and SLA arithmetic |
+| [Procurement](examples/purchase-approval/workflow.json) | Integer-cent costing, budget, segregation of duties |
+
+```sh
+a8n workspace select examples/inventory-allocation/workflow.json
+a8n check examples/inventory-allocation/workflow.json
+a8n build examples/inventory-allocation/workflow.json --out generated/inventory
+a8n verify examples/inventory-allocation/workflow.json --fixtures examples/inventory-allocation/fixtures.json
+```
+
+<details>
+<summary>Explore the complete visual, AI and execution journey</summary>
+
+- In VS Code, edit typed fields and expressions, inspect node parameters, connect ports, reposition nodes, review the diff and undo changes. Run with the fixture body; follow the recorded execution arrows and replay the path. Untaken branches remain neutral.
+- Change the output target to a supported JS/TS adapter; see the [framework matrix and host responsibilities](docs/STATUS.md). Use explicit input contracts ([example](examples/contextual/contract.json)), source maps, protected output directories and optional project formatting.
+- With a configured provider, use Build a workflow or five-/ten-role review. Inspect relevant repository evidence and system instructions first; generated fixtures and review are additional checks, not proof of correctness. Generation supports cancellation and bounded repair.
+- For a dedicated n8n sandbox, push or adopt an inactive draft, open the full editor, pull, inspect differences and reconcile conflicts. Explicitly publish the reviewed static webhook before triggering; inspect recorded runs and request stop when supported. No n8n dependency for local compilation.
+
+```sh
+node --test test/example-workflows.test.mjs test/execution.test.mjs
+```
+
+Reference parity is established separately for the [discount and control-flow fixtures](docs/PROOF.md), not claimed for these three policies. Decisions do not reserve real stock, dispatch incidents or authorize payments.
+
+</details>
+
+### 02 · Typed checkout and fulfillment
+
+`REPOSITORY CONTEXT` · `NATIVE ORCHESTRATION` · `REVIEW + RECOVERY`
+
+```mermaid
+flowchart LR
+    A[Typed order input] --> B[Existing pricing.quote]
+    B --> C[Existing orders.save]
+    C --> D[Typed order receipt]
+    B -. missing contract .-> E[! Connection required]
+    C -. missing contract .-> E
+    E --> F[Review and reconnect]
+    F -. regenerate .-> A
+    classDef warning fill:#4b3921,stroke:#d5b477,color:#fff
+    class E,F warning
+```
+
+Reuse the application's real price and repository contracts instead of creating parallel business logic. A8N retrieves declarations, verifies arguments and return types, emits the native handler and produces a reviewed patch. A missing repository now yields a read-only incomplete graph with warning nodes and, where independently verified, a typechecked prefix preview.
+
+**Prompt:** Use my existing order contracts to quote the requested amount and coupon, save the order through the repository, and return the saved order.
+
+[Open the complete native plan](examples/showcases/checkout.hono.plan.json) · [Hono fixture](fixtures/native-hono-real) · [Next.js fixture](fixtures/native-next-real)
+
+<details>
+<summary>Try the native integration lifecycle</summary>
+
+```sh
+node --test test/native-integration.test.mjs test/native-frontend.test.mjs test/native-bmi-project.test.mjs
+```
+
+These isolated tests build temporary Git projects, verify existing bindings, check call ordering and failure behavior, exercise source-to-graph recovery and roll back reviewed changes. The new partial-mode tests retain missing contracts without applying files.
+
+To try the linked Hono plan manually, copy the fixture into a disposable directory, initialize Git, install its pinned dependencies, and pipe the linked JSON plan to `a8n integration preview --stdin` from that directory. Review the complete files, typecheck and revision before explicit Apply. Use `a8n integrate --stdin --yes --partial` for AI planning with a configured provider.
+
+For the full pinned Hono and Next.js HTTP proofs (network dependency installation required):
+
+```sh
+A8N_REAL_RUNTIME=1 node --test test/native-web-real-runtime.test.mjs
+```
+
+Use the graph editor for verified native calls, guards and data ports. Native integrations support reviewed updates, source recovery, conflict checks and rollback. Express, Fastify, Hono, Next.js, NestJS, React, Vue, Svelte and framework-neutral functions have target-specific constraints; checked JavaScript/JSDoc is supported where documented. The application supplies service instances and actual HTTP registration. Fixture repository effects are simulated.
+
+The incomplete graph cannot be executed or applied. Connect the indicated typed contract and regenerate from the retained prompt; a checked prefix is a review artifact, not a successful fulfillment.
+
+</details>
+
+### 03 · Browser application upgrade
+
+`LOCAL DATABASE` · `FRONTEND STATE` · `REVIEWED SOURCE WIRING`
+
+```mermaid
+flowchart LR
+    A[Existing BMI form] --> B[Validate existing record]
+    B --> C[Calculate BMI]
+    C --> D[IndexedDB snapshot]
+    D --> E[Observable state and chart]
+    E --> F[Delete and undo]
+    G[Latest entered measurements] --> H[Five-minute page timer]
+    H --> I[Main-page screening alert]
+    classDef local fill:#163b31,stroke:#00a877,color:#fff
+    class D,E,H local
+```
+
+The verified legacy React BMI application demonstrates two separate reviewed changes: replace legacy browser storage with atomic IndexedDB snapshots and state bindings, **or** add a five-minute monitor and main-page alert while preserving the current storage. Each targets the original pinned source revision; do not apply both independently generated patches to the same modified source.
+
+[Original application and revision](docs/BMI-SOURCE-WIRING.md) · [Persistence architecture](docs/LOCAL-PERSISTENCE.md)
+
+<details>
+<summary>Try reviewed persistence, migration and scheduling</summary>
+
+From the exact original app checkout with its pinned dependencies installed, preview one of these complete plans:
+
+```sh
+echo '{"version":1,"kind":"bmi-react-local"}' | a8n integration bmi-source-preview --stdin
+echo '{"version":1,"kind":"bmi-react-monitor"}' | a8n integration bmi-source-preview --stdin
+```
+
+Review before applying. The first proposal connects the form, persistent ordered records, chart and undo. Migration runs only when the app opens against an uninitialized database; legacy bytes are retained. Transactions publish committed snapshots, reject conflicts and allow reload. The second proposal recalculates the latest entered measurements immediately and every five minutes while the page is mounted, cleans up its timer and shows an adult BMI screening alert at 30 or above. It is not a diagnosis or a background server scheduler.
+
+For other projects, use a reviewed create-only IndexedDB scaffold with an existing indexed anchor. Select React, Vue or Svelte bindings in TS or JS as supported; supply a domain decoder and connect existing call sites. No remote database or cross-tab synchronization is invented.
+
+```sh
+node --test test/bmi-source-wiring.test.mjs test/native-bmi-project.test.mjs
+```
+
+The original-app [proof script](scripts/proof-bmi-source-wiring.mjs) separately checks the pinned compiler, production build, browser journey and source rollback. It requires an isolated original checkout, installed dependencies and Playwright Chromium. Rollback restores reviewed source bytes; it does not erase browser records.
+
+</details>
+
+<details>
+<summary>Capability coverage across all three showcases</summary>
+
+| Capability family | 01 | 02 | 03 |
+| --- | :---: | :---: | :---: |
+| Visual node editing, expressions, local run, path replay | ✓ | | |
+| Standalone compiler, typed adapters, output protection | ✓ | | |
+| Context detection, provider setup, prompt history, AI review | ✓ | ✓ | |
+| n8n synchronization, reference verification, remote run inspection | ✓ | | |
+| Typed service orchestration, native graph, partial contract recovery | | ✓ | ✓ |
+| Reviewed patches, source synchronization, rollback | | ✓ | ✓ |
+| Browser persistence, observable state, migration and conflict handling | | | ✓ |
+| Bounded automatic application wiring and page lifecycle | | | ✓ |
+
+The table maps capability families to the journey that demonstrates them; it is not a claim that every combination of provider, framework or n8n node is supported or tested. See [capabilities](docs/STATUS.md) and [verification](docs/PROOF.md) for exact boundaries.
+
+</details>

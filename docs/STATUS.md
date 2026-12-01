@@ -2,7 +2,7 @@
 
 ## Current release and development candidate
 
-Source version: **v0.5.0**. Check [Releases](https://github.com/cobusvonwielligh/a8n/releases) for publication status. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
+Source candidate version: **v0.5.3**. Check [Releases](https://github.com/cobusvonwielligh/a8n/releases) for publication status. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
 
 Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The owner prioritizes a complete extension-first journey and bounded, fully verified capabilities over new feature breadth. PRs #95 and #96 are integrated. Baseline `217b0be4b63934ec0e951946bc89d1fdb545bf23` passed all nine jobs in [CI 46502251851](https://github.com/cobusvonwielligh/a8n/actions/runs/46502251851). This is exact-commit evidence, not release approval.
 
@@ -17,6 +17,13 @@ Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The
 | AI | Optional configured provider, contextual planner and role-based review | No universal provider/model compatibility or guaranteed correctness |
 
 **Evidence:** previous combined head `66201bd` passed both complete CI pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474256953), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474240569)). Linux Node 24: 474 tests, 467 passed, 0 failed, 7 skipped. Vue/Svelte head `ba1587f` passed both pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474648430), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474625840)); Linux Node 24: 472 tests, 465 passed, 0 failed, 7 skipped. These counts are separate suites, not additive unique tests. Combined integration and documentation changes require fresh exact-head verification. A successful job is not proof that optional gated tests ran; report skips and scope separately.
+
+## v0.5.3 candidate additions
+
+- Theme-aware studio accents and compiler-observed local path replay were merged through PR #121 after its nine CI jobs passed. Local per-node payloads are not captured.
+- PR #122 adds opt-in CLI partial planning (`--partial`, enabled in the extension): read-only missing-binding graphs, downstream dependency markers and independently typechecked straight-line prefix previews where available. Incomplete plans cannot be applied or executed.
+- The exact original BMI source supports a separate reviewed browser monitor proposal alongside the existing persistence adapter. No general scheduler or arbitrary source wiring is implied.
+- [Advanced showcases](../README.md#advanced-showcases) map the capability families to runnable fixtures. The latest combined candidate requires fresh verification; historical reports below do not prove the latest head.
 
 ## Remaining acceptance coverage
 
