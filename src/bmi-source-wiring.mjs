@@ -14,6 +14,7 @@ import {safeTarget,unifiedDiff,writePatch,withNativeLock,pendingPatches} from '.
 const APP='src/components/App/App.tsx';
 const FORM='src/components/BmiForm/BmiForm.tsx';
 const WORKFLOW='src/components/App/a8n-bmi-workflow.ts';
+const MONITOR='src/components/App/a8n-bmi-monitor.ts';
 const evidence=Object.freeze({
  [APP]:'a407a6704f132d3377d2b5a4f4c9fa15322e3fc2',
  [FORM]:'cb188856df7988c324dd106b304e0c766f1fa76f',
@@ -101,6 +102,40 @@ export function rewriteBmiSources(app,form){
  };
 }
 
+// The verified React application already owns the measurements. Recompute
+// the latest entered reading only; do not invent changes or a background job.
+export function emitBmiMonitor(){
+ return `import { BmiEntry } from '../../types';
+
+export const BMI_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+export function latestBmi(entries: ReadonlyArray<BmiEntry>): number | null {
+  const entry = entries[entries.length - 1];
+  if (!entry || !entry.weight.trim() || !entry.height.trim()) return null;
+  const weight = Number(entry.weight), height = Number(entry.height) / 100;
+  if (!Number.isFinite(weight) || !Number.isFinite(height) || weight <= 0 || height <= 0) return null;
+  const bmi = weight / (height * height);
+  return Number.isFinite(bmi) ? bmi : null;
+}
+
+export function startBmiMonitor(entries: ReadonlyArray<BmiEntry>, report: (value: number | null) => void): () => void {
+  const check = () => report(latestBmi(entries));
+  check();
+  const timer = window.setInterval(check, BMI_CHECK_INTERVAL_MS);
+  return () => window.clearInterval(timer);
+}
+`;
+}
+export function rewriteBmiMonitor(app){
+ return editFile(APP,app,(sf,replace,insert)=>{
+  const typeImport=one(sf,n=>ts.isImportDeclaration(n)&&n.moduleSpecifier.text==='../../types');
+  insert(typeImport.end,"\nimport { startBmiMonitor } from './a8n-bmi-monitor';");
+  const state=one(sf,n=>ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>ts.isArrayBindingPattern(d.name)&&d.name.elements[0]?.name?.text==='state'));
+  insert(state.end,'\n  const [monitoredBmi, setMonitoredBmi] = useState<number | null>(null);\n  useEffect(() => startBmiMonitor(state, setMonitoredBmi), [state]);');
+  const form=one(sf,n=>ts.isJsxSelfClosingElement(n)&&n.tagName.getText(sf)==='BmiForm');
+  insert(form.end,"\n          {monitoredBmi !== null && (\n            <div className='card-panel' role={monitoredBmi >= 30 ? 'alert' : 'status'}>\n              Latest BMI: {monitoredBmi.toFixed(2)}\n              {monitoredBmi >= 30 && <strong> — BMI is in the adult obesity screening range. BMI alone is not a diagnosis.</strong>}\n            </div>\n          )}");
+ });
+}
+
 // One record envelope keeps entries and persistent undo in the same atomic
 // database transaction. Pure operations retain the app's original BMI math,
 // seven-entry behavior and repeated undo semantics.
@@ -182,8 +217,8 @@ export async function bmiSourceWiringAvailable(root,index,{signal}={}){
 }
 function normalize(request){
  keys(request,['version','kind'],'BMI source wiring');
- invariant(request.version===1&&request.kind==='bmi-react-local','E2941','Explicitly select the verified BMI browser-local source wiring');
- return {version:1,kind:'bmi-react-local'};
+ invariant(request.version===1&&['bmi-react-local','bmi-react-monitor'].includes(request.kind),'E2941','Explicitly select a verified BMI browser-local integration');
+ return {version:1,kind:request.kind};
 }
 async function inspect(root,request,{signal}={}){
  signal?.throwIfAborted();
@@ -196,6 +231,16 @@ async function inspect(root,request,{signal}={}){
   const before=await readFile(await safeTarget(root,path,{exists:true}),'utf8');
   invariant(hash(before)===indexed.hash,'E2943','BMI source changed during preview',{file:path});
   exact(path,before);originals.set(path,before);
+ }
+ if(plan.kind==='bmi-react-monitor'){
+  const after=rewriteBmiMonitor(originals.get(APP)),source=emitBmiMonitor();
+  await safeTarget(root,MONITOR,{exists:false});
+  const before=originals.get(APP),files=[{path:MONITOR,status:'new',role:'workflow',after:source,hash:{after:hash(source)},diff:unifiedDiff(MONITOR,null,source)},{path:APP,status:'modified',role:'application',before,after,hash:{before:hash(before),after:hash(after)},diff:unifiedDiff(APP,before,after)}];
+  invariant(!(await pendingPatches(root)).some(p=>p.files.some(f=>files.some(x=>x.path===f.path))),'E2943','Recover interrupted application changes before previewing again');
+  const config=loadConfig(root,{files:index.files.map(f=>f.path)}),overlays=new Map(files.map(f=>[resolve(root,f.path),f.after]));
+  const verification=projectDiagnostics(createProject(root,overlays,{config}),root),revision=hash({root,plan,files:files.map(f=>[f.path,f.hash]),config:config.configText});
+  signal?.throwIfAborted();
+  return {plan,files,revision,verification,semantics:{kind:'browser-monitor',scope:'mounted-page',intervalMs:300000,remote:false},review:['Recalculate the latest entered BMI immediately and every five minutes while the page is mounted','Refresh when recorded entries change; clean up the previous timer','Display a main-page alert at BMI >= 30 (adult screening range)','Preserve existing chart, entries, delete/undo and storage; no new measurements or background service']};
  }
  const scaffold=await previewPersistenceScaffold(root,{version:1,kind:'indexeddb',anchor:APP,language:'typescript',namespace:'bmi-calculator',collection:'bmi-history-v1',binding:'react'},{signal});
  const edited=rewriteBmiSources(originals.get(APP),originals.get(FORM));

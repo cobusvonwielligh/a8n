@@ -203,7 +203,7 @@ function activate(context) {
     integrationFiles(preview);nativePreview={...preview,prompt:draft};
     if(!preview.verification.passed){result('Native integration failed typechecking · '+preview.verification.total+' diagnostics. No files changed.');return;}
     recordProgress('Native integration passed project typechecking.');
-    result(preview.kind==='bmi-source-wiring'?'Browser-local database and BMI application wiring. Review all changes before applying; no hosted database.':preview.kind==='persistence-scaffold'?'Browser-local database/store proposal. Review and approve the scaffold only; existing application code is not wired.':'Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
+    result(preview.plan?.kind==='bmi-react-monitor'?'Five-minute BMI monitoring and main-page alert. Review and apply the two source changes; the timer runs only while the app is open.':preview.kind==='bmi-source-wiring'?'Browser-local database and BMI application wiring. Review all changes before applying; no hosted database.':preview.kind==='persistence-scaffold'?'Browser-local database/store proposal. Review and approve the scaffold only; existing application code is not wired.':'Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
     if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus');
   }
   async function nativeCanvas(){

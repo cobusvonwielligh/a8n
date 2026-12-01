@@ -10,8 +10,16 @@ const effects=[
  ['queue',/\b(?:enqueue|publish|schedule|dispatch|add|send)\b[^.!?\n]{0,55}\b(?:job queue|queue|bullmq|job)\b/i],
  ['network',/\b(?:call|invoke|fetch|request)\b[\s\S]{0,65}\b(?:external api|third.party api|http endpoint|web service|axios)\b/i]
 ];
+// Recognize only the bounded, fully implemented monitoring request. Extra
+// requirements fall through to normal planning rather than being discarded.
+export function bmiMonitorIntent(prompt){
+ const text=String(prompt??'').trim().toLowerCase().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
+ return /^(?:create (?:a |new |a new )?workflow for )?(?:updating|update) (?:the )?bmi (?:info|information) every 5 minutes(?: on a (?:schedule|shedule))? and (?:checks?|checking) (?:whether|weather) you are obese[,.]? (?:if you are obese,? (?:an )?alert (?:appear|appears|should appear) on the main page|and show an alert on the main page)$/.test(text) ||
+  text==='check the latest bmi every 5 minutes and show an obesity alert on the main page';
+}
 export function externalEffect(prompt){
  const text=String(prompt??'');
+ if(bmiMonitorIntent(text))return 'browser-monitor';
  // Permit explicitly payload-only tasks without suggesting that they send anything.
  if(/\b(?:only|just)\s+(?:prepare|validate|format|construct|build|return)\b/i.test(text)&&!/\b(?:then|and)\s+(?:send|deliver|charge|persist|call|dispatch|save|store|write|update|insert|delete|enqueue|publish|set)\b/i.test(text))return;
  return effects.find(([,pattern])=>pattern.test(text))?.[0];

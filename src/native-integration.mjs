@@ -25,7 +25,7 @@ import { nativeSpecPlacement, nativeStructureContext } from './context-conventio
 import { workflowPlacement } from './workflow-placement.mjs';
 import { previewPersistenceScaffold } from './persistence-scaffold.mjs';
 import { bmiSourceWiringAvailable, previewBmiSourceWiring } from './bmi-source-wiring.mjs';
-import { externalEffect } from './intent.mjs';
+import { externalEffect,bmiMonitorIntent } from './intent.mjs';
 const id=s=>typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9_]{0,70}$/.test(s)&&!['constructor','prototype','__proto__','default','services','return','await','class','let','var','const','function','new','import','export','this'].includes(s);
 const fileName=s=>typeof s==='string'&&/^[A-Za-z0-9_@./()-]+\.ts$/.test(s)&&!s.startsWith('/')&&!s.split('/').some(x=>!x||x==='..'||x.startsWith('.'))&&!/\.d\.ts$/.test(s);
 const modulePath=(from,to)=>{let p=relative(dirname(from),to).split(sep).join('/').replace(/\.ts$/,'.js');return p.startsWith('.')?p:'./'+p;};
@@ -253,7 +253,14 @@ export async function planNative(provider,root,prompt,{signal,onProgress=()=>{},
   if(targetForFramework==='function'&&tech)project.guidance.push(tech.label+': only framework-neutral typed service orchestration is supported; no dedicated adapter or component is generated.');
  }
  if(javascript){project.language='javascript';project.availableTargets=project.availableTargets.filter(t=>t!=='nestjs-provider');if(project.preferredTarget==='nestjs-provider')project.preferredTarget='function';}
- const index=await indexProject(root);let context=expand&&retrieve===retrieveProject?await retrieveProjectExpanded(index,prompt,{provider,signal}):retrieve(index,prompt);
+ const index=await indexProject(root);
+ if(bmiMonitorIntent(prompt)&&!javascript&&framework==='react'){
+  invariant(await bmiSourceWiringAvailable(root,index,{signal}),'E2940','The browser monitoring adapter requires the verified BMI application source',{reason:'browser-monitor-contract-missing'});
+  onProgress('Preparing reviewed five-minute BMI monitor from verified application source');
+  const preview=await previewBmiSourceWiring(root,{version:1,kind:'bmi-react-monitor'},{signal});
+  return {...preview,kind:'bmi-source-wiring'};
+ }
+ let context=expand&&retrieve===retrieveProject?await retrieveProjectExpanded(index,prompt,{provider,signal}):retrieve(index,prompt);
  const expansion=context.expansion?.terms?.length?{expansion:context.expansion.terms,lexicon:false}:{};
  invariant(context.items.length,'E2940','No relevant indexed symbols',{reason:'missing-native-contracts'});
  onProgress('Planning native integration using '+context.items.length+' relevant files');
