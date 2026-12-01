@@ -59,6 +59,10 @@ def exercise_prompt(page, sidebar, workspace):
                 output = {"unsupported": True}
             elif native:
                 plan = {"version":1,"name":"sendWhatsApp","file":"src/send.workflow.ts","input":{"file":"src/input.ts","symbol":"SendInput"},"services":[{"name":"whatsapp","file":"src/whatsapp.service.ts","symbol":"WhatsAppService"}],"steps":[{"id":"sent","service":"whatsapp","method":"sendMessage","args":[{"ref":"input","path":["phoneNumber"]},{"ref":"input","path":["text"]}]}],"returns":{"ref":"sent","path":[]}}
+                if requirements == "Orchestrate WhatsApp via SendInput":
+                    # The recovered planner is explicitly routed to the
+                    # repository's verified framework-neutral v2 target.
+                    plan.update({"version": 2, "target": "function", "output": {"file": "src/input.ts", "symbol": "SendResult"}})
                 output = plan
             else:
                 output = candidate
@@ -1117,7 +1121,7 @@ def main():
         workspace.mkdir()
         subprocess.run(['git','init','-q',str(workspace)],check=True)
         (workspace / 'src').mkdir()
-        (workspace / 'src/input.ts').write_text('export interface SendInput { phoneNumber: string; text: string; }')
+        (workspace / 'src/input.ts').write_text('export interface SendInput { phoneNumber: string; text: string; }\nexport interface SendResult { id: string; }')
         (workspace / 'src/whatsapp.service.ts').write_text('export class WhatsAppService { async sendMessage(phoneNumber:string,text:string):Promise<{id:string}>{return {id:phoneNumber+text};} }')
         (workspace / 'src/orders.store.ts').write_text('import { defineStore } from "pinia"; export const useOrders = defineStore("orders", { actions: { completeOrder() {} } });')
         (workspace / 'tsconfig.json').write_text(json.dumps({'compilerOptions':{'strict':True,'target':'ES2022','module':'NodeNext','moduleResolution':'NodeNext'},'include':['src/**/*.ts'],'exclude':['src/orders.store.ts']}))
