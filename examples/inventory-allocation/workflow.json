@@ -1,0 +1,707 @@
+{
+  "name": "A8N Inventory allocation and replenishment",
+  "nodes": [
+    {
+      "id": "a8000001-0000-4000-8000-000000000001",
+      "name": "Receive request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        383
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "a8n-inventory-allocation",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "a8000001-0000-4000-8000-000000000002"
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000003",
+      "name": "Read typed request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        383
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000004",
+              "name": "quantity",
+              "type": "number",
+              "value": "={{ $json.body.quantity }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000005",
+              "name": "onHand",
+              "type": "number",
+              "value": "={{ $json.body.onHand }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000006",
+              "name": "reserved",
+              "type": "number",
+              "value": "={{ $json.body.reserved }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000007",
+              "name": "reorderPoint",
+              "type": "number",
+              "value": "={{ $json.body.reorderPoint }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000008",
+      "name": "Valid unit counts",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        383
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000009",
+              "leftValue": "={{ $json.quantity }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000010",
+              "leftValue": "={{ $json.quantity }}",
+              "rightValue": 1000000,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000011",
+              "leftValue": "={{ $json.quantity % 1 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000012",
+              "leftValue": "={{ $json.onHand }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000013",
+              "leftValue": "={{ $json.onHand }}",
+              "rightValue": 1000000,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000014",
+              "leftValue": "={{ $json.onHand % 1 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000015",
+              "leftValue": "={{ $json.reserved }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000016",
+              "leftValue": "={{ $json.reserved }}",
+              "rightValue": 1000000,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000017",
+              "leftValue": "={{ $json.reserved % 1 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000018",
+              "leftValue": "={{ $json.reorderPoint }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000019",
+              "leftValue": "={{ $json.reorderPoint }}",
+              "rightValue": 1000000,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000020",
+              "leftValue": "={{ $json.reorderPoint % 1 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000021",
+              "leftValue": "={{ $json.reserved }}",
+              "rightValue": "={{ $json.onHand }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000022",
+      "name": "Compute available stock",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        780,
+        225
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000023",
+              "name": "quantity",
+              "type": "number",
+              "value": "={{ $json.quantity }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000024",
+              "name": "available",
+              "type": "number",
+              "value": "={{ $json.onHand - $json.reserved }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000025",
+              "name": "reorderPoint",
+              "type": "number",
+              "value": "={{ $json.reorderPoint }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000026",
+      "name": "Enough available stock",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        225
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000027",
+              "leftValue": "={{ $json.quantity }}",
+              "rightValue": "={{ $json.available }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000028",
+      "name": "Plan allocation",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1300,
+        90
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000029",
+              "name": "allocated",
+              "type": "number",
+              "value": "={{ $json.quantity }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000030",
+              "name": "remaining",
+              "type": "number",
+              "value": "={{ $json.available - $json.quantity }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000031",
+              "name": "reorderPoint",
+              "type": "number",
+              "value": "={{ $json.reorderPoint }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000032",
+      "name": "Reorder threshold reached",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        90
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000033",
+              "leftValue": "={{ $json.remaining }}",
+              "rightValue": "={{ $json.reorderPoint }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000034",
+      "name": "Recommend replenishment",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1820,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000035",
+              "name": "decision",
+              "type": "string",
+              "value": "allocate-and-reorder"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000036",
+              "name": "allocated",
+              "type": "number",
+              "value": "={{ $json.allocated }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000037",
+              "name": "remaining",
+              "type": "number",
+              "value": "={{ $json.remaining }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000038",
+              "name": "reorderPoint",
+              "type": "number",
+              "value": "={{ $json.reorderPoint }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000039",
+      "name": "Return Recommend replenishment",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2080,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000040",
+      "name": "Recommend allocation",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1820,
+        180
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000041",
+              "name": "decision",
+              "type": "string",
+              "value": "allocate"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000042",
+              "name": "allocated",
+              "type": "number",
+              "value": "={{ $json.allocated }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000043",
+              "name": "remaining",
+              "type": "number",
+              "value": "={{ $json.remaining }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000044",
+              "name": "reorderPoint",
+              "type": "number",
+              "value": "={{ $json.reorderPoint }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000045",
+      "name": "Return Recommend allocation",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2080,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000046",
+      "name": "Recommend backorder",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1300,
+        360
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000047",
+              "name": "decision",
+              "type": "string",
+              "value": "backorder"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000048",
+              "name": "requested",
+              "type": "number",
+              "value": "={{ $json.quantity }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000049",
+              "name": "available",
+              "type": "number",
+              "value": "={{ $json.available }}"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000050",
+              "name": "shortfall",
+              "type": "number",
+              "value": "={{ $json.quantity - $json.available }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000051",
+      "name": "Return Recommend backorder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1560,
+        360
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000052",
+      "name": "Reject invalid inventory",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        780,
+        540
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000001-0000-4000-8000-000000000053",
+              "name": "decision",
+              "type": "string",
+              "value": "invalid"
+            },
+            {
+              "id": "a8000001-0000-4000-8000-000000000054",
+              "name": "reason",
+              "type": "string",
+              "value": "invalid-unit-counts"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000001-0000-4000-8000-000000000055",
+      "name": "Return Reject invalid inventory",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1040,
+        540
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Recommend replenishment": {
+      "main": [
+        [
+          {
+            "node": "Return Recommend replenishment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recommend allocation": {
+      "main": [
+        [
+          {
+            "node": "Return Recommend allocation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reorder threshold reached": {
+      "main": [
+        [
+          {
+            "node": "Recommend replenishment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Recommend allocation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan allocation": {
+      "main": [
+        [
+          {
+            "node": "Reorder threshold reached",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recommend backorder": {
+      "main": [
+        [
+          {
+            "node": "Return Recommend backorder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enough available stock": {
+      "main": [
+        [
+          {
+            "node": "Plan allocation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Recommend backorder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute available stock": {
+      "main": [
+        [
+          {
+            "node": "Enough available stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject invalid inventory": {
+      "main": [
+        [
+          {
+            "node": "Return Reject invalid inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid unit counts": {
+      "main": [
+        [
+          {
+            "node": "Compute available stock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject invalid inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read typed request": {
+      "main": [
+        [
+          {
+            "node": "Valid unit counts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive request": {
+      "main": [
+        [
+          {
+            "node": "Read typed request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

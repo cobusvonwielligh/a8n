@@ -19,8 +19,17 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#examples">Examples</a> ·
   <a href="#documentation">Docs</a> ·
   <a href="https://github.com/cobusvonwielligh/a8n/issues">Issues</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/workflow-light.svg">
+    <img src="docs/assets/workflow-dark.svg" width="840" alt="Prompt, visual graph, native JavaScript or TypeScript">
+  </picture>
 </p>
 
 Design visual workflows in VS Code, compile them to standalone JavaScript or TypeScript, or plan typed orchestration around existing repository contracts. No n8n server is needed for standalone execution.
@@ -95,6 +104,18 @@ flowchart LR
     H --> I[Review and approve]
 ```
 
+
+## Examples
+
+| Workflow | Policy |
+| --- | --- |
+| [Inventory allocation](examples/README.md#inventory-allocation) | Reservations, stock availability, replenishment |
+| [Incident triage](examples/README.md#incident-triage) | Severity, escalation, SLA deadlines |
+| [Purchase approval](examples/README.md#purchase-approval) | Budget, vendor checks, separation of duties |
+
+Select a workflow JSON in A8N, then open the canvas. Each example has eight acceptance fixtures. The workflows return decisions; application services own the actual stock, incident and purchase operations.
+
+[Browse examples, diagrams and test commands](examples/README.md).
 
 ## Documentation
 

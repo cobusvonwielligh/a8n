@@ -1,0 +1,753 @@
+{
+  "name": "A8N Incident triage and SLA routing",
+  "nodes": [
+    {
+      "id": "a8000002-0000-4000-8000-000000000001",
+      "name": "Receive request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        439
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "a8n-incident-triage",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "a8000002-0000-4000-8000-000000000002"
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000003",
+      "name": "Read typed request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        439
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000004",
+              "name": "affectedUsers",
+              "type": "number",
+              "value": "={{ $json.body.affectedUsers }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000005",
+              "name": "elapsedMinutes",
+              "type": "number",
+              "value": "={{ $json.body.elapsedMinutes }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000006",
+              "name": "outage",
+              "type": "boolean",
+              "value": "={{ $json.body.outage }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000007",
+              "name": "securitySignal",
+              "type": "boolean",
+              "value": "={{ $json.body.securitySignal }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000008",
+              "name": "enterprise",
+              "type": "boolean",
+              "value": "={{ $json.body.enterprise }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000009",
+      "name": "Valid incident metrics",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        520,
+        439
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000010",
+              "leftValue": "={{ $json.affectedUsers }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000011",
+              "leftValue": "={{ $json.affectedUsers }}",
+              "rightValue": 100000000,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000012",
+              "leftValue": "={{ $json.affectedUsers % 1 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000013",
+              "leftValue": "={{ $json.elapsedMinutes }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000014",
+              "leftValue": "={{ $json.elapsedMinutes }}",
+              "rightValue": 1000000,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000015",
+              "leftValue": "={{ $json.elapsedMinutes % 1 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000016",
+      "name": "Critical signal",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        780,
+        158
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000017",
+              "leftValue": "={{ $json.outage }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000018",
+              "leftValue": "={{ $json.securitySignal }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000019",
+      "name": "Escalate critical",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1040,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000020",
+              "name": "priority",
+              "type": "string",
+              "value": "P1"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000021",
+              "name": "queue",
+              "type": "string",
+              "value": "incident-response"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000022",
+              "name": "targetMinutes",
+              "type": "number",
+              "value": 15
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000023",
+              "name": "elapsedMinutes",
+              "type": "number",
+              "value": "={{ $json.elapsedMinutes }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000024",
+              "name": "slaRemainingMinutes",
+              "type": "number",
+              "value": "={{ 15 - $json.elapsedMinutes }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000025",
+              "name": "affectedUsers",
+              "type": "number",
+              "value": "={{ $json.affectedUsers }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000026",
+      "name": "Return Escalate critical",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1300,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000027",
+      "name": "Major impact or age",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        315
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000028",
+              "leftValue": "={{ $json.affectedUsers }}",
+              "rightValue": 100,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000029",
+              "leftValue": "={{ $json.elapsedMinutes }}",
+              "rightValue": 60,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000030",
+      "name": "Escalate major",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1300,
+        180
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000031",
+              "name": "priority",
+              "type": "string",
+              "value": "P2"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000032",
+              "name": "queue",
+              "type": "string",
+              "value": "engineering"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000033",
+              "name": "targetMinutes",
+              "type": "number",
+              "value": 60
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000034",
+              "name": "elapsedMinutes",
+              "type": "number",
+              "value": "={{ $json.elapsedMinutes }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000035",
+              "name": "slaRemainingMinutes",
+              "type": "number",
+              "value": "={{ 60 - $json.elapsedMinutes }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000036",
+              "name": "affectedUsers",
+              "type": "number",
+              "value": "={{ $json.affectedUsers }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000037",
+      "name": "Return Escalate major",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1560,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000038",
+      "name": "Enterprise escalation",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        450
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000039",
+              "leftValue": "={{ $json.enterprise }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000040",
+              "leftValue": "={{ $json.elapsedMinutes }}",
+              "rightValue": 15,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000041",
+      "name": "Prioritize enterprise",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1560,
+        360
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000042",
+              "name": "priority",
+              "type": "string",
+              "value": "P3"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000043",
+              "name": "queue",
+              "type": "string",
+              "value": "priority-support"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000044",
+              "name": "targetMinutes",
+              "type": "number",
+              "value": 120
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000045",
+              "name": "elapsedMinutes",
+              "type": "number",
+              "value": "={{ $json.elapsedMinutes }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000046",
+              "name": "slaRemainingMinutes",
+              "type": "number",
+              "value": "={{ 120 - $json.elapsedMinutes }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000047",
+              "name": "affectedUsers",
+              "type": "number",
+              "value": "={{ $json.affectedUsers }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000048",
+      "name": "Return Prioritize enterprise",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1820,
+        360
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000049",
+      "name": "Route routine",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1560,
+        540
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000050",
+              "name": "priority",
+              "type": "string",
+              "value": "P4"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000051",
+              "name": "queue",
+              "type": "string",
+              "value": "standard-support"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000052",
+              "name": "targetMinutes",
+              "type": "number",
+              "value": 480
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000053",
+              "name": "elapsedMinutes",
+              "type": "number",
+              "value": "={{ $json.elapsedMinutes }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000054",
+              "name": "slaRemainingMinutes",
+              "type": "number",
+              "value": "={{ 480 - $json.elapsedMinutes }}"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000055",
+              "name": "affectedUsers",
+              "type": "number",
+              "value": "={{ $json.affectedUsers }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000056",
+      "name": "Return Route routine",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1820,
+        540
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000057",
+      "name": "Reject invalid incident",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        780,
+        720
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8000002-0000-4000-8000-000000000058",
+              "name": "decision",
+              "type": "string",
+              "value": "invalid"
+            },
+            {
+              "id": "a8000002-0000-4000-8000-000000000059",
+              "name": "reason",
+              "type": "string",
+              "value": "invalid-incident-metrics"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8000002-0000-4000-8000-000000000060",
+      "name": "Return Reject invalid incident",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1040,
+        720
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Escalate critical": {
+      "main": [
+        [
+          {
+            "node": "Return Escalate critical",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalate major": {
+      "main": [
+        [
+          {
+            "node": "Return Escalate major",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prioritize enterprise": {
+      "main": [
+        [
+          {
+            "node": "Return Prioritize enterprise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route routine": {
+      "main": [
+        [
+          {
+            "node": "Return Route routine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enterprise escalation": {
+      "main": [
+        [
+          {
+            "node": "Prioritize enterprise",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route routine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Major impact or age": {
+      "main": [
+        [
+          {
+            "node": "Escalate major",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enterprise escalation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Critical signal": {
+      "main": [
+        [
+          {
+            "node": "Escalate critical",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Major impact or age",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject invalid incident": {
+      "main": [
+        [
+          {
+            "node": "Return Reject invalid incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid incident metrics": {
+      "main": [
+        [
+          {
+            "node": "Critical signal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject invalid incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read typed request": {
+      "main": [
+        [
+          {
+            "node": "Valid incident metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive request": {
+      "main": [
+        [
+          {
+            "node": "Read typed request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
