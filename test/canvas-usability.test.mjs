@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import canvas from '../extensions/vscode/canvas.cjs';
+import nativeCanvas from '../extensions/vscode/native-canvas.cjs';
 import {conditionCatalog} from '../src/node-capabilities.mjs';
 test('simple execution fields reflect actual sample keys and scalar types only',()=>{
  assert.deepEqual(canvas.scalarEntries({amount:1500,enabled:false,name:'order'}),[['amount',1500],['enabled',false],['name','order']]);
@@ -85,4 +86,56 @@ test('visual comparison choices match compiler-supported operations for every op
  const unknown=canvas.parameterControls({conditions:{conditions:[{operator:{type:'unsupported',operation:'custom'}}]}},'if').find(row=>row.label==='Comparison');
  assert.equal(unknown.choices,null);
  assert.equal(unknown.value,'custom');
+});
+
+test('canvas confirmation routes only explicit opaque answers, rejects stale closes and supports keyboard cancel',()=>{
+ const sent=[],elements=new Map();
+ function node(){return Object.assign(new EventTarget(),{hidden:true,disabled:false,textContent:'',children:[],focus(){this.focused=true;},replaceChildren(...children){this.children=children;},querySelectorAll(){return this.children;}});}
+ const doc={activeElement:node(),getElementById(id){if(!elements.has(id))elements.set(id,node());return elements.get(id);},createElement:node};
+ const receive=canvas.bindCanvasQuestions({postMessage:m=>sent.push(m)},doc),el=id=>doc.getElementById(id);
+ assert.equal(receive({type:'graph'}),false);
+ receive({type:'inlineQuestion',id:'a',kind:'choice',title:'Confirm',prompt:'Remote stop',choices:[{id:'0',label:'Stop execution'}]});
+ assert.equal(el('canvas-question').hidden,false);assert.equal(el('canvas-question-title').focused,true);
+ receive({type:'inlineClose',id:'stale'});assert.equal(el('canvas-question').hidden,false);
+ el('canvas-question').dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{key:'Escape'}));
+ assert.deepEqual(sent,[{action:'inlineCancel',id:'a'}]);el('canvas-question-choices').children[0].dispatchEvent(new Event('click'));assert.equal(sent.length,1);
+ receive({type:'inlineClose',id:'a'});assert.equal(el('canvas-question').hidden,true);assert.equal(doc.activeElement.focused,true);
+ receive({type:'inlineQuestion',id:'b',kind:'choice',title:'Confirm',prompt:'New folder',choices:[{id:'7',label:'Generate in new folder'}]});
+ el('canvas-question-choices').children[0].dispatchEvent(new Event('click'));assert.deepEqual(sent.at(-1),{action:'inlineAnswer',id:'b',value:'7'});
+ receive({type:'inlineError',id:'b',message:'Try again'});assert.equal(el('canvas-question-cancel').disabled,false);assert.equal(el('canvas-question-error').textContent,'Try again');
+ receive({type:'inlineClose',id:'b'});assert.equal(el('canvas-question-choices').children.length,0);
+});
+
+test('canvas confirmation never reuses an old choice and restores focus after a busy action finishes',()=>{
+ const sent=[],elements=new Map();
+ function node(){return Object.assign(new EventTarget(),{hidden:true,disabled:false,children:[],focus(){this.focused=true;},replaceChildren(...children){this.children=children;},querySelectorAll(){return this.children;}});}
+ const trigger=node();trigger.disabled=true;
+ const doc={activeElement:trigger,getElementById(id){if(!elements.has(id))elements.set(id,node());return elements.get(id);},createElement:node};
+ const receive=canvas.bindCanvasQuestions({postMessage:m=>sent.push(m)},doc);
+ const ask=id=>receive({type:'inlineQuestion',id,kind:'choice',title:'Confirm',choices:[{id:'0',label:'Approve'}]});
+ ask('old');const stale=doc.getElementById('canvas-question-choices').children[0];ask('new');stale.dispatchEvent(new Event('click'));assert.equal(sent.length,0);
+ receive({type:'inlineClose',id:'new'});assert.equal(trigger.focused,undefined);trigger.disabled=false;receive.restoreFocus();assert.equal(trigger.focused,true);
+});
+
+test('canvas remembers the initiating control before a browser can blur its disabled button',()=>{
+ const sent=[],elements=new Map();
+ function node(){return Object.assign(new EventTarget(),{hidden:true,disabled:false,children:[],focus(){this.focused=true;},replaceChildren(...children){this.children=children;},querySelectorAll(){return this.children;}});}
+ const trigger=node(),body=node(),doc={activeElement:trigger,getElementById(id){if(!elements.has(id))elements.set(id,node());return elements.get(id);},createElement:node};
+ const receive=canvas.bindCanvasQuestions({postMessage:m=>sent.push(m)},doc);
+ receive.rememberFocus(trigger);trigger.disabled=true;doc.activeElement=body;
+ receive({type:'inlineQuestion',id:'build',kind:'choice',title:'Confirm',choices:[{id:'0',label:'Generate in new folder'}]});
+ doc.getElementById('canvas-question-cancel').dispatchEvent(new Event('click'));
+ assert.deepEqual(sent,[{action:'inlineCancel',id:'build'}]);receive({type:'inlineClose',id:'build'});
+ assert.equal(body.focused,undefined);assert.equal(trigger.focused,undefined);
+ trigger.disabled=false;receive.restoreFocus();assert.equal(trigger.focused,true);
+});
+
+test('native graph shares the accessible split implementation without changing graph editing',()=>{
+ const html=nativeCanvas.renderNativeCanvas();
+ assert.match(html,/id="inspector-divider" role="separator" tabindex="0"/);
+ assert.match(html,/aria-orientation="vertical" aria-controls="inspector"/);
+ assert.match(html,/grid-template-columns:minmax\(0,1fr\) 12px minmax\(0,var\(--inspector-width,320px\)\)/);
+ const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+ assert.ok(script.includes(canvas.bindInspectorResize.toString()));
+ assert.doesNotThrow(()=>new vm.Script(script));
 });

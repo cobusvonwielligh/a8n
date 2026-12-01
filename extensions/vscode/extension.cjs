@@ -7,7 +7,7 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
-const { smartSetup, detectedProfile, executionDefaults } = require('./setup.cjs');
+const { smartSetup, detectedProfile, executionDefaults, inlineWindow, chooseWorkspaceJson, studioEditorColumn } = require('./setup.cjs');
 const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
 const { integrationFiles,previewSummary,reviewText,applySummary,inlineReview } = require('./integration-review.cjs');
 
@@ -19,9 +19,9 @@ function activate(context) {
   context.subscriptions.push(log);
   let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '', n8nLabel='Not connected';
   let nativePreview, lastApplied;
-  let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false;
+  let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false,runId=0;
   function recordProgress(message){if(typeof message!=='string')return;progressText=message;runEvents=[...runEvents,message].slice(-40);log.appendLine('[activity] '+message);refresh();}
-  function startRun(){runStarted=Date.now();runElapsed=0;runEvents=[];runCancelled=false;clearInterval(runTimer);runTimer=setInterval(refresh,1000);runTimer.unref?.();}
+  function startRun(){runId++;runStarted=Date.now();runElapsed=0;runEvents=[];runCancelled=false;clearInterval(runTimer);runTimer=setInterval(refresh,1000);runTimer.unref?.();}
   function finishRun(){if(runStarted)runElapsed=Math.floor((Date.now()-runStarted)/1000);runStarted=0;runCancel=undefined;clearInterval(runTimer);refresh();}
   context.subscriptions.push({dispose(){clearInterval(runTimer);runCancel?.();}});
   function setModelLabel(profile) { modelLabel = profile?.provider && profile?.model ? profile.provider + ' / ' + profile.model : ''; }
@@ -33,6 +33,8 @@ function activate(context) {
   function guard() {
     if (!vscode.workspace.isTrusted || !root() || vscode.workspace.workspaceFolders?.length !== 1 || vscode.workspace.workspaceFolders[0].uri.scheme !== 'file') throw new Error('Open a trusted single-folder local workspace first.');
   }
+  const inline=inlineWindow({getView:()=>view,focus:()=>vscode.commands.executeCommand('a8nexus.dashboard.focus'),guard});
+  context.subscriptions.push({dispose:()=>inline.dispose()});
   async function contained(file, newFile = false) {
     const base = await fs.realpath(root());
     const candidate = newFile ? path.join(await fs.realpath(path.dirname(file)), path.basename(file)) : await fs.realpath(file);
@@ -42,9 +44,11 @@ function activate(context) {
   }
   async function select() {
     guard();
-    const f = await vscode.window.showOpenDialog({defaultUri:vscode.Uri.file(root()),filters:{'Workflow JSON':['json']},canSelectMany:false});
-    if (f) { const file=await contained(f[0].fsPath); await cli(['workspace','select',file]); await context.workspaceState.update('workflow', file); refresh(); }
-    return workflow();
+    const f=await chooseWorkspaceJson({root:root(),window:inline,guard});
+    if(!f)return;
+    const file=await contained(f);
+    saved(file);await cli(['workspace','select',file]);await context.workspaceState.update('workflow',file);
+    result('Selected workflow: '+path.relative(root(),file));return file;
   }
   function saved(file) {
     if (vscode.workspace.textDocuments.find(d => d.uri.fsPath === file)?.isDirty) throw new Error('Save or discard unsaved workflow changes first.');
@@ -59,6 +63,10 @@ function activate(context) {
       throw new Error('A8N requires Node.js 22+. Use Get Node.js, then restart VS Code.');
     runtimeReady = true;
   }
+  async function inlineAI(args, extra, input) {
+    if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus');
+    return cli(args,extra,input,true);
+  }
   async function cli(args, extra = {}, input, controls) {
     guard();
     await checkRuntime();
@@ -69,18 +77,16 @@ function activate(context) {
     return new Promise((resolve,reject)=>{
       const p=spawn('node',[executable,...args],{cwd:root(),env,shell:false,windowsHide:true,
         stdio:controls ? ['pipe','pipe','pipe','ipc'] : 'pipe'});
-      let subscription, cancelled=false;
+      let cancelled=false;
       if (controls) {
-        const cancel = () => { if(cancelled)return;cancelled=true;runCancelled=true;runCancel=undefined;recordProgress('Cancellation requested; waiting for safe shutdown.');if(p.connected)p.send({type:'cancel'},()=>{}); };runCancel=cancel;refresh();
-        subscription = controls.token.onCancellationRequested(cancel);
-        if (controls.token.isCancellationRequested) cancel();
+        const cancel = () => { if(cancelled)return;cancelled=true;runCancel=undefined;recordProgress('Cancellation requested; waiting for safe shutdown.');if(p.connected)p.send({type:'cancel'},()=>{}); };runCancel=cancel;refresh();
         p.on('message', event => {
-          if (event?.type === 'progress' && typeof event.message==='string') { controls.progress.report({message:event.message}); recordProgress(event.message); }
+          if (event?.type === 'progress' && typeof event.message==='string') { recordProgress(event.message); }
         });
       }
       let out='',err='';
       p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);
-      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{subscription?.dispose();reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{subscription?.dispose();if(controls)runCancel=undefined;if(controls && code===130){resolve();return;}if(code===0){resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);log.appendLine('[engine] '+diagnostic.message+' · exit '+String(code??signal??'unknown'));reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code,recovery:diagnostic.recovery}));});
+      p.stdin.on('error',()=>{});p.stdin.end(input);p.on('error',()=>{reject(new Error('Unable to start A8N CLI. Check that Node.js 22 or newer is installed and on PATH.'));});p.on('close',(code,signal)=>{if(controls)runCancel=undefined;if(controls && code===130){runCancelled=true;resolve();return;}if(code===0){if(controls&&cancelled)recordProgress('Cancellation arrived after completion; the completed result is retained.');resolve(out.trim());return;}const diagnostic=commandDiagnostic(args[0],err,signal);log.appendLine('[engine] '+diagnostic.message+' · exit '+String(code??signal??'unknown'));reject(Object.assign(new Error(diagnostic.message),{code:diagnostic.code,recovery:diagnostic.recovery}));});
     });
   }
   async function showResult(text) {
@@ -89,14 +95,17 @@ function activate(context) {
   }
   async function configure() {
     guard();
-    const previous=context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678';
-    const url=await vscode.window.showInputBox({prompt:'n8n instance base URL',value:previous,ignoreFocusOut:true});
-    if(!url)return;
+    const invalidUrl='Use HTTPS or local HTTP without credentials, query or fragment.';
+    function validateUrl(value){try{const u=new URL(value);if(!u.username&&!u.password&&!u.search&&!u.hash&&(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))))return undefined;}catch{}return invalidUrl;}
+    const configured=context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678';
+    const previous=validateUrl(configured)?'http://localhost:5678':configured;
+    const url=await inline.showInputBox({title:'Connect n8n sandbox',prompt:'n8n instance base URL',value:previous,validateInput:validateUrl});
+    if(url===undefined)return;
+    if(validateUrl(url))throw new Error(invalidUrl);
     const u=new URL(url);
-    if(u.username||u.password||u.search||u.hash||!(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))))throw new Error('Use HTTPS or local HTTP without credentials, query or fragment.');
     const canonical=u.href.replace(/\/$/,'');
     const existing=await context.secrets.get(secretName(root(),canonical));
-    const key=await vscode.window.showInputBox({prompt:'n8n API key (Settings → n8n API)'+(existing?' · empty reuses saved key':''),password:true,ignoreFocusOut:true,validateInput:v=>v.trim()||existing?undefined:'Enter an API key'});
+    const key=await inline.showInputBox({title:'Connect n8n sandbox',prompt:'n8n API key (Settings → n8n API)'+(existing?' · empty reuses saved key':''),password:true,ignoreFocusOut:true,validateInput:v=>v.trim()||existing?undefined:'Enter an API key'});
     if(key===undefined)return;
     const actual=key.trim()||existing;n8nLabel='Testing…';refresh();
     try{
@@ -111,12 +120,12 @@ function activate(context) {
     const page=JSON.parse(await cli(['n8n','list']));n8nLabel='Connected';refresh();
     const choices=page.workflows.map(w=>({label:w.name,description:`${w.active?'Published':'Draft'} · ${w.id}`,id:w.id}));
     if(page.nextCursor)choices.push({label:'Enter workflow ID from a later page',id:null});
-    const choice=await vscode.window.showQuickPick(choices,{placeHolder:'Adopt existing n8n workflow (read-only remote operation)'});
+    const choice=await inline.showQuickPick(choices.length?choices:[{label:'Enter workflow ID',id:null}],{title:'Adopt n8n workflow',placeHolder:'Read-only remote operation; a new local file will be created.'});
     if(!choice)return;
-    const id=choice.id??await vscode.window.showInputBox({prompt:'Workflow ID'});if(!id)return;
+    const id=choice.id??await inline.showInputBox({title:'Adopt n8n workflow',prompt:'Workflow ID',validateInput:v=>v.trim()&&v.length<=200?undefined:'Enter a workflow ID up to 200 characters.'});if(!id)return;
     const filename=(choice.id?choice.label:'workflow').replace(/[^a-zA-Z0-9_-]/g,'-').slice(0,80)||'workflow';
-    const f=await vscode.window.showSaveDialog({defaultUri:vscode.Uri.file(path.join(root(),`${filename}.workflow.json`)),filters:{'Workflow JSON':['json']}});if(!f)return;
-    const dest=await contained(f.fsPath,true);
+    const f=await chooseWorkspaceJson({root:root(),window:inline,guard,title:'Save adopted workflow',create:true,suggested:filename+'.workflow.json'});if(!f)return;
+    const dest=await contained(f,true);
     await cli(['n8n','adopt',dest,'--id',id]);await cli(['workspace','select',dest]);await context.workspaceState.update('workflow',dest);await vscode.window.showTextDocument(vscode.Uri.file(dest));
   }
   async function sharedSelection(){const state=JSON.parse(await cli(['workspace','status']));setModelLabel(state.profile);if(state.selected){const f=await contained(path.resolve(root(),state.selected));await context.workspaceState.update('workflow',f);return f;}return workflow()??await select();}
@@ -124,26 +133,26 @@ function activate(context) {
   const keyLinks={openai:'https://platform.openai.com/api-keys',anthropic:'https://console.anthropic.com/settings/keys',gemini:'https://aistudio.google.com/apikey',openrouter:'https://openrouter.ai/keys'};
   async function credentials(provider,configure=false){
     if(provider==='ollama')return {};
-    const name=keyNames[provider];if(!name)throw new Error('Choose a supported provider.');
+    const name=Object.hasOwn(keyNames,provider)?keyNames[provider]:undefined;if(!name)throw new Error('Choose a supported provider.');
     let key=await context.secrets.get('provider.'+provider)||process.env[name];
-    if(configure&&key){const choice=await vscode.window.showQuickPick(['Use existing key','Replace API key'],{placeHolder:'API credentials for '+provider});if(!choice)return;if(choice==='Replace API key')key=undefined;}
+    if(configure&&key){const choice=await inline.showQuickPick(['Use existing key','Replace API key'],{placeHolder:'API credentials for '+provider});if(!choice)return;if(choice==='Replace API key')key=undefined;}
     if(!key){
-      const choice=await vscode.window.showQuickPick([{label:'Enter API key',value:'enter'},{label:'Get an API key',value:'link'}],{placeHolder:'API access for '+provider+' (separate from chat subscriptions)'});
+      const choice=await inline.showQuickPick([{label:'Enter API key',value:'enter'},{label:'Get an API key',value:'link'}],{placeHolder:'API access for '+provider+' (separate from chat subscriptions)'});
       if(!choice)return;
       if(choice.value==='link')await vscode.env.openExternal(vscode.Uri.parse(keyLinks[provider]));
-      key=await vscode.window.showInputBox({prompt:provider+' API key (saved securely in VS Code)',password:true,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Enter a key'});
+      key=await inline.showInputBox({title:'Configure AI credentials',prompt:provider+' API key (saved securely in VS Code)',password:true,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Enter a key'});
       if(!key)return;key=key.trim();await context.secrets.store('provider.'+provider,key);
     }
     return {[name]:key};
   }
   function timeoutEnvironment(){const seconds=vscode.workspace.getConfiguration('a8nexus').get('modelTimeoutSeconds',180);if(!Number.isInteger(seconds)||seconds<15||seconds>900)throw new Error('Set A8N model timeout to 15–900 seconds.');return {A8N_MODEL_TIMEOUT_MS:String(seconds*1000)};}
   async function profile(size){
-    const state=JSON.parse(await cli(['workspace','status']));const choice=await vscode.window.showQuickPick([{label:'OpenAI',description:'Hosted API key',id:'openai'},{label:'Anthropic',description:'Hosted API key',id:'anthropic'},{label:'Google Gemini',description:'Hosted API key',id:'gemini'},{label:'OpenRouter',description:'Hosted API key',id:'openrouter'},{label:'Ollama',description:'Local model · no API key',id:'ollama'}],{placeHolder:'Choose how A8N connects to an AI model'});if(!choice)return;const provider=choice.id;
+    const state=JSON.parse(await cli(['workspace','status']));const choice=await inline.showQuickPick([{label:'OpenAI',description:'Hosted API key',id:'openai'},{label:'Anthropic',description:'Hosted API key',id:'anthropic'},{label:'Google Gemini',description:'Hosted API key',id:'gemini'},{label:'OpenRouter',description:'Hosted API key',id:'openrouter'},{label:'Ollama',description:'Local model · no API key',id:'ollama'}],{placeHolder:'Choose how A8N connects to an AI model'});if(!choice)return;const provider=choice.id;
     if(provider==='ollama'){
-      const ready=await vscode.window.showInformationMessage('Start Ollama and pull a model before continuing. No cloud API key is required.','Continue','Get Ollama');
+      const ready=await inline.showInformationMessage('Start Ollama and pull a model before continuing. No cloud API key is required.','Continue','Get Ollama');
       if(ready==='Get Ollama'){await vscode.env.openExternal(vscode.Uri.parse('https://ollama.com/download'));return;}if(ready!=='Continue')return;
     }
-    const model=await vscode.window.showInputBox({prompt:provider==='ollama'?'Installed Ollama model name (see ollama list)':'Exact model ID from your provider',value:state.profile?.provider===provider?state.profile.model:process.env.A8N_PROVIDER===provider?process.env.A8N_MODEL:undefined,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Model ID is required'});if(!model)return;
+    const model=await inline.showInputBox({title:'Configure AI model',prompt:provider==='ollama'?'Installed Ollama model name (see ollama list)':'Exact model ID from your provider',value:state.profile?.provider===provider?state.profile.model:process.env.A8N_PROVIDER===provider?process.env.A8N_MODEL:undefined,ignoreFocusOut:true,validateInput:v=>v.trim()?undefined:'Model ID is required'});if(!model)return;
     const auth=await credentials(provider,true);if(!auth)return;
     const teamSize=size??1;if(![1,5,10].includes(teamSize))return;
     const rounds=teamSize===1?1:2;if(!rounds)return;
@@ -161,7 +170,7 @@ function activate(context) {
     const keyName=Object.hasOwn(keyNames,provider)?keyNames[provider]:undefined;
     const hasKey=!!(keyName&&(await context.secrets.get('provider.'+provider)||process.env[keyName]));
     const environmentProfile=detectedProfile(process.env,hasKey);
-    const settings=await smartSetup({window:vscode.window,current:currentExecutionDefaults(),target,profile:state.profile,environmentProfile,configureModel:profile,configureRemote:configure,
+    const settings=await smartSetup({window:inline,current:currentExecutionDefaults(),target,profile:state.profile,environmentProfile,configureModel:profile,configureRemote:configure,
       saveDetectedProfile:async p=>{
         const configured=JSON.parse(await cli(['workspace','profile','--provider',p.provider,'--model',p.model,'--team-size','1','--rounds','1']));
         setModelLabel(configured);return true;
@@ -174,21 +183,20 @@ function activate(context) {
     const state=JSON.parse(await cli(['workspace','status']));let p=state.profile;setModelLabel(p);
     if(!p||p.provider==='compatible')p=await profile(size);if(!p)return;
     const provider=p.provider,teamSize=size??p.teamSize;
-    const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the workflow to create or revise'});if(!prompt)return;
+    const prompt=draft??await inline.showInputBox({title:'Generate workflow',prompt:'Describe the workflow to create or revise. Continuing sends your prompt and relevant project context to your selected provider.',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'});if(!prompt)return;
     const auth=await credentials(provider);if(!auth)return;const extra={...auth,...timeoutEnvironment()};
     // Explicit Send action; data disclosure is inline in the composer.
     saved(f);startRun();recordProgress('Preparing workflow and project context.');
-    const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Generating workflow',cancellable:true},
-      (progress,token)=>cli(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt,{progress,token}));
+    const response=await inlineAI(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt);
     if(response!==undefined)recordProgress('Workflow passed validation and was saved locally.');return response !== undefined;
   }
   async function integrate(draft,framework,requestedRoles=1){
     let p=JSON.parse(await cli(['workspace','status'])).profile;if(!p)p=await profile(1);if(!p)return;
-    const prompt=draft??await vscode.window.showInputBox({prompt:'Describe the project-native integration'});if(!prompt)return;
+    const prompt=draft??await inline.showInputBox({title:'Plan native integration',prompt:'Describe the project-native integration. Continuing sends your prompt and relevant project context to your selected provider.',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'});if(!prompt)return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before analysing the integration.');
     const auth=await credentials(p.provider);if(!auth)return;
     nativePreview=undefined;startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');if(requestedRoles>1)recordProgress('Project integration uses a single planner and deterministic verification; multi-role review is not yet available for native integration.');recordProgress('Analysing repository for native service bindings.');
-    const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Planning native integration',cancellable:true},(progress,token)=>cli(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt,{progress,token}));
+    const response=await inlineAI(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt);
     if(!response){result('Integration cancelled. No project files changed.');return;}
     const preview=JSON.parse(response);
     integrationFiles(preview);nativePreview={...preview,prompt:draft};
@@ -199,7 +207,7 @@ function activate(context) {
   }
   async function nativeCanvas(){
     if(!nativePreview?.graph)return;
-    const panel=vscode.window.createWebviewPanel('a8nexus.nativeCanvas','A8N · Native Integration Graph',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
+    const panel=vscode.window.createWebviewPanel('a8nexus.nativeCanvas','A8N · Native Integration Graph',studioEditorColumn(vscode.window.tabGroups,vscode.ViewColumn),{enableScripts:true,localResourceRoots:[]});
     let snapshot=nativePreview,closed=false;
     const workspace=root();
     panel.webview.html=renderNativeCanvas();
@@ -240,7 +248,17 @@ function activate(context) {
     if(name==='integrationSourceGraph'){
       if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before importing the native graph.');
       const state=JSON.parse(await cli(['integration','status']));
-      const choice=await vscode.window.showQuickPick(state.integrations.map(i=>({label:i.file,description:i.state})),{placeHolder:'Select an applied native integration'});if(!choice)return;
+      if(!state.integrations.length){result('No applied native integrations found.');return;}
+      const choices=state.integrations.map(i=>({label:i.file,description:i.state}));
+      let page=0,choice;
+      do{
+        const items=choices.slice(page*48,(page+1)*48);
+        if(page>0)items.push({label:'Previous page',page:page-1});
+        if((page+1)*48<choices.length)items.push({label:'Next page',page:page+1});
+        choice=await inline.showQuickPick(items,{title:'Select an applied native integration',placeHolder:'Page '+(page+1)});
+        if(!choice)return;
+        if(choice.page!==undefined)page=choice.page;
+      }while(choice.page!==undefined);
       const response=JSON.parse(await cli(['integration','source-graph','--stdin'],{},JSON.stringify({file:choice.label})));
       if(!response.preview?.verification?.passed)throw new Error('Source cannot be synchronized: '+JSON.stringify(response.diagnostics??response.verification));
       nativePreview={...response.preview,update:true};await nativeCanvas();result('Native source graph loaded. Validate edits and review changes before applying.');return;
@@ -259,17 +277,24 @@ function activate(context) {
     if(preview.kind!=='persistence-scaffold'&&preview.prompt!==undefined)await view?.webview.postMessage({type:'sent',prompt:preview.prompt});
     const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await vscode.window.showTextDocument(vscode.Uri.file(first));
   }
-  async function compileSelected(f){
+  async function compileSelected(f,questions=inline,ensureActive=guard){
     const target=JSON.parse(await cli(['workspace','target',f]));
     const format=vscode.workspace.getConfiguration('a8nexus').get('formatWithProjectPrettier',true)?'auto':'none';
     const file=await contained(f);
     const args=['build',file,'--format',format,'--framework',target.effective.adapter??'none'];
+    const original=await fs.readFile(file);
     let built;
     try{built=JSON.parse(await cli(args));}
     catch(error){
       if(error.recovery!=='new-output')throw error;
-      const choice=await vscode.window.showWarningMessage(error.message+' Existing files will be kept.', 'Generate in new folder');
-      if(choice!=='Generate in new folder')throw error;
+      const choice=await questions.showInformationMessage(error.message+' Existing files will be kept.', 'Generate in new folder');
+      if(choice!=='Generate in new folder'){const message='Code generation cancelled. Existing files were kept.';result(message);return message;}
+      ensureActive();saved(file);
+      if(await contained(f)!==file||!original.equals(await fs.readFile(file)))throw new Error('Workflow changed while reviewing the build recovery. Refresh and generate again.');
+      const latestTarget=JSON.parse(await cli(['workspace','target',file]));
+      if(JSON.stringify(latestTarget.effective)!==JSON.stringify(target.effective))throw new Error('Project context changed while reviewing the build recovery. Generate again.');
+      ensureActive();saved(file);
+      if(await contained(f)!==file||!original.equals(await fs.readFile(file)))throw new Error('Workflow changed while reviewing the build recovery. Refresh and generate again.');
       // Reserve a fresh directory atomically inside the verified workflow's parent.
       const output=await fs.mkdtemp(path.join(path.dirname(file),'generated-a8n-'));
       built=JSON.parse(await cli([...args,'--out',output]));
@@ -282,8 +307,10 @@ function activate(context) {
     return message;
   }
   async function canvas(f,openRun=false){
-    const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
+    const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',studioEditorColumn(vscode.window.tabGroups,vscode.ViewColumn),{enableScripts:true,localResourceRoots:[]});
     let pending=Promise.resolve(),disposed=false;
+    function ensureActive(){guard();if(disposed||!panel.visible)throw new Error('Canvas is no longer visible. Reopen it to continue.');}
+    const questions=inlineWindow({getView:()=>disposed?undefined:panel,focus:()=>panel.reveal(),guard:ensureActive});
     const post=m=>panel.webview.postMessage(m);
     let lastEdit,initial=true;
     const showGraph = graph => {
@@ -309,7 +336,7 @@ function activate(context) {
         await post({ type: 'status', text: 'Last canvas edit undone.' });
       }
       else if(m.action==='open'){const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');if(target.origin!==configured.origin)throw new Error('Editor origin does not match configured sandbox.');await vscode.env.openExternal(await vscode.env.asExternalUri(vscode.Uri.parse(url)));}
-      else if(m.action==='build'){const message=await compileSelected(f);await post({type:'buildResult',text:message});}
+      else if(m.action==='build'){const message=await compileSelected(f,questions,ensureActive);if(!disposed)await post({type:'buildResult',text:message});}
     }catch(e){if(!disposed)await post({type:'error',action:m.action,request:m.request,code:e.code,message:e.message});}}
     const runningActions=new Set();
     async function handleExecution(m){
@@ -326,8 +353,13 @@ function activate(context) {
         else if(m.action==='execInspect'||m.action==='execStop'){
           if(typeof m.id!=='string'||!m.id||m.id.length>200)throw new Error('Select a valid execution.');
           if(m.action==='execStop'){
-            const approved=await vscode.window.showWarningMessage('Request cancellation of n8n execution #'+m.id+'? Completed side effects are not undone.','Stop execution');
+            const sandbox=()=>context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'';
+            const configured=sandbox(),linked=await contained(f),stateFile=await contained(linked+'.a8nexus-sync.json');
+            const linkBefore=await fs.readFile(stateFile);
+            const approved=await questions.showInformationMessage('Request cancellation of n8n execution #'+m.id+'? Completed side effects are not undone.','Stop execution');
             if(approved!=='Stop execution'){if(!disposed)await post({type:'execStopResult',result:{stopRequested:false}});return;}
+            ensureActive();saved(f);
+            if(sandbox()!==configured||await contained(f)!==linked||await contained(linked+'.a8nexus-sync.json')!==stateFile||!linkBefore.equals(await fs.readFile(stateFile)))throw new Error('Sandbox or workflow link changed while confirming. Refresh executions and try again.');
           }
           response=await cli(['n8n',m.action==='execStop'?'stop':'execution',f,'--id',m.id,...(m.action==='execStop'?['--yes']:[])]);
         }else return;
@@ -335,9 +367,13 @@ function activate(context) {
       }catch(error){if(!disposed)await post({type:'execError',action:m.action,message:error.message});}
       finally{runningActions.delete(m.action);}
     }
-    const sub=panel.webview.onDidReceiveMessage(m=>{if(m&&['execRun','execList','execInspect','execStop'].includes(m.action)){void handleExecution(m);return;}pending=pending.then(()=>handle(m),()=>handle(m));});
-    panel.onDidDispose(()=>{disposed=true;sub.dispose();});
+    const sub=panel.webview.onDidReceiveMessage(m=>{if(questions.handle(panel,m))return;if(m&&['execRun','execList','execInspect','execStop'].includes(m.action)){void handleExecution(m);return;}pending=pending.then(()=>handle(m),()=>handle(m));});
+    panel.onDidChangeViewState(()=>{if(!panel.visible)questions.dispose(panel);});
+    panel.onDidDispose(()=>{disposed=true;questions.dispose(panel);sub.dispose();});
     panel.webview.html=renderCanvas();
+    // Run is an explicit user action. Activate its editor rather than leaving
+    // the sidebar or an earlier editor focused while the webview initializes.
+    if(openRun)panel.reveal(panel.viewColumn,false);
   }
   async function sendTarget(v,settings){
     try{guard();const args=['workspace','target',...(settings===undefined?[]:['--stdin','--yes'])];const response=JSON.parse(await cli(args,{},settings===undefined?undefined:JSON.stringify(settings)));if(view===v)await v.webview.postMessage({type:'target',target:response});}
@@ -366,13 +402,13 @@ function activate(context) {
       if(name==='select'){await select();return;}
       if(name==='adopt'){await adopt();return;}
       if(name==='profile'){await profile();return;}
-      if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await vscode.window.showInformationMessage('Test workflow generation with '+p.provider+' using a bundled example? This may incur API charges. No project data is sent or changed.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:'Testing A8N provider',cancellable:true},(progress,token)=>cli(['provider-test','--provider',p.provider,'--model',p.model,'--workflow-test','--yes'],{...auth,...timeoutEnvironment()},undefined,{progress,token}));if(response!==undefined){recordProgress('Model produced a compiler-compatible example workflow.');result('Example generation verified. Your project and team review still require their own validation.');}return;}
+      if(name==='testProvider'){const state=JSON.parse(await cli(['workspace','status']));const p=state.profile;if(!p)throw new Error('Configure an AI provider first.');const auth=await credentials(p.provider);if(!auth)return;if(await inline.showInformationMessage('Test workflow generation with '+p.provider+' using a bundled example? This may incur API charges. No project data is sent or changed.','Test')!=='Test')return;startRun();recordProgress('Testing model connection.');const response=await inlineAI(['provider-test','--provider',p.provider,'--model',p.model,'--workflow-test','--yes'],{...auth,...timeoutEnvironment()});if(response!==undefined){recordProgress('Model produced a compiler-compatible example workflow.');result('Example generation verified. Your project and team review still require their own validation.');}return;}
       // The normal composer may describe app-level effects, not an n8n graph.
       // Route before selecting or writing any workflow and before model submission.
       if(['generate','team','team10'].includes(name)){
         // Resolve command-palette prompts before routing as well. Never require a
         // selected standalone graph for an app-level integration.
-        if(draft===undefined) { draft=await vscode.window.showInputBox({prompt:'Describe what the workflow should do'}); if(!draft)return; }
+        if(draft===undefined) { draft=await inline.showInputBox({title:'Generate workflow',prompt:'Describe what the workflow should do. Continuing sends your prompt and relevant project context to your selected provider.',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'}); if(!draft)return; }
         if(typeof draft==='string'&&draft.trim()){
           const route=JSON.parse(await cli(['workspace','prompt-route','--stdin'],{},draft));
           if(route.mode==='native'){await integrate(draft,route.framework,name==='team10'?10:name==='team'?5:1);return;}
@@ -385,7 +421,7 @@ function activate(context) {
       if(name==='local'){await vscode.window.showTextDocument(vscode.Uri.file(f));return;}
       if(name==='preview'){
         const graph=JSON.parse(await cli(['inspect',f]));
-        const panel=vscode.window.createWebviewPanel('a8nexus.graph','A8N · Workflow Preview',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
+        const panel=vscode.window.createWebviewPanel('a8nexus.graph','A8N · Workflow Preview',studioEditorColumn(vscode.window.tabGroups,vscode.ViewColumn),{enableScripts:true,localResourceRoots:[]});
         panel.webview.html=renderPreview(graph);
         panel.webview.onDidReceiveMessage(m=>{if(m.action==='open')action('open');});return;
       }
@@ -397,8 +433,8 @@ function activate(context) {
         await vscode.commands.executeCommand('vscode.diff',vscode.Uri.file(remote),vscode.Uri.file(f),'A8N: n8n draft ↔ local workflow');return;
       }
       if(name==='push'||name==='draft') {
-        if(await vscode.window.showWarningMessage(name==='draft'?'Write an arbitrary draft to the configured sandbox? It may be unsupported by the compiler. Do not execute untrusted workflows.':'Write workflow to the configured n8n sandbox?',{modal:true},'Continue')!=='Continue')return;
-        await cli(['n8n','push',f,'--yes',...(name==='draft'?['--draft']:[])]);
+        if(await inline.showInformationMessage(name==='draft'?'Write an arbitrary draft to the configured sandbox? It may be unsupported by the compiler. Do not execute untrusted workflows.':'Write workflow to the configured n8n sandbox?','Continue')!=='Continue')return;
+        saved(f);await contained(f);await cli(['n8n','push',f,'--yes',...(name==='draft'?['--draft']:[])]);
       } else if(name==='pull')await cli(['n8n','pull',f]);
       else if(name==='open') {
         const url=await cli(['n8n','open',f]);const target=new URL(url),configured=new URL(context.workspaceState.get('n8nUrl')??process.env.N8N_URL??'http://localhost:5678');
@@ -412,38 +448,42 @@ function activate(context) {
         const preview=JSON.parse(await cli(['n8n','merge',f]));
         result(JSON.stringify(preview,null,2));
         if(!preview.clean)return;
-        if(await vscode.window.showWarningMessage('Apply the clean merge locally? Both drafts are backed up; no remote push occurs.',{modal:true},'Apply')!=='Apply')return;
+        if(await inline.showInformationMessage('Apply the clean merge locally? Both drafts are backed up; no remote push occurs.','Apply')!=='Apply')return;
         saved(f);await cli(['n8n','merge',f,'--apply','--yes']);
       } else if(name==='resolve') {
-        const choice=await vscode.window.showQuickPick([{label:'Keep local draft',description:'Back up remote version; push remains explicit.',value:'local'},{label:'Take remote draft',description:'Back up local version; replace local JSON.',value:'remote'}],{placeHolder:'Choose how to resolve the conflict'});
+        const choice=await inline.showQuickPick([{label:'Keep local draft',description:'Back up remote version; push remains explicit.',value:'local'},{label:'Take remote draft',description:'Back up local version; replace local JSON.',value:'remote'}],{placeHolder:'Choose how to resolve the conflict'});
         if(!choice)return;
-        if(await vscode.window.showWarningMessage(`Resolve by keeping the ${choice.value} draft?`,{modal:true},'Resolve')!=='Resolve')return;
-        await cli(['n8n','resolve',f,'--take',choice.value,'--yes']);
+        if(await inline.showInformationMessage(`Resolve by keeping the ${choice.value} draft?`,'Resolve')!=='Resolve')return;
+        saved(f);await contained(f);await cli(['n8n','resolve',f,'--take',choice.value,'--yes']);
       } else if(name==='generate'||name==='team'||name==='team10') {
         const completed=await generate(f,name==='team10'?10:name==='team'?5:1,draft);
         if(!completed){result('Generation cancelled.');return;}
         if(draft!==undefined)await view?.webview.postMessage({type:'sent',prompt:draft});
         result('Workflow updated. Open the canvas to review the generated nodes, then Compile or Verify.');
+        return;
       }
       else if(name==='verify') {
-        const fixtures=await vscode.window.showOpenDialog({defaultUri:vscode.Uri.file(path.dirname(f)),filters:{'Fixtures JSON':['json']},canSelectMany:false});if(!fixtures)return;
-        const fixture=await contained(fixtures[0].fsPath);const out=await cli(['verify',f,'--fixtures',fixture]);await showResult(out);return;
+        const fixtures=await chooseWorkspaceJson({root:root(),window:inline,guard,title:'Select acceptance fixtures',initial:path.dirname(f)});if(!fixtures)return;
+        const fixture=await contained(fixtures);saved(fixture);const out=await cli(['verify',f,'--fixtures',fixture]);await showResult(out);return;
       }
-      if(name!=='open')vscode.window.showInformationMessage(`A8N: ${name} completed`);
-    }catch(e){errorText=e.message;if(!view?.visible)vscode.window.showErrorMessage(e.message);log.appendLine(e.message);}finally{busy=false;progressText='';finishRun();refresh();}
+      if(name!=='open'&&name!=='build'&&!resultText)result(`A8N: ${name} completed`);
+    }catch(e){errorText=e.message;if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus').catch(()=>{});log.appendLine(e.message);}finally{busy=false;progressText='';finishRun();refresh();}
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,executionMode:currentExecutionDefaults(file).mode,nativePreview:nativePreview?{...previewSummary(nativePreview),inlineReview:inlineReview(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,executionMode:currentExecutionDefaults(file).mode,nativePreview:nativePreview?{...previewSummary(nativePreview),inlineReview:inlineReview(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,runId,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;
     v.webview.options={enableScripts:true,localResourceRoots:[]};
     v.webview.html=renderSidebar();
-    v.onDidDispose(()=>{if(view===v)view=undefined;});
+    v.onDidDispose(()=>{inline.dispose(v);if(view===v)view=undefined;});
+    v.onDidChangeVisibility(()=>{if(!v.visible)inline.dispose(v);});
     v.webview.onDidReceiveMessage(async m=>{
-      if(!m || typeof m!=='object')return;
+      if(!m || typeof m!=='object'||view!==v)return;
+      if(inline.handle(v,m))return;
       if(m.action==='ready'){
+        inline.ready(v);
         n8nLabel=context.workspaceState.get('n8nUrl')||process.env.N8N_URL?'Configured · not tested':'Not connected';refresh();
         try {
           const state=JSON.parse(await cli(['workspace','status']));
@@ -456,7 +496,7 @@ function activate(context) {
         await sendTarget(v);
         return;
       }
-      if(m.action==='cancelRun'){runCancel?.();return;}
+      if(m.action==='cancelRun'){if(view===v&&m.runId===runId)runCancel?.();return;}
       if(m.action==='inspectContext'){
         if(busy||typeof m.prompt!=='string'||!m.prompt.trim()||m.prompt.length>100000||!Number.isSafeInteger(m.requestId))return;
         busy=true;refresh();

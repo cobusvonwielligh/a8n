@@ -43,3 +43,7 @@ The next-release branch adds reviewed native JavaScript integration, inline file
 ## Execution console
 
 Run supported workflows locally or trigger a linked, published n8n webhook in a dedicated sandbox. Inspect recorded execution details and request remote cancellation where supported. See [brand identity](https://github.com/cobusvonwielligh/a8n/blob/main/docs/BRAND.md).
+
+The unreleased extension candidate keeps recommended/custom setup, provider/model and API-key entry, n8n sandbox connection and model-test consent inside the A8N sidebar. Keys remain in VS Code SecretStorage, not webview persistence. The complete popup-free workflow is still subject to installed-extension acceptance.
+
+The candidate also provides a bounded workspace-relative JSON browser for selecting workflows and acceptance fixtures, with explicit local destination selection for n8n adoption. Sidebar push, merge and conflict approval remain explicit and inline. Canvas build-output recovery and remote execution-stop consent also use inline confirmation. Full popup-free operation still requires installed-extension proof.

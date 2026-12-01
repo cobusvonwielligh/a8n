@@ -20,13 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples/discount/workflow.json"
 
 
-def webview(page, selector):
+def webview(page, selector, title=None):
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         for frame in page.frames:
             try:
                 if frame.locator(selector).count() and frame.locator(selector).first.is_visible():
-                    return frame
+                    if title is None or (frame.locator('#title').count() and frame.locator('#title').text_content() == title):
+                        return frame
             except Error as error:
                 if "Frame was detached" not in str(error):
                     raise
@@ -41,10 +42,12 @@ def exercise_prompt(page, sidebar, workspace):
     candidate["name"] = "Installed extension first prompt"
     requests = []
     release = Event()
+    request_received = Event()
     class Model(BaseHTTPRequestHandler):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             requests.append((self.path, body))
+            request_received.set()
             if len(requests) == 1:
                 self.send_response(401)
                 self.end_headers()
@@ -60,7 +63,11 @@ def exercise_prompt(page, sidebar, workspace):
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(result)))
             self.end_headers()
-            self.wfile.write(result)
+            try:
+                self.wfile.write(result)
+            except (BrokenPipeError, ConnectionResetError):
+                # The cancelled client may already have closed the HTTP connection.
+                pass
         def log_message(self, *_):
             pass
     # The real installed host uses Ollama's loopback API. No hosted account or key.
@@ -81,19 +88,36 @@ def exercise_prompt(page, sidebar, workspace):
         expect(prompt).to_have_value("Rename this workflow Installed extension first prompt in the context of React using JavaScript.")
         assert file.read_bytes() == original
         expect(sidebar.locator("#send")).to_be_enabled()
+        request_received.clear()
         sidebar.locator("#send").click()
         expect(sidebar.locator("#composer")).to_have_attribute("data-running", "true")
         expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
         expect(sidebar.locator("#cancel-run")).to_be_enabled()
+        expect(page.locator(".notifications-toasts").get_by_text("Generating workflow", exact=False)).to_have_count(0)
+        # The model is held at the server while the user cancels in A8N.
+        assert request_received.wait(timeout=10), "The cancellable model request must actually reach the server"
+        sidebar.locator("#cancel-run").click()
+        expect(sidebar.locator("#result")).to_contain_text("Generation cancelled", timeout=30000)
+        expect(prompt).to_have_value("Rename this workflow Installed extension first prompt in the context of React using JavaScript.")
+        assert file.read_bytes() == original, "Cancelled generation must not change the selected workflow"
+        expect(sidebar.locator("#send")).to_be_enabled()
+        request_received.clear()
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
+        expect(sidebar.locator("#cancel-run")).to_be_enabled()
+        expect(page.locator(".notifications-toasts").get_by_text("Generating workflow", exact=False)).to_have_count(0)
         evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
         if evidence:
             page.screenshot(path=Path(evidence) / "prompt-loading.png")
         release.set()
         expect(sidebar.locator("#result")).to_contain_text("Workflow updated.", timeout=30000)
+        # Check the final idle state as well, so a generic completion message cannot overwrite success.
+        expect(sidebar.locator("#roles")).to_be_enabled()
+        expect(sidebar.locator("#result")).to_contain_text("Workflow updated.")
         expect(sidebar.locator("#recovery-hint")).to_be_hidden()
         expect(prompt).to_have_value("")
         assert json.loads(file.read_text())["name"] == candidate["name"]
-        assert len(requests) == 2 and all(p == "/v1/chat/completions" for p, _ in requests)
+        assert len(requests) == 3 and all(p == "/v1/chat/completions" for p, _ in requests)
         assert all(b["model"] == "a8n-smoke" for _, b in requests)
         assert all(json.loads(b["messages"][1]["content"])["context"]["project"]["adapter"] == "react" for _, b in requests)
         assert all(json.loads(b["messages"][1]["content"])["context"]["project"]["language"] == "javascript" for _, b in requests)
@@ -111,11 +135,18 @@ def exercise_prompt(page, sidebar, workspace):
         sidebar.locator("#inspect-context").click()
         expect(sidebar.locator("#evidence-files")).to_contain_text("src/whatsapp.service.ts", timeout=30000)
         expect(sidebar.locator("#evidence-files")).to_contain_text("sendMessage")
-        assert len(requests) == 2, "Local context inspection must not contact the model"
+        assert len(requests) == native_start, "Local context inspection must not contact the model"
         if evidence:
             page.screenshot(path=Path(evidence) / "context-evidence.png")
         sidebar.locator("#context-evidence > summary").click()
+        release.clear()
+        request_received.clear()
         sidebar.locator("#send").click()
+        expect(sidebar.locator("#cancel-run")).to_be_enabled()
+        expect(sidebar.locator("#progress")).to_contain_text("waiting for response", timeout=10000)
+        expect(page.locator(".notifications-toasts").get_by_text("Planning native integration", exact=False)).to_have_count(0)
+        assert request_received.wait(timeout=10), "Native integration must actually reach the model server"
+        release.set()
         expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=45000)
         expect(sidebar.locator("#integration-steps")).to_contain_text("whatsapp.sendMessage")
         expect(sidebar.locator("#integration-apply")).to_be_enabled()
@@ -154,6 +185,60 @@ def exercise_prompt(page, sidebar, workspace):
         server.server_close()
         thread.join(timeout=5)
         file.write_bytes(original)
+
+
+def exercise_inspector_resize(page, canvas, evidence_name):
+    """Mandatory installed-webview resize proof; no skip for a narrow editor."""
+    viewport = page.evaluate("({width:innerWidth,height:innerHeight})")
+    select = canvas.locator("#nodes")
+    selected = select.input_value()
+    divider = canvas.locator("#inspector-divider")
+    evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
+    try:
+        page.set_viewport_size({"width": 2000, "height": 1100})
+        expect(divider).to_be_visible(timeout=15000)
+        divider.focus()
+        divider.press("Home")
+        minimum = int(divider.get_attribute("aria-valuemin"))
+        maximum = int(divider.get_attribute("aria-valuemax"))
+        assert maximum >= minimum + 64, "Wide layout must provide a usable resize range"
+        expect(divider).to_have_attribute("aria-valuenow", str(minimum))
+        divider.press("ArrowLeft")
+        expect(divider).to_have_attribute("aria-valuenow", str(minimum + 16))
+        box = divider.bounding_box()
+        assert box and box["height"] > 0
+        x, y = box["x"] + box["width"] / 2, box["y"] + min(30, box["height"] / 2)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        try:
+            page.mouse.move(x - 40, y, steps=5)
+        finally:
+            page.mouse.up()
+        expect(divider).to_have_attribute("aria-valuenow", str(minimum + 56))
+        assert select.input_value() == selected
+        if evidence:
+            page.screenshot(path=Path(evidence) / (evidence_name + "-wide.png"))
+        page.set_viewport_size({"width": 760, "height": 850})
+        expect(divider).to_be_hidden(timeout=15000)
+        assert canvas.evaluate("innerWidth <= 650")
+        bounds = canvas.evaluate("""() => {
+          const graph=document.querySelector('main > section').getBoundingClientRect();
+          const panel=document.getElementById('inspector').getBoundingClientRect();
+          return {stacked:panel.top>=graph.bottom-1,
+                  overflow:document.documentElement.scrollWidth>innerWidth+1};
+        }""")
+        assert bounds["stacked"] and not bounds["overflow"], bounds
+        assert select.input_value() == selected
+        if evidence:
+            page.screenshot(path=Path(evidence) / (evidence_name + "-narrow.png"))
+        page.set_viewport_size({"width": 2000, "height": 1100})
+        expect(divider).to_be_visible(timeout=15000)
+        expect(divider).to_have_attribute("aria-valuenow", str(minimum + 56))
+        assert select.input_value() == selected
+        divider.dblclick()
+        expect(divider).to_have_attribute("aria-valuenow", str(min(maximum, max(minimum, 320))))
+    finally:
+        page.set_viewport_size(viewport)
 
 
 def exercise(page, workspace):
@@ -265,6 +350,42 @@ def exercise(page, workspace):
     page.keyboard.press("Control+w")
     sidebar = webview(page, "#prompt")
     print("Fresh starter ran locally with sample data before AI or execution setup.")
+    # Browse a nested workflow through the installed sidebar, then restore the starter.
+    browser_dir = workspace / "picker-proof"
+    browser_dir.mkdir()
+    copy = browser_dir / "copy.workflow.json"
+    shutil.copyfile(workspace / "workflow.json", copy)
+    expect(sidebar.get_by_role("heading", name="More actions", exact=True)).to_be_visible()
+    group = sidebar.locator(".tools details").filter(has=sidebar.get_by_text("Workflow files", exact=True))
+    if not group.evaluate("el => el.open"):
+        group.locator(":scope > summary").click()
+    select_workflow = group.locator('button[data-action="select"]')
+    picker = sidebar.locator("#inline-question")
+    select_workflow.click()
+    expect(picker).to_be_visible()
+    expect(page.locator(".quick-input-widget")).not_to_be_visible()
+    picker.get_by_text("picker-proof", exact=True).click()
+    picker.get_by_text("copy.workflow.json", exact=True).click()
+    expect(sidebar.locator("#workflow")).to_contain_text("copy.workflow.json")
+    expect(select_workflow).to_be_enabled()
+    select_workflow.click()
+    picker.get_by_text("Enter relative path", exact=True).click()
+    field = picker.locator("#inline-value")
+    field.fill("../outside.json")
+    field.press("Enter")
+    expect(picker).to_contain_text("parent traversal")
+    picker.locator("#inline-cancel").click()
+    expect(sidebar.locator("#workflow")).to_contain_text("copy.workflow.json")
+    expect(select_workflow).to_be_enabled()
+    select_workflow.click()
+    picker.get_by_text("workflow.json", exact=True).click()
+    expect(sidebar.locator("#workflow")).to_have_text("workflow.json")
+    expect(select_workflow).to_be_enabled()
+    assert copy.read_bytes() == (workspace / "workflow.json").read_bytes()
+    shutil.rmtree(browser_dir)
+    if group.evaluate("el => el.open"):
+        group.locator(":scope > summary").click()
+    expect(sidebar.locator("#tool-search")).to_be_visible()
     sidebar.locator("#prompt").fill("Raise the discount threshold to 1500.")
     expect(sidebar.locator("#send")).to_be_enabled()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
@@ -273,22 +394,36 @@ def exercise(page, workspace):
         page.screenshot(path=directory / "sidebar.png")
     exercise_prompt(page, sidebar, workspace)
     sidebar.locator('button[data-action="setup"]').click()
-    picker = page.locator(".quick-input-widget")
+    picker = sidebar.locator("#inline-question")
+    native_picker = page.locator(".quick-input-widget")
     expect(picker).to_be_visible()
+    expect(native_picker).not_to_be_visible()
     expect(picker).to_contain_text("Use recommended setup")
     expect(picker).to_contain_text("TypeScript")
     picker.get_by_text("Use recommended setup", exact=True).click()
     expect(sidebar.locator("#result")).to_contain_text("Setup saved", timeout=30000)
-    # The full customization flow is still available but no longer mandatory.
+    # Cancel an actual setup question, then complete the existing customization flow.
     sidebar.locator('button[data-action="setup"]').click()
     expect(picker).to_be_visible()
     picker.get_by_text("Customize how workflows run", exact=True).click()
     picker.get_by_text("Local native code", exact=True).click()
     expect(picker).to_contain_text("Default execution input (JSON object)")
-    field = picker.locator("input:visible").first
+    picker.locator("#inline-cancel").click()
+    expect(picker).to_be_hidden()
+    expect(sidebar.locator('button[data-action="setup"]')).to_be_enabled()
+    sidebar.locator('button[data-action="setup"]').click()
+    picker.get_by_text("Customize how workflows run", exact=True).click()
+    picker.get_by_text("Local native code", exact=True).click()
+    expect(picker).to_contain_text("Default execution input (JSON object)")
+    field = picker.locator("#inline-value")
+    field.fill('[]')
+    field.press("Enter")
+    expect(picker.locator("#inline-error")).to_contain_text("JSON object")
+    expect(field).to_be_focused()
     field.fill('{"amount":1500}')
     field.press("Enter")
     picker.get_by_text("Keep current AI setup", exact=True).click()
+    expect(native_picker).not_to_be_visible()
     expect(sidebar.locator("#result")).to_contain_text("Setup saved", timeout=30000)
     expect(sidebar.locator("#run-mode")).to_have_text("Local execution")
     expect(sidebar.locator("#current-workflow")).to_be_visible()
@@ -335,19 +470,8 @@ def exercise(page, workspace):
     toggle.click()
     expect(toggle).to_have_attribute('aria-expanded','true')
     expect(save).to_be_enabled()
-    # Keyboard-accessible splitter is exercised in a real installed webview.
-    divider = canvas.locator('#inspector-divider')
-    if divider.is_visible():
-        width = int(divider.get_attribute('aria-valuenow'))
-        maximum = int(divider.get_attribute('aria-valuemax'))
-        minimum = int(divider.get_attribute('aria-valuemin'))
-        divider.focus()
-        divider.press('ArrowLeft' if width < maximum else 'ArrowRight')
-        expected = min(maximum, width + 16) if width < maximum else max(minimum, width - 16)
-        expect(divider).to_have_attribute('aria-valuenow', str(expected))
-        assert select.input_value() == start['id']
-        divider.dblclick()
-        expect(divider).to_have_attribute('aria-valuenow', str(min(maximum, max(minimum, 320))))
+    exercise_inspector_resize(page, canvas, "standalone-inspector")
+    assert select.input_value() == start['id']
     edges=canvas.locator('.edge').evaluate_all("edges => edges.map(e=>e.getAttribute('d'))")
     assert edges and all(' C ' in e and ' H ' not in e for e in edges), edges
     expect(canvas.locator('.node-glyph')).to_have_count(6)
@@ -644,6 +768,46 @@ console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount
         shutil.copy(generated, directory / generated.name)
         shutil.copy(file, directory / "edited-workflow.json")
     print("The canvas-compiled module returned totals 1200 and 1350 for inputs 1200 and 1500.")
+    # A real modified generated artifact must trigger inline recovery, never overwrite.
+    original_generated = generated.read_bytes()
+    modified = original_generated + b"\n// user-owned modification\n"
+    generated.write_bytes(modified)
+    old_manifest = manifest.read_bytes()
+    before_dirs = set(workspace.glob("generated-a8n-*"))
+    sidebar = webview(page, "#prompt")
+    sidebar.locator('button[data-action="canvas"]').click()
+    canvas = webview(page, "#build", title=json.loads(file.read_text())["name"])
+    expect(canvas.locator("#build")).to_be_enabled()
+    canvas.locator("#build").click()
+    question = canvas.locator("#canvas-question")
+    expect(question).to_be_visible(timeout=30000)
+    expect(question).to_contain_text("Existing files will be kept")
+    expect(page.locator(".notifications-toasts").get_by_text("Generate in new folder")).to_have_count(0)
+    expect(page.locator(".monaco-dialog-box:visible")).to_have_count(0)
+    expect(question.locator("#canvas-question-title")).to_be_focused()
+    question.locator("#canvas-question-title").press("Escape")
+    expect(canvas.locator("#status")).to_contain_text("Code generation cancelled")
+    expect(canvas.locator("#build")).to_be_enabled()
+    expect(canvas.locator("#build")).to_be_focused()
+    assert generated.read_bytes() == modified and manifest.read_bytes() == old_manifest
+    assert set(workspace.glob("generated-a8n-*")) == before_dirs
+    canvas.locator("#build").click()
+    expect(question).to_be_visible(timeout=30000)
+    question.get_by_role("button",name="Generate in new folder").click()
+    deadline = time.monotonic() + 30
+    while True:
+        new_dirs = set(workspace.glob("generated-a8n-*")) - before_dirs
+        if len(new_dirs) == 1:
+            recovered = next(iter(new_dirs))
+            if (recovered / "manifest.json").exists():
+                break
+        assert time.monotonic() < deadline, "Approved recovery did not produce a new build"
+        time.sleep(0.1)
+    assert generated.read_bytes() == modified and manifest.read_bytes() == old_manifest
+    recovered_runner = runner.replace("./generated/", "./" + recovered.name + "/")
+    assert json.loads(subprocess.check_output(["node","--input-type=module","-e",recovered_runner],cwd=workspace,text=True)) == expected
+    generated.write_bytes(original_generated)
+    print("Installed VSIX: build conflict, inline cancellation and safe new-folder retry verified.")
 
 
 def exercise_native_graph(page, workspace):
@@ -703,6 +867,7 @@ def exercise_native_graph(page, workspace):
         expect(canvas.locator("#title")).to_have_text("OrderWorkflow")
         expect(canvas.locator(".node")).to_have_count(6)
         canvas.locator("#nodes").select_option("priced")
+        exercise_inspector_resize(page, canvas, "native-inspector")
         method = canvas.get_by_label("Method", exact=True)
         method.fill("nonexistentMethod")
         method.press("Tab")
@@ -733,6 +898,174 @@ def exercise_native_graph(page, workspace):
         assert module.read_bytes() == original and not workflow.exists() and not spec.exists()
         assert len(requests) == 1
         print("Installed VSIX: native graph rejection, edit, multi-file apply and byte-exact rollback passed.")
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def exercise_inline_credentials(page, workspace):
+    """Installed host: n8n rejected key, successful connection and saved-key reuse."""
+    sidebar = webview(page, "#prompt")
+    expect(sidebar.get_by_role("heading", name="More actions", exact=True)).to_be_visible()
+    sidebar.locator("#tool-search").fill("")
+    group = sidebar.locator(".tools details").filter(has=sidebar.get_by_text("n8n sandbox", exact=True))
+    if not group.evaluate("el => el.open"):
+        group.locator(":scope > summary").click()
+    connect = group.locator('button[data-action="configure"]')
+    picker = sidebar.locator("#inline-question")
+    native_picker = page.locator(".quick-input-widget")
+    requests = []
+    test_key = "a8n-disposable-smoke-key"
+    remote = {**json.loads(EXAMPLE.read_text()), "id": "smoke-remote", "name": "Smoke remote", "active": False}
+    offer_workflow = Event()
+    stopped = Event()
+    posts = []
+    class Sandbox(BaseHTTPRequestHandler):
+        def send_json(self, value):
+            payload = json.dumps(value).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+        def do_GET(self):
+            key = self.headers.get("X-N8N-API-KEY")
+            requests.append((self.path, key == test_key))
+            if key != test_key:
+                self.send_response(401)
+                self.end_headers()
+                return
+            run = {"id": "smoke-run", "workflowId": remote["id"], "status": "canceled" if stopped.is_set() else "waiting"}
+            if self.path == "/api/v1/workflows?limit=50":
+                self.send_json({"data": [remote] if offer_workflow.is_set() else [], "nextCursor": None})
+            elif self.path == "/api/v1/workflows/smoke-remote":
+                self.send_json(remote)
+            elif self.path.startswith("/api/v1/executions?"):
+                self.send_json({"data": [run], "nextCursor": None})
+            elif self.path == "/api/v1/executions/smoke-run?includeData=false":
+                self.send_json(run)
+            else:
+                self.send_response(404)
+                self.end_headers()
+        def do_POST(self):
+            posts.append((self.path, self.headers.get("X-N8N-API-KEY") == test_key))
+            if posts[-1] == ("/api/v1/executions/smoke-run/stop", True):
+                stopped.set()
+                self.send_json({"id": "smoke-run"})
+            else:
+                self.send_response(400)
+                self.end_headers()
+        def log_message(self, *_):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Sandbox)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}"
+        def enter_key(key):
+            connect.click()
+            expect(picker).to_be_visible()
+            expect(native_picker).not_to_be_visible()
+            expect(picker).to_contain_text("n8n instance base URL")
+            field = picker.locator("#inline-value")
+            field.fill("http://example.invalid")
+            field.press("Enter")
+            expect(picker.locator("#inline-error")).to_contain_text("Use HTTPS or local HTTP")
+            field.fill(url)
+            field.press("Enter")
+            expect(picker).to_contain_text("n8n API key")
+            expect(field).to_have_attribute("type", "password")
+            expect(field).to_have_value("")
+            field.fill(key)
+            field.press("Enter")
+            expect(picker).to_be_hidden()
+            expect(field).to_have_value("")
+        enter_key("incorrect-smoke-key")
+        expect(sidebar.locator("#error")).to_contain_text("n8n API key", timeout=30000)
+        expect(sidebar.locator("#n8n-status")).to_have_text("Connection failed")
+        enter_key(test_key)
+        expect(sidebar.locator("#n8n-status")).to_have_text("Connected", timeout=30000)
+        expect(sidebar.locator("#result")).to_contain_text("0 accessible workflows")
+        assert requests == [("/api/v1/workflows?limit=50", False), ("/api/v1/workflows?limit=50", True)]
+        group.locator('button[data-action="testN8n"]').click()
+        expect(sidebar.locator("#result")).to_contain_text("n8n connection verified", timeout=30000)
+        assert requests[-1] == ("/api/v1/workflows?limit=50", True) and len(requests) == 3
+        assert test_key not in sidebar.locator("body").inner_text()
+        expect(native_picker).not_to_be_visible()
+        print("Installed VSIX: inline n8n setup, invalid URL/key rejection, saved-key reuse and masked input verified.")
+        # Adopt through the installed host, not a fabricated sync-state file.
+        offer_workflow.set()
+        files = sidebar.locator(".tools details").filter(has=sidebar.get_by_text("Workflow files", exact=True))
+        if not files.evaluate("el => el.open"):
+            files.locator(":scope > summary").click()
+        files.locator('button[data-action="adopt"]').click()
+        picker.get_by_role("button", name=re.compile("Smoke remote")).click()
+        picker.locator("#inline-value").fill("remote-smoke.workflow.json")
+        picker.locator("#inline-value").press("Enter")
+        expect(sidebar.locator("#workflow")).to_have_text("remote-smoke.workflow.json", timeout=30000)
+        adopted = workspace / "remote-smoke.workflow.json"
+        original = adopted.read_bytes()
+        assert not posts, "Adoption must be remote read-only"
+        # Restore the workbench foreground after the independent browser proof.
+        # Keep real locator clicks and the existing narrow viewport intact.
+        page.bring_to_front()
+        editor_groups = page.locator(".editor-group-container")
+        before_groups = editor_groups.count()
+        assert before_groups >= 1
+        sidebar.locator('button[data-action="run"]').click()
+        canvas = webview(page, "#build", title="Smoke remote")
+        assert editor_groups.count() <= max(2, before_groups), "Run must reuse an existing editor group"
+        expect(canvas.locator("#title")).to_have_text("Smoke remote")
+        canvas.locator("#exec-mode").select_option("remote")
+        expect(canvas.locator('#exec-select option[value="smoke-run"]')).to_have_count(1, timeout=30000)
+        canvas.locator("#exec-select").select_option("smoke-run")
+        stop = canvas.locator("#exec-stop")
+        expect(canvas.locator("#exec-select")).to_have_value("smoke-run")
+        expect(stop).to_be_visible()
+        expect(stop).to_be_enabled()
+        try:
+            stop.scroll_into_view_if_needed()
+            stop.click()
+        except Error:
+            # Report only geometry and state; do not dump credentials or page text.
+            try:
+                print("Remote stop actionability:", stop.evaluate("""el => ({
+                    disabled: el.disabled, hidden: el.hidden,
+                    rect: el.getBoundingClientRect().toJSON(),
+                    viewport: {width: innerWidth, height: innerHeight},
+                    visibility: document.visibilityState,
+                    focused: document.hasFocus(),
+                    panelHidden: document.getElementById("execution-panel").hidden,
+                    remoteHidden: document.getElementById("remote-controls").hidden
+                })"""))
+            except Error as diagnostic_error:
+                print("Remote stop diagnostics unavailable:", type(diagnostic_error).__name__)
+            raise
+        question = canvas.locator("#canvas-question")
+        expect(question).to_be_visible()
+        expect(question).to_contain_text("Completed side effects are not undone")
+        expect(question).to_contain_text("smoke-run")
+        expect(native_picker).not_to_be_visible()
+        expect(page.locator(".notifications-toasts").get_by_text("Stop execution")).to_have_count(0)
+        expect(page.locator(".monaco-dialog-box:visible")).to_have_count(0)
+        expect(canvas.locator("#exec-mode")).to_be_disabled()
+        expect(canvas.locator("#exec-select")).to_be_disabled()
+        expect(canvas.locator("#build")).to_be_disabled()
+        question.locator("#canvas-question-cancel").click()
+        expect(canvas.locator("#exec-state")).to_have_text("Stop not requested")
+        expect(stop).to_be_enabled()
+        expect(stop).to_be_focused()
+        expect(canvas.locator("#exec-mode")).to_be_enabled()
+        expect(canvas.locator("#exec-select")).to_be_enabled()
+        assert not posts and adopted.read_bytes() == original
+        stop.click()
+        expect(question).to_be_visible()
+        question.get_by_role("button", name="Stop execution").click()
+        expect(canvas.locator("#exec-state")).to_contain_text("Stop requested; refresh to confirm", timeout=30000)
+        assert posts == [("/api/v1/executions/smoke-run/stop", True)]
+        assert adopted.read_bytes() == original
+        print("Installed VSIX: remote stop cancel and explicit approval, one authenticated request, unchanged local draft.")
     finally:
         server.shutdown()
         server.server_close()
@@ -798,6 +1131,7 @@ exports.run = async () => {
                 if os.environ.get("A8N_FRONTEND_BROWSER_E2E") == "1":
                     frontend = import_module("frontend-browser-proof")
                     frontend.exercise_frontends(page, workspace, playwright, webview, extension_path / 'engine')
+                exercise_inline_credentials(page, workspace)
                 print("Canvas selection, parameters, disable, connections, drag, undo and backup passed.")
             except BaseException:
                 evidence = os.environ.get("A8N_CANVAS_EVIDENCE")
