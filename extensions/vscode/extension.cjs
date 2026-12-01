@@ -11,7 +11,7 @@ const { smartSetup, detectedProfile, executionDefaults, inlineWindow, chooseWork
 const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
 const { integrationFiles,previewSummary,reviewText,applySummary,inlineReview } = require('./integration-review.cjs');
 
-const { secretName, cliEnvironment, commandDiagnostic } = require('./cli-environment.cjs');
+const { secretName, cliEnvironment, commandDiagnostic, generateWithRecovery } = require('./cli-environment.cjs');
 
 const actions = ['setup','run','start','installNode','configure','select','adopt','generate','team','team10','local','preview','canvas','profile','testProvider','integrate','history','compare','push','draft','open','pull','status','diff','executions','merge','resolve','build','verify'];
 function activate(context) {
@@ -19,9 +19,9 @@ function activate(context) {
   context.subscriptions.push(log);
   let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '', n8nLabel='Not connected';
   let nativePreview, lastApplied;
-  let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false,runId=0;
+  let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false,runCancellationRequested=false,runId=0;
   function recordProgress(message){if(typeof message!=='string')return;progressText=message;runEvents=[...runEvents,message].slice(-40);log.appendLine('[activity] '+message);refresh();}
-  function startRun(){runId++;runStarted=Date.now();runElapsed=0;runEvents=[];runCancelled=false;clearInterval(runTimer);runTimer=setInterval(refresh,1000);runTimer.unref?.();}
+  function startRun(){runId++;runStarted=Date.now();runElapsed=0;runEvents=[];runCancelled=false;runCancellationRequested=false;clearInterval(runTimer);runTimer=setInterval(refresh,1000);runTimer.unref?.();}
   function finishRun(){if(runStarted)runElapsed=Math.floor((Date.now()-runStarted)/1000);runStarted=0;runCancel=undefined;clearInterval(runTimer);refresh();}
   context.subscriptions.push({dispose(){clearInterval(runTimer);runCancel?.();}});
   function setModelLabel(profile) { modelLabel = profile?.provider && profile?.model ? profile.provider + ' / ' + profile.model : ''; }
@@ -79,7 +79,7 @@ function activate(context) {
         stdio:controls ? ['pipe','pipe','pipe','ipc'] : 'pipe'});
       let cancelled=false;
       if (controls) {
-        const cancel = () => { if(cancelled)return;cancelled=true;runCancel=undefined;recordProgress('Cancellation requested; waiting for safe shutdown.');if(p.connected)p.send({type:'cancel'},()=>{}); };runCancel=cancel;refresh();
+        const cancel = () => { if(cancelled)return;cancelled=true;runCancellationRequested=true;runCancel=undefined;recordProgress('Cancellation requested; waiting for safe shutdown.');if(p.connected)p.send({type:'cancel'},()=>{}); };runCancel=cancel;refresh();
         p.on('message', event => {
           if (event?.type === 'progress' && typeof event.message==='string') { recordProgress(event.message); }
         });
@@ -190,12 +190,13 @@ function activate(context) {
     const response=await inlineAI(['prompt',f,'--provider',provider,'--model',p.model,'--team-size',String(teamSize),'--rounds',String(p.rounds),'--stdin','--yes'],extra,prompt);
     if(response!==undefined)recordProgress('Workflow passed validation and was saved locally.');return response !== undefined;
   }
-  async function integrate(draft,framework,requestedRoles=1){
+  async function integrate(draft,framework,requestedRoles=1,continuing=false){
     let p=JSON.parse(await cli(['workspace','status'])).profile;if(!p)p=await profile(1);if(!p)return;
     const prompt=draft??await inline.showInputBox({title:'Plan native integration',prompt:'Describe the project-native integration. Continuing sends your prompt and relevant project context to your selected provider.',validateInput:v=>v.trim()&&v.length<=100000?undefined:'Enter a prompt up to 100000 characters.'});if(!prompt)return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before analysing the integration.');
     const auth=await credentials(p.provider);if(!auth)return;
-    nativePreview=undefined;startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');if(requestedRoles>1)recordProgress('Project integration uses a single planner and deterministic verification; multi-role review is not yet available for native integration.');recordProgress('Analysing repository for native service bindings.');
+    if(continuing&&runCancellationRequested){runCancelled=true;result('Generation cancelled. No project files changed.');return;}
+    nativePreview=undefined;if(!continuing)startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');if(requestedRoles>1)recordProgress('Project integration uses a single planner and deterministic verification; multi-role review is not yet available for native integration.');recordProgress('Analysing repository for native service bindings.');
     const response=await inlineAI(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt);
     if(!response){result('Integration cancelled. No project files changed.');return;}
     const preview=JSON.parse(response);
@@ -380,7 +381,7 @@ function activate(context) {
     catch(error){if(view===v)await v.webview.postMessage({type:'targetError',message:error.message});}
   }
   async function action(name,draft) {
-    if(busy)return;busy=true;errorText='';resultText='';runEvents=[];runElapsed=0;runCancelled=false;progressText='Working…';refresh();
+    if(busy)return;busy=true;errorText='';resultText='';runEvents=[];runElapsed=0;runCancelled=false;runCancellationRequested=false;progressText='Working…';refresh();
     try {
       if(name==='installNode'){await vscode.env.openExternal(vscode.Uri.parse('https://nodejs.org/en/download'));return;}
       guard();
@@ -456,8 +457,22 @@ function activate(context) {
         if(await inline.showInformationMessage(`Resolve by keeping the ${choice.value} draft?`,'Resolve')!=='Resolve')return;
         saved(f);await contained(f);await cli(['n8n','resolve',f,'--take',choice.value,'--yes']);
       } else if(name==='generate'||name==='team'||name==='team10') {
-        const completed=await generate(f,name==='team10'?10:name==='team'?5:1,draft);
-        if(!completed){result('Generation cancelled.');return;}
+        const roles=name==='team10'?10:name==='team'?5:1;
+        const outcome=await generateWithRecovery({
+          generate:()=>generate(f,roles,draft),
+          isCancelled:()=>runCancellationRequested||runCancelled,
+          recover:async()=>{
+            recordProgress('Standalone generation cannot represent this action. Checking existing project contracts instead; no workflow was replaced.');
+            // Keep the same activity session and offer cancellation during local routing.
+            runCancel=()=>{runCancellationRequested=true;runCancelled=true;runCancel=undefined;recordProgress('Cancellation requested.');};refresh();
+            const route=JSON.parse(await cli(['workspace','prompt-route','--stdin','--native-fallback'],{},draft));
+            if(runCancellationRequested){runCancelled=true;result('Generation cancelled. No project files changed.');return;}
+            if(route.mode!=='native')throw new Error('Native recovery could not determine a safe integration route. No workflow was replaced.');
+            await integrate(draft,route.framework,roles,true);
+          }
+        });
+        if(outcome.kind==='native')return;
+        if(outcome.kind==='cancelled'||!outcome.completed){runCancelled=runCancelled||runCancellationRequested;result('Generation cancelled.');return;}
         if(draft!==undefined)await view?.webview.postMessage({type:'sent',prompt:draft});
         result('Workflow updated. Open the canvas to review the generated nodes, then Compile or Verify.');
         return;

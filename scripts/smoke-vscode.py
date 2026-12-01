@@ -53,7 +53,11 @@ def exercise_prompt(page, sidebar, workspace):
                 self.end_headers()
                 return
             release.wait(timeout=12)
-            if "Bind only exact indexed" in body["messages"][0]["content"]:
+            requirements = json.loads(body["messages"][1]["content"]).get("requirements", "")
+            native = "Bind only exact indexed" in body["messages"][0]["content"]
+            if requirements == "Coordinate partner ledger via SendInput" or (requirements == "Orchestrate WhatsApp via SendInput" and not native):
+                output = {"unsupported": True}
+            elif native:
                 plan = {"version":1,"name":"sendWhatsApp","file":"src/send.workflow.ts","input":{"file":"src/input.ts","symbol":"SendInput"},"services":[{"name":"whatsapp","file":"src/whatsapp.service.ts","symbol":"WhatsAppService"}],"steps":[{"id":"sent","service":"whatsapp","method":"sendMessage","args":[{"ref":"input","path":["phoneNumber"]},{"ref":"input","path":["text"]}]}],"returns":{"ref":"sent","path":[]}}
                 output = plan
             else:
@@ -124,6 +128,36 @@ def exercise_prompt(page, sidebar, workspace):
         if evidence:
             page.screenshot(path=Path(evidence) / "prompt-success.png")
         print("Installed VSIX: prompt sent without modal, authentication failure preserved draft, retry displayed activity and saved valid workflow.")
+        # Model-discovered effect: the keyword router does not recognise this
+        # phrasing, so standalone rejection must recover in the same session.
+        fallback_start = len(requests)
+        saved_workflow = file.read_bytes()
+        prompt.fill("Orchestrate WhatsApp via SendInput")
+        sidebar.locator("#roles").select_option("generate")
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=45000)
+        expect(sidebar.locator("#integration-apply")).to_be_enabled()
+        expect(sidebar.locator("#error")).to_have_text("")
+        expect(prompt).to_have_value("Orchestrate WhatsApp via SendInput")
+        assert len(requests) == fallback_start + 2, "Exactly one standalone attempt and one native planner request"
+        assert "Bind only exact indexed" not in requests[fallback_start][1]["messages"][0]["content"]
+        assert "Bind only exact indexed" in requests[fallback_start + 1][1]["messages"][0]["content"]
+        assert file.read_bytes() == saved_workflow
+        assert not (workspace / "src/send.workflow.ts").exists()
+        sidebar.locator("#integration-discard").click()
+        expect(sidebar.locator("#integration-review")).not_to_be_visible()
+        expect(sidebar.locator("#send")).to_be_enabled()
+        missing_start = len(requests)
+        prompt.fill("Coordinate partner ledger via SendInput")
+        sidebar.locator("#send").click()
+        expect(sidebar.locator("#error")).to_contain_text("E2940", timeout=45000)
+        expect(sidebar.locator("#error")).to_contain_text("application services")
+        expect(prompt).to_have_value("Coordinate partner ledger via SendInput")
+        assert len(requests) == missing_start + 2
+        assert file.read_bytes() == saved_workflow
+        assert not (workspace / "src/send.workflow.ts").exists()
+        expect(sidebar.locator("#send")).to_be_enabled()
+        print("Installed VSIX: model-discovered standalone refusal recovered once to reviewed native integration; missing contracts preserved draft and files.")
         native_start = len(requests)
         prompt.fill("Send a WhatsApp message using SendInput")
         sidebar.locator("#roles").select_option("integrate")

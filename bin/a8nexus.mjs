@@ -121,7 +121,7 @@ function printError(e, json) {
 }
 function parse(args) {
   const pos = [], opts = {};
-  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test', 'expand-query']);
+  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test', 'expand-query', 'native-fallback']);
   const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format', 'max-requests', 'max-concurrency']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -209,7 +209,7 @@ async function run(args, promptOverride, sessionContext) {
       const prompt=await stdinText(400000,generation.signal);
       invariant(prompt.trim()&&prompt.length<=100000,'E2400','Supply a nonempty prompt up to 100000 characters');
       const state=await ws.read();
-      print(promptRoute(prompt,state.target??defaultTarget(),await detectTechnologies()));return;
+      print(promptRoute(prompt,state.target??defaultTarget(),await detectTechnologies(),{nativeFallback:opts['native-fallback']===true}));return;
     }
     if(action==='workflow-placement'){
       invariant(opts.stdin,'E2400','Use workspace workflow-placement --stdin');

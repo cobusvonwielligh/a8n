@@ -144,3 +144,19 @@ test('source wiring proposal cannot be injected into a merely BMI-shaped project
  assert.equal(calls,3);
  await assert.rejects(access(join(root,'src/a8n-bmi-workflow.ts')),{code:'ENOENT'});
 });
+
+
+test('native fallback routes model-discovered external requirements without weakening the compiler guard',async t=>{
+ const root=await fixture(t);
+ await put(root,'package.json',JSON.stringify({dependencies:{react:'16.11.0',typescript:'3.5.3'}}));
+ await put(root,'src/types.ts','export interface BmiEntry {id:string;bmi:string;}');
+ const implicit='Orchestrate BMI persistence via BmiEntry';
+ const detected=await detectTechnologies(root);
+ assert.deepEqual(promptRoute(implicit,defaultTarget(),detected),{mode:'workflow'});
+ assert.deepEqual(promptRoute(implicit,defaultTarget(),detected,{nativeFallback:true}),{mode:'native',framework:'react',effect:'standalone-refused'});
+ const routed=JSON.parse(execFileSync(process.execPath,[cli,'workspace','prompt-route','--stdin','--native-fallback'],{cwd:root,input:implicit,encoding:'utf8'}));
+ assert.deepEqual(routed,{mode:'native',framework:'react',effect:'standalone-refused'});
+ assert.throws(()=>requireSupportedIntent(prompt),{code:'E2931'});
+ const empty=await fixture(t);
+ assert.equal(promptRoute(prompt,defaultTarget(),await detectTechnologies(empty)).mode,'native');
+});
