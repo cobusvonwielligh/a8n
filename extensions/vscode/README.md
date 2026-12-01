@@ -36,6 +36,10 @@ Detect known technologies from repository metadata, or choose the stack manually
 
 Use Test to exercise a bundled workflow without sending your project. Single role is recommended for the first prompt; team review adds independent generated fixtures and can fail even when connectivity succeeds. The sidebar Send action uses an inline data-sharing disclosure rather than a repeated modal. Review the actual activity events and errors in the composer. Local Prettier is used when available in a trusted project. Advanced tools and project context remain expandable.
 
+## v0.5.1 recovery
+
+The composer automatically retries a standalone E2931 refusal as a reviewed native integration, using existing project contracts. Missing contracts are reported without replacing the workflow or inventing services. Review and apply remain explicit.
+
 ## v0.5.0 capabilities
 
 Version 0.5.0 adds reviewed native JavaScript integration, inline file-level code review, resizable node inspection with bounded recorded remote output, and explicit local IndexedDB scaffolds for React, Vue and Svelte. Existing typed service contracts are still required for external side effects. Browser-local persistence is not a hosted database. Automatic call-site wiring, popup-free setup, local intermediate traces and full three-pane editing are not yet proven complete. Arbitrary component generation is unsupported. See the [v0.5.0 release scope](https://github.com/cobusvonwielligh/a8n/blob/main/docs/RELEASE-0.5.0-SCOPE.md).
