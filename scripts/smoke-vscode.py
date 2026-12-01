@@ -1140,13 +1140,18 @@ def main():
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         endpoint = f"http://127.0.0.1:{port}"
-        test_entry = temp / "open-canvas.cjs"
-        test_entry.write_text("""const vscode = require('vscode');
-exports.run = async () => {
-  await vscode.commands.executeCommand('a8nexus.dashboard.focus');
-  await new Promise(() => {}); // The Python runner drives the open webview.
-};
-""")
+        # Exercise a normal workbench, not a VS Code extension-test session.
+        # The latter can cancel its unresolved runner and close the CDP target
+        # while the independent Playwright proof is still active.
+        settings = temp / "profile" / "User" / "settings.json"
+        settings.parent.mkdir(parents=True)
+        settings.write_text(json.dumps({
+            "update.mode": "none",
+            "extensions.autoUpdate": False,
+            "extensions.autoCheckUpdates": False,
+            "workbench.startupEditor": "none",
+            "security.workspace.trust.enabled": False,
+        }))
         extension_path = ROOT / "dist/vscode"
         if archive:
             cli = Path(binary).parent / "bin/code"
@@ -1158,7 +1163,9 @@ exports.run = async () => {
         args = [binary, "--disable-gpu", "--disable-workspace-trust", "--skip-welcome",
                 "--skip-release-notes", "--password-store=basic", f"--remote-debugging-port={port}",
                 f"--user-data-dir={temp / 'profile'}", f"--extensions-dir={temp / 'extensions'}",
-                f"--extensionTestsPath={test_entry}", f"--extensionDevelopmentPath={extension_path}", str(workspace)]
+                str(workspace)]
+        if not archive:
+            args.insert(-1, f"--extensionDevelopmentPath={extension_path}")
         if os.environ.get("VSCODE_NO_SANDBOX") == "1":
             args.insert(1, "--no-sandbox")
         with subprocess.Popen(args) as host:
@@ -1175,6 +1182,13 @@ exports.run = async () => {
                 browser = playwright.chromium.connect_over_cdp(endpoint)
                 page = browser.contexts[0].pages[0]
                 expect(page.locator(".monaco-workbench")).to_be_visible(timeout=30000)
+                # Activate the real installed extension through its contributed
+                # Activity Bar item, just as a user would. No test-host lifetime
+                # or command executed by an artificial extension runner.
+                activity = page.locator('.activitybar .action-label[aria-label^="A8N"]')
+                expect(activity).to_be_visible(timeout=30000)
+                activity.click()
+                webview(page, "#prompt")
                 exercise(page, workspace)
                 exercise_native_graph(page, workspace)
                 if os.environ.get("A8N_FRONTEND_BROWSER_E2E") == "1":

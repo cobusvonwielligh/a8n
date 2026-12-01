@@ -219,7 +219,6 @@ function activate(context) {
     keepStudio(panel);
     let snapshot=nativePreview,closed=false;
     const workspace=root();
-    panel.webview.html=renderNativeCanvas();
     const post=message=>closed?undefined:panel.webview.postMessage(message);
     const sub=panel.webview.onDidReceiveMessage(async m=>{
       if(!m||typeof m!=='object')return;
@@ -245,6 +244,9 @@ function activate(context) {
       finally{busy=false;refresh();}
     });
     panel.onDidDispose(()=>{closed=true;sub.dispose();});
+    // Register the ready handler before starting the webview script.
+    panel.webview.html=renderNativeCanvas();
+    panel.reveal(panel.viewColumn,false);
   }
   async function integrationAction(name){
     if(name==='integrationStatus'){const state=JSON.parse(await cli(['integration','status']));const doc=await vscode.workspace.openTextDocument({language:'json',content:JSON.stringify(state,null,2)});await vscode.window.showTextDocument(doc,{preview:true});result('Integration status · '+state.integrations.length+' tracked integrations.');return;}
