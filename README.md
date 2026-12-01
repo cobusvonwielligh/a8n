@@ -25,7 +25,7 @@
 
 Design visual workflows in VS Code, compile them to standalone JavaScript or TypeScript, or plan typed orchestration around existing repository contracts. No n8n server is needed for standalone execution.
 
-**Latest release:** v0.4.3 · **In development:** v0.5.0. See [supported capabilities](docs/STATUS.md), [release scope](docs/RELEASE-0.5.0-SCOPE.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
+**Current source version:** v0.5.0 · Check Releases for published packages. See [supported capabilities](docs/STATUS.md), [release scope](docs/RELEASE-0.5.0-SCOPE.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
 
 ## Install
 
@@ -63,7 +63,7 @@ CI downloads require a GitHub account. Extract the `a8n-build-node-22` ZIP first
 Choose detected or manual project context, a framework adapter and optional system instructions. Explicit prompt requirements such as `in the context of React using TypeScript` override workflow defaults.
 
 - **Standalone:** Express, Fastify, Next.js, Hono, React, Vue and Svelte in JS/TS. Frontend adapters use caller-provided transport, not full UI components.
-- **Native:** verified typed project contracts. v0.4.3 supports TypeScript; the candidate adds checked JS/JSDoc. Detection does not imply a dedicated generation target.
+- **Native:** verified typed project contracts. Supports TypeScript and checked JS/JSDoc within documented contracts. Detection does not imply a dedicated generation target.
 - **Optional AI:** configure a provider and use Test before your first prompt. Keys stay in VS Code SecretStorage.
 - **Optional n8n:** connect a dedicated sandbox for reference execution and editing.
 
@@ -81,7 +81,7 @@ The starter never replaces an existing workflow. To use an existing file, run `a
 
 ## How it works
 
-Compile a supported visual graph to standalone JS/TS, or plan typed orchestration against existing repository contracts and review changes before applying them. Automatic application wiring remains a v0.5.0 release goal.
+Compile a supported visual graph to standalone JS/TS, or plan typed orchestration against existing repository contracts and review changes before applying them. Bounded automatic source wiring supports the documented BMI application path; general automatic wiring is not claimed.
 
 ```mermaid
 flowchart LR
@@ -95,7 +95,6 @@ flowchart LR
     H --> I[Review and approve]
 ```
 
-**See A8N in action:** [installed-extension screenshots and proof](https://github.com/cobusvonwielligh/a8n/actions/runs/46502251851#artifacts) from candidate commit `217b0be4` (open `installed-canvas-evidence`; GitHub sign-in may be required). See [verification](docs/PROOF.md) for scope.
 
 ## Documentation
 

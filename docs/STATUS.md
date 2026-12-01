@@ -2,7 +2,7 @@
 
 ## Current release and development candidate
 
-Published: **v0.4.3**. Development target: **v0.5.0**, not released. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
+Source version: **v0.5.0**. Check [Releases](https://github.com/cobusvonwielligh/a8n/releases) for publication status. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
 
 Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The owner prioritizes a complete extension-first journey and bounded, fully verified capabilities over new feature breadth. PRs #95 and #96 are integrated. Baseline `217b0be4b63934ec0e951946bc89d1fdb545bf23` passed all nine jobs in [CI 46502251851](https://github.com/cobusvonwielligh/a8n/actions/runs/46502251851). This is exact-commit evidence, not release approval.
 
@@ -18,7 +18,7 @@ Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The
 
 **Evidence:** previous combined head `66201bd` passed both complete CI pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474256953), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474240569)). Linux Node 24: 474 tests, 467 passed, 0 failed, 7 skipped. Vue/Svelte head `ba1587f` passed both pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474648430), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474625840)); Linux Node 24: 472 tests, 465 passed, 0 failed, 7 skipped. These counts are separate suites, not additive unique tests. Combined integration and documentation changes require fresh exact-head verification. A successful job is not proof that optional gated tests ran; report skips and scope separately.
 
-## Remaining v0.5.0 gates
+## Remaining acceptance coverage
 
 - Actual BMI app wiring, migration, reload, delete/undo and rollback; equivalent supported-target proof.
 - Visual expressions with real sample data and compiler-backed validation.
@@ -26,7 +26,7 @@ Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The
 - Inline AI setup, progress, cancellation, review and recovery in the installed VSIX.
 - Catalog-backed three-pane inspector with data provenance and accessibility proof.
 
-Scoped drafts [#97](https://github.com/cobusvonwielligh/a8n/pull/97), [#98](https://github.com/cobusvonwielligh/a8n/pull/98), [#99](https://github.com/cobusvonwielligh/a8n/pull/99) and [#100](https://github.com/cobusvonwielligh/a8n/pull/100) are not included in that baseline. Follow PR #79 for integration and fresh combined evidence. Synthetic fixtures and legacy compiler checks do not replace actual BMI application proof. Owner approval is required before publication.
+The integrated umbrella includes the bounded BMI source-wiring path and consolidated AI UX #98. At `bf778ce`, [CI 46560791117](https://github.com/cobusvonwielligh/a8n/actions/runs/46560791117) passed 9/9 jobs including installed remote-stop consent. The subsequent credential input-contract correction and version staging are newer than that evidence. The owner authorized publication and deferred further discretionary development/acceptance work; the existing release pipeline still requires successful main CI. General automatic source wiring and complete actual-app installed prompt/rollback coverage remain limited.
 
 ## Historical v0.3.0 release scope
 

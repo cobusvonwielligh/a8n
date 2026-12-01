@@ -1,13 +1,12 @@
 # Changelog
 
-## Unreleased — v0.5.0 candidate
+## 0.5.0
 
-- Add reviewed native JavaScript integration using checked JSDoc contracts, graph/source review and revision-safe patch transactions.
-- Add reviewed workflow placement and create-only workflow installation; automatic application call-site wiring remains open.
-- Improve canvas resizing, visual parameter controls, node renaming, shared capability catalog and bounded string conditions.
-- Add inline file review and recorded remote node output inspection; local node traces are not yet captured.
-- Add browser-local IndexedDB scaffolds, explicit React/Vue/Svelte bindings, one-time initialization and optimistic concurrency protection. No automatic hosted database or component edits.
-- Expand installed-VSIX and browser regression coverage. The [v0.5.0 acceptance contract](docs/RELEASE-0.5.0-SCOPE.md) defines the remaining gates; candidate changes are not published until combined evidence and owner approval are obtained.
+- Reviewed native JavaScript integration with checked JSDoc contracts, workflow placement and revision-safe apply/rollback.
+- Bounded source wiring and local IndexedDB migration for the original BMI React application; explicit React/Vue/Svelte persistence bindings. No hosted database provisioning or general arbitrary component rewriting.
+- Compiler-backed visual expression previews, typed node controls, resizable inspector, recorded remote execution data and deterministic JS/TS output for the supported node subset.
+- Inline AI setup, workspace selection, activity/cancellation, review and explicit canvas consent. Reuse existing VS Code editor groups and reject known configured credential values in model content or replies, including cache hits.
+- Scope limits: equivalent automatic call-site wiring for every frontend/server target, exhaustive theme and actual-app installed prompt/rollback coverage, arbitrary secret discovery and local intermediate traces are not established. See [release scope](https://github.com/cobusvonwielligh/a8n/blob/main/docs/RELEASE-0.5.0-SCOPE.md) and [verification](https://github.com/cobusvonwielligh/a8n/blob/main/docs/PROOF.md). The owner froze development and authorized release with these outstanding acceptance items; publication still uses the existing CI artifact gate.
 
 ## 0.4.3
 

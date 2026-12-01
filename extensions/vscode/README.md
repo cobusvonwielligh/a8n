@@ -36,14 +36,14 @@ Detect known technologies from repository metadata, or choose the stack manually
 
 Use Test to exercise a bundled workflow without sending your project. Single role is recommended for the first prompt; team review adds independent generated fixtures and can fail even when connectivity succeeds. The sidebar Send action uses an inline data-sharing disclosure rather than a repeated modal. Review the actual activity events and errors in the composer. Local Prettier is used when available in a trusted project. Advanced tools and project context remain expandable.
 
-## Development candidate (not yet published)
+## v0.5.0 capabilities
 
-The next-release branch adds reviewed native JavaScript integration, inline file-level code review, resizable node inspection with bounded recorded remote output, and explicit local IndexedDB scaffolds for React, Vue and Svelte. Existing typed service contracts are still required for external side effects. Browser-local persistence is not a hosted database. Automatic call-site wiring, popup-free setup, local intermediate traces and full three-pane editing are not yet proven complete. Arbitrary component generation is unsupported. See the [v0.5.0 release scope](https://github.com/cobusvonwielligh/a8n/blob/feat/workflow-project-integration/docs/RELEASE-0.5.0-SCOPE.md).
+Version 0.5.0 adds reviewed native JavaScript integration, inline file-level code review, resizable node inspection with bounded recorded remote output, and explicit local IndexedDB scaffolds for React, Vue and Svelte. Existing typed service contracts are still required for external side effects. Browser-local persistence is not a hosted database. Automatic call-site wiring, popup-free setup, local intermediate traces and full three-pane editing are not yet proven complete. Arbitrary component generation is unsupported. See the [v0.5.0 release scope](https://github.com/cobusvonwielligh/a8n/blob/main/docs/RELEASE-0.5.0-SCOPE.md).
 
 ## Execution console
 
 Run supported workflows locally or trigger a linked, published n8n webhook in a dedicated sandbox. Inspect recorded execution details and request remote cancellation where supported. See [brand identity](https://github.com/cobusvonwielligh/a8n/blob/main/docs/BRAND.md).
 
-The unreleased extension candidate keeps recommended/custom setup, provider/model and API-key entry, n8n sandbox connection and model-test consent inside the A8N sidebar. Keys remain in VS Code SecretStorage, not webview persistence. The complete popup-free workflow is still subject to installed-extension acceptance.
+The extension keeps recommended/custom setup, provider/model and API-key entry, n8n sandbox connection and model-test consent inside the A8N sidebar. Keys remain in VS Code SecretStorage, not webview persistence. The complete popup-free workflow is still subject to installed-extension acceptance.
 
-The candidate also provides a bounded workspace-relative JSON browser for selecting workflows and acceptance fixtures, with explicit local destination selection for n8n adoption. Sidebar push, merge and conflict approval remain explicit and inline. Canvas build-output recovery and remote execution-stop consent also use inline confirmation. Full popup-free operation still requires installed-extension proof.
+The extension also provides a bounded workspace-relative JSON browser for selecting workflows and acceptance fixtures, with explicit local destination selection for n8n adoption. Sidebar push, merge and conflict approval remain explicit and inline. Canvas build-output recovery and remote execution-stop consent also use inline confirmation. Full popup-free operation still requires installed-extension proof.
