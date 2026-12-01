@@ -98,15 +98,27 @@ function parameterControls(parameters,type){
  walk(parameters,[],null,0);return rows;
 }
 function renderParameterControls(container,raw,type,onUpdate,preview){
+ const settingsOpen=container.querySelector?.('.parameter-settings')?.open??false;
  container.replaceChildren();let parameters;
  try{parameters=JSON.parse(raw.value);}catch{const p=document.createElement('p');p.textContent='Correct the advanced JSON before editing these controls.';container.append(p);return;}
  if(!parameters||typeof parameters!=='object'||Array.isArray(parameters))return;
  const rows=parameterControls(parameters,type);
  if(!rows.length){const p=document.createElement('p');p.textContent='No existing parameters to edit. Advanced JSON is available below.';container.append(p);return;}
- let group=null;
+ let group=null,section=container;
  const update=(path,value)=>{let next;try{next=JSON.parse(raw.value);}catch{return;}let target=next;for(const key of path.slice(0,-1)){if(!target||!Object.hasOwn(target,key))return;target=target[key];}if(!target||!Object.hasOwn(target,path.at(-1)))return;target[path.at(-1)]=value;raw.value=JSON.stringify(next,null,2);onUpdate();};
  for(const row of rows){
-  if(row.group!==group&&row.group){const h=document.createElement('h4');h.textContent=row.group;container.append(h);}group=row.group;
+  if(row.group!==group){
+   section=container;
+   if(row.group==='conditions / options'){
+    const details=document.createElement('details');details.className='parameter-settings';details.open=settingsOpen;
+    const summary=document.createElement('summary');summary.textContent='Condition settings';details.append(summary);
+    section=document.createElement('div');section.className='parameter-group';details.append(section);container.append(details);
+   }else if(row.group){
+    section=document.createElement('section');section.className='parameter-group';
+    const h=document.createElement('h4');h.textContent=row.group==='conditions'?'Branch logic':row.group;section.append(h);container.append(section);
+   }
+   group=row.group;
+  }
   const label=document.createElement('label');label.textContent=row.label;label.className='parameter-field';
   let control;
   const choice=row.choices;
@@ -151,7 +163,7 @@ function renderParameterControls(container,raw,type,onUpdate,preview){
    if(isExpression){const summary=document.createElement('small');summary.textContent=row.summary;summary.className='expression-summary';label.append(summary);}
    control.onchange=()=>{const v=control.type==='number'?control.valueAsNumber:isExpression?'={{ '+control.value+' }}':control.value;if(typeof v==='number'&&!Number.isFinite(v)){control.setCustomValidity('Enter a finite number');control.reportValidity();return;}control.setCustomValidity('');update(row.path,v);renderParameterControls(container,raw,type,onUpdate,preview);};
   }
-  control.setAttribute('data-parameter',row.path.join('.'));if(!label.contains(control))label.append(control);container.append(label);
+  control.setAttribute('data-parameter',row.path.join('.'));if(!label.contains(control))label.append(control);section.append(label);
  }
 }
 
@@ -461,6 +473,87 @@ main.inspector-hidden #inspector-divider {display:none}
 main.resizing,main.resizing * {cursor:col-resize!important;user-select:none}
 @media(max-width:650px){main,main.inspector-hidden{grid-template-columns:minmax(0,1fr);gap:12px}#inspector-divider{display:none}#inspector{max-height:none;overflow:visible}}
 #canvas-question{display:grid;gap:8px;padding:12px;margin:12px 0;border:1px solid var(--vscode-focusBorder);border-radius:4px;background:var(--a8n-raised);overflow-wrap:anywhere}#canvas-question h2,#canvas-question p{margin:0}#canvas-question-choices,#canvas-question-actions{display:flex;gap:8px;flex-wrap:wrap;min-width:0}#canvas-question-choices button{font-weight:600}#canvas-question-error{color:var(--vscode-errorForeground)}
+/* Studio finish: quiet surfaces, category colour and readable inspector groups. */
+body {
+  --studio-branch:#e5c290;
+  --studio-transform:#a8c9f0;
+  --studio-response:#a3d9c4;
+  --studio-integration:#cbb7e9;
+  --studio-expression:#a8c9f0;
+  --studio-input:#a5d5dc;
+  --studio-output:#b4d5b5;
+  --studio-grid:color-mix(in srgb,var(--a8n-muted) 23%,transparent);
+}
+body.vscode-light {
+  --studio-branch:#835527;
+  --studio-transform:#365f90;
+  --studio-response:#286b57;
+  --studio-integration:#69508a;
+  --studio-expression:#365f90;
+  --studio-input:#286672;
+  --studio-output:#466b44;
+  --studio-grid:color-mix(in srgb,var(--a8n-muted) 26%,transparent);
+}
+header { padding-bottom:12px; }
+.canvas-heading .brand-mark { width:28px;height:28px; }
+.header-title h1 { font-size:19px;letter-spacing:-.025em;line-height:26px; }
+.header-actions button,.graph-toolbar button,.run-actions button { border-radius:6px; }
+.header-actions button:not(#build) { background:transparent; }
+.header-actions button:not(#build):hover:not(:disabled) { background:var(--a8n-hover); }
+.graph-panel,#inspector { border-radius:9px; }
+.graph-toolbar { padding:8px 10px; }
+.graph-toolbar .graph-label { color:var(--vscode-foreground);font-size:12px;letter-spacing:.015em; }
+.wire-toolbar { background:var(--a8n-raised);padding:6px 12px; }
+.wire-toolbar span { color:var(--a8n-muted);font-size:11px; }
+.canvas { background-image:radial-gradient(var(--studio-grid) .85px,transparent 1px);background-size:24px 24px; }
+.node-branch { --node-color:var(--studio-branch); }
+.node-transform { --node-color:var(--studio-transform); }
+.node-response { --node-color:var(--studio-response); }
+.node-integration { --node-color:var(--studio-integration); }
+.node .node-card { fill:color-mix(in srgb,var(--a8n-raised) 94%,var(--node-color));stroke:color-mix(in srgb,var(--a8n-border) 80%,var(--node-color)); }
+.node.selected .node-card { fill:color-mix(in srgb,var(--a8n-raised) 94%,var(--a8n-accent)); }
+.node .node-icon-tile { fill:color-mix(in srgb,var(--node-color) 20%,var(--a8n-raised)); }
+.node .node-type { fill:var(--node-color);font-size:10.5px; }
+.node .node-name { font-weight:650; }
+.edge:not(.chosen) { stroke:color-mix(in srgb,var(--a8n-muted) 82%,var(--vscode-editor-background)); }
+.port-label { font-size:10px; }
+#inspector { scrollbar-gutter:stable;padding:12px; }
+.inspector-heading { margin-bottom:8px; }
+.inspector-heading h2 { font-size:14px;letter-spacing:-.01em; }
+#inspector-state { margin:6px 0 8px; }
+#inspector label { color:var(--vscode-foreground);font-weight:500; }
+#inspector input:not([type=checkbox]),#inspector select { border-radius:6px; }
+#node-name { display:block;width:100%;margin-top:4px; }
+#node-type-version { color:var(--studio-expression);font-size:11px; }
+.node-data-panel { border-radius:7px; }
+.node-data-panel:first-child h3 { color:var(--studio-input); }
+.node-data-panel:last-child h3 { color:var(--studio-output); }
+.inspector-section>h3 { color:var(--studio-transform);font-size:13px; }
+.parameter-group { border:1px solid var(--a8n-border);border-radius:7px;padding:9px;margin:8px 0;background:var(--vscode-editor-background);min-width:0; }
+#visual-parameters .parameter-group h4 { font-size:12px;font-weight:650;color:var(--studio-branch);margin:0 0 8px;text-transform:none; }
+.parameter-group .parameter-field { margin:8px 0;gap:4px; }
+.parameter-group .parameter-field:last-child { margin-bottom:0; }
+.parameter-settings { border:1px solid var(--a8n-border);border-radius:7px;margin:8px 0; }
+.parameter-settings>summary { padding:8px;color:var(--studio-integration);cursor:pointer;font-weight:600; }
+.parameter-settings .parameter-group { border:0;margin:0;border-radius:0 0 7px 7px; }
+.expression-summary { color:var(--studio-expression);font-size:11px;line-height:16px; }
+.parameter-field button { border-radius:6px; }
+#advanced-parameters,#position-details,#raw-input,#raw-result { border:1px solid var(--a8n-border);border-radius:7px;padding:0 8px; }
+#advanced-parameters>summary,#position-details>summary,#raw-input>summary,#raw-result>summary { color:var(--studio-integration);font-weight:600;cursor:pointer;padding:8px 0; }
+#advanced-parameters[open],#position-details[open],#raw-input[open],#raw-result[open] { padding-bottom:8px; }
+#save { border-radius:6px;min-height:36px; }
+#execution-panel .execution-head h2 { color:var(--studio-input); }
+#execution-panel .execution-output>h3 { color:var(--studio-output); }
+#result-fields strong { color:var(--studio-output); }
+body.vscode-high-contrast,body.vscode-high-contrast-light {
+  --studio-branch:var(--vscode-foreground);--studio-transform:var(--vscode-foreground);
+  --studio-response:var(--vscode-foreground);--studio-integration:var(--vscode-foreground);
+  --studio-expression:var(--vscode-foreground);--studio-input:var(--vscode-foreground);
+  --studio-output:var(--vscode-foreground);--studio-grid:var(--vscode-contrastBorder,var(--a8n-border));
+}
+body.vscode-high-contrast .node .node-card,body.vscode-high-contrast-light .node .node-card { fill:var(--a8n-raised);stroke:var(--a8n-border); }
+body.vscode-high-contrast .node.selected .node-card,body.vscode-high-contrast-light .node.selected .node-card { stroke:var(--vscode-focusBorder); }
+body.vscode-high-contrast .node[data-execution="error"] .node-card,body.vscode-high-contrast-light .node[data-execution="error"] .node-card { stroke:var(--vscode-errorForeground); }
 </style></head><body><header><div class="header-title"><div class="canvas-heading">${mark}<div><div class="eyebrow">A8N workflow canvas</div><h1 id="title">Workflow</h1></div></div><div class="run-actions"><button id="execution-toggle" aria-expanded="false" aria-controls="execution-panel"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 5v14l12-7Z"/></svg> Run</button></div></div><nav class="header-actions" aria-label="Workflow actions"><button id="undo" disabled>${icon("undo")} Undo</button><button id="refresh">${icon("refresh")} Refresh</button><div id="canvas-more" class="canvas-more-actions" role="group" aria-label="More actions"><button id="build">${icon("code")} Generate code</button><button id="compareEdit" disabled>${icon("layers")} View edit diff</button><button id="open">${icon("external")} Open in n8n</button></div></nav></header><section id="canvas-question" aria-labelledby="canvas-question-title" hidden><h2 id="canvas-question-title" tabindex="-1">Confirm action</h2><p id="canvas-question-description"></p><div id="canvas-question-actions"><div id="canvas-question-choices"></div><button type="button" id="canvas-question-cancel">Cancel</button></div><p id="canvas-question-error" role="alert"></p></section><p id="diagnostic" role="status"></p><main><section class="graph-panel" aria-label="Workflow graph panel"><nav class="graph-toolbar" aria-label="Graph view controls"><span class="graph-label">Graph</span><button id="zoom-out" aria-label="Zoom out" title="Zoom out">${icon("minus")}</button><span id="zoom-level" class="zoom-label" aria-live="polite">100%</span><button id="zoom-in" aria-label="Zoom in" title="Zoom in">${icon("plus")}</button><button id="zoom-reset" aria-label="Reset zoom">Reset</button><button id="fit" aria-pressed="false">Fit graph</button><button id="toggle-inspector" aria-controls="inspector" aria-expanded="true">${icon("layers")} Inspector</button></nav><div class="wire-toolbar"><span id="wire-hint" role="status">Click an output and an input to connect. Select a line to remove it.</span><button id="wire-cancel" hidden>Cancel</button><button id="wire-remove" hidden>Remove connection</button></div><div class="canvas"><svg id="graph" xmlns="http://www.w3.org/2000/svg" aria-label="Workflow graph"></svg></div><section id="execution-panel" aria-label="Workflow executions" hidden><div class="execution-head"><h2>Test your workflow</h2><span id="exec-state" role="status">Ready</span></div><div class="exec-controls"><label for="exec-mode">Target<select id="exec-mode"><option value="local">Local native code</option><option value="remote">Linked n8n sandbox</option></select></label><button id="exec-run">Run workflow</button></div><div id="sample-fields" aria-label="Sample input values" hidden></div><details id="raw-input" open><summary>Input data (JSON)</summary><label for="exec-input" class="inspector-hint">Edit the complete input object</label><textarea id="exec-input" spellcheck="false" aria-label="Execution input JSON">{}</textarea></details><p id="sample-hint" class="inspector-hint"></p><p id="exec-hint" class="inspector-hint">Runs the current compiler-compatible workflow locally. No AI or n8n account required.</p><div id="remote-controls" hidden><div class="execution-head"><h3>Recent remote executions</h3><button id="exec-refresh">Refresh</button></div><label class="checkbox-label"><input type="checkbox" id="exec-monitor"> Live monitoring</label><label for="exec-select">Execution<select id="exec-select"><option value="">Select an execution</option></select></label><div class="exec-actions"><button id="exec-inspect" disabled>Inspect execution</button><button id="exec-stop" disabled>Stop selected run</button></div><p class="inspector-hint">Confirm the execution ID before stopping. HTTP response does not imply workflow completion.</p></div><p id="exec-error" role="alert" hidden></p><div class="execution-output"><h3>Result</h3><div id="result-fields" aria-label="Result values" hidden></div><details id="raw-result" open><summary>Full result</summary><pre id="exec-output" tabindex="0">No execution yet.</pre></details><h3 id="exec-details-title" hidden>Selected remote execution</h3><pre id="exec-details" tabindex="0" hidden></pre></div></section></section><div id="inspector-divider" role="separator" tabindex="0" aria-label="Resize node inspector" aria-orientation="vertical" aria-controls="inspector" title="Drag to resize; arrow keys to adjust; double-click to reset"></div><aside id="inspector" aria-label="Node inspector"><div class="inspector-heading"><h2>${icon("layers")} Node inspector</h2><span class="eyebrow">Local</span></div><label>Node <select id="nodes"></select></label><div id="inspector-state" role="status" class="inspector-hint">Loading node...</div><section id="node-data" aria-label="Node input and output"><section class="node-data-panel"><h3>Input</h3><p id="node-input-label">Select a node</p><pre id="node-input" tabindex="0" aria-label="Input data" hidden></pre></section><section class="node-data-panel"><h3>Output</h3><p id="node-output-label">Select a node</p><pre id="node-output" tabindex="0" aria-label="Output data" hidden></pre></section></section><div class="inspector-section"><label>Node name<input id="node-name" maxlength="200"></label><p id="node-type-version" class="inspector-hint"></p><h3>Parameters</h3><p class="inspector-hint">Expression previews use hypothetical input {body: sample webhook JSON}, not recorded node input. Apply parameters to save.</p><fieldset id="visual-parameters" aria-label="Visual parameters" disabled></fieldset><details id="advanced-parameters"><summary>Advanced JSON</summary><div class="json-tools"><label for="params">JSON</label><button id="format-json" type="button">Format</button></div><div class="json-editor"><pre id="params-highlight" aria-hidden="true"></pre><textarea id="params" aria-label="JSON parameters" spellcheck="false" wrap="off"></textarea></div></details><label class="checkbox-label"><input id="disabled" type="checkbox"> Disable node</label><button id="save" class="full-width">Apply parameters</button></div><details id="position-details"><summary>Exact position</summary><fieldset><legend>Coordinates</legend><div class="field-pair"><label>X <input id="posX" type="number" min="-100000" max="100000"></label><label>Y <input id="posY" type="number" min="-100000" max="100000"></label></div><button id="move" class="full-width">Move node</button></fieldset></details><p class="inspector-hint">Edits save locally with a backup. Remote push is explicit.</p></aside></main><p id="status" role="status"></p><script nonce="${nonce}">
 ${nodePorts.toString()}\n${portOperation.toString()}\n${executionInput.toString()}\n${scalarEntries.toString()}\n${scalarValue.toString()}\n${expressionSummary.toString()}\n${expressionFields.toString()}\n${expressionModeValue.toString()}\n${parameterControls.toString()}\n${renderParameterControls.toString()}\n${acceptsInspection.toString()}\n${nodeDataView.toString()}
 ${inspectorBounds.toString()}\n${inspectorWidth.toString()}\n${bindInspectorResize.toString()}\n${bindCanvasQuestions.toString()}\nconst api=acquireVsCodeApi(), el=id=>document.getElementById(id), svg=el('graph'), ns='http://www.w3.org/2000/svg';let graph,selected,node,busy=false,canUndo=false,drag=null,nodeRequest=0,stale=false,zoom=1,baseSize=[650,380];\nbindInspectorResize(api,document.querySelector('main'),el('inspector-divider'));const receiveQuestion=bindCanvasQuestions(api,document);
