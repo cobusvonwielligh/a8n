@@ -7,6 +7,8 @@ import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 import { previewNative,applyNative,planNative } from '../src/native-integration.mjs';
 import { resolveImports } from '../src/architecture.mjs';
+import { createProvider } from '../src/providers.mjs';
+import { NexusError } from '../src/util.mjs';
 async function fixture(t){
  const root=await mkdtemp(join(tmpdir(),'a8n-native-'));t.after(()=>rm(root,{recursive:true,force:true}));execFileSync('git',['init','-q',root]);await mkdir(join(root,'src'));
  await writeFile(join(root,'tsconfig.json'),JSON.stringify({compilerOptions:{strict:true,target:'ES2022',module:'NodeNext',moduleResolution:'NodeNext'},include:['src/**/*.ts']}));
@@ -73,4 +75,56 @@ test('automatic native target selection does not guess in a multi-framework repo
    return JSON.stringify(plan);
  }};
  assert.equal((await planNative(provider,root,'send WhatsApp message using SendInput')).verification.passed,true);
+});
+
+test('native planner recovers from provider truncation with the same prompt and evidence',async t=>{
+ const {root,plan}=await fixture(t),prompt='send WhatsApp message using SendInput',requests=[],progress=[];
+ const provider=createProvider({provider:'compatible',model:'fixture',baseUrl:'https://example.com/v1',apiKey:'test-key',env:{A8N_MODEL_CACHE:'off'},fetcher:async(url,options)=>{
+  const body=JSON.parse(options.body);requests.push(body);
+  return Response.json(requests.length===1?{choices:[{finish_reason:'length',message:{content:'{"partial":'}}]}:{choices:[{finish_reason:'stop',message:{content:JSON.stringify(plan)}}]});
+ }});
+ const result=await planNative(provider,root,prompt,{onProgress:message=>progress.push(message)});
+ assert.equal(result.verification.passed,true);
+ assert.equal(requests.length,2);
+ assert.equal(requests[0].max_tokens,undefined);
+ assert.equal(requests[1].max_tokens,16384);
+ assert.deepEqual(JSON.parse(requests[0].messages[1].content),JSON.parse(requests[1].messages[1].content));
+ assert.match(requests[1].messages[0].content,/compact complete JSON/);
+ assert.ok(progress.some(s=>s.includes('Output limit reached')));
+ await assert.rejects(access(join(root,plan.file)),{code:'ENOENT'});
+});
+test('native planner falls back to provider defaults when increased budget is rejected',async t=>{
+ const {root,plan}=await fixture(t),requests=[];
+ const provider={complete:async(system,user,options)=>{
+  requests.push(options.maxOutputTokens);
+  if(requests.length===1)throw new NexusError('E2203','truncated');
+  if(requests.length===2)throw new NexusError('E2000','invalid request',{status:400});
+  return JSON.stringify(plan);
+ }};
+ assert.equal((await planNative(provider,root,'send WhatsApp message using SendInput')).verification.passed,true);
+ assert.deepEqual(requests,[undefined,16384,undefined]);
+ await assert.rejects(access(join(root,plan.file)),{code:'ENOENT'});
+});
+test('native output recovery is bounded and never applies partial plans',async t=>{
+ const {root,plan}=await fixture(t);let calls=0;
+ await assert.rejects(planNative({complete:async()=>{calls++;throw new NexusError('E2203','truncated');}},root,'send WhatsApp message using SendInput'),{code:'E2203'});
+ assert.equal(calls,3);
+ await assert.rejects(access(join(root,plan.file)),{code:'ENOENT'});
+ calls=0;
+ await assert.rejects(planNative({complete:async()=>{calls++;throw new NexusError('E2000','rate limit',{status:429});}},root,'send WhatsApp message using SendInput'),{code:'E2000'});
+ assert.equal(calls,1);
+ const stop=new AbortController();calls=0;
+ await assert.rejects(planNative({complete:async()=>{calls++;stop.abort();throw new NexusError('E2203','truncated');}},root,'send WhatsApp message using SendInput',{signal:stop.signal}),{name:'AbortError'});
+ assert.equal(calls,1);
+});
+test('explicit output budget uses the selected provider request schema',async()=>{
+ for(const provider of ['openai','anthropic','gemini','openrouter','ollama','compatible']){
+  let body;
+  const model=createProvider({provider,model:'fixture',baseUrl:'https://example.com/v1',apiKey:'test-key',env:{A8N_MODEL_CACHE:'off'},fetcher:async(url,options)=>{
+   body=JSON.parse(options.body);
+   return Response.json(provider==='anthropic'?{content:[{type:'text',text:'ok'}],stop_reason:'end_turn'}:provider==='gemini'?{candidates:[{finishReason:'STOP',content:{parts:[{text:'ok'}]}}]}:{choices:[{finish_reason:'stop',message:{content:'ok'}}]});
+  }});
+  assert.equal(await model.complete('system','user',{maxOutputTokens:16384}),'ok');
+  assert.equal(provider==='gemini'?body.generationConfig.maxOutputTokens:provider==='openai'?body.max_completion_tokens:body.max_tokens,16384);
+ }
 });
