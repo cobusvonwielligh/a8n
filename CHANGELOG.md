@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Automatically recover from standalone E2931 refusals in the extension composer by planning native integration against existing project contracts.
+- Preserve the original prompt, cancellation, workflow bytes and explicit review/apply boundary. Explain missing contracts without inventing services or weakening compiler validation.
+- Verify recovery and missing-contract handling in the installed VSIX, alongside CLI routing and error-handling regressions.
+
 ## 0.5.0
 
 - Reviewed native JavaScript integration with checked JSDoc contracts, workflow placement and revision-safe apply/rollback.
