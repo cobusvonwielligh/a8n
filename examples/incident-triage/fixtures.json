@@ -1,0 +1,166 @@
+[
+  {
+    "name": "routine",
+    "body": {
+      "affectedUsers": 8,
+      "elapsedMinutes": 10,
+      "outage": false,
+      "securitySignal": false,
+      "enterprise": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "priority": "P4",
+        "queue": "standard-support",
+        "targetMinutes": 480,
+        "elapsedMinutes": 10,
+        "slaRemainingMinutes": 470,
+        "affectedUsers": 8
+      }
+    }
+  },
+  {
+    "name": "outage",
+    "body": {
+      "affectedUsers": 8,
+      "elapsedMinutes": 10,
+      "outage": true,
+      "securitySignal": false,
+      "enterprise": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "priority": "P1",
+        "queue": "incident-response",
+        "targetMinutes": 15,
+        "elapsedMinutes": 10,
+        "slaRemainingMinutes": 5,
+        "affectedUsers": 8
+      }
+    }
+  },
+  {
+    "name": "security-overdue",
+    "body": {
+      "affectedUsers": 500,
+      "elapsedMinutes": 20,
+      "outage": false,
+      "securitySignal": true,
+      "enterprise": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "priority": "P1",
+        "queue": "incident-response",
+        "targetMinutes": 15,
+        "elapsedMinutes": 20,
+        "slaRemainingMinutes": -5,
+        "affectedUsers": 500
+      }
+    }
+  },
+  {
+    "name": "impact-boundary",
+    "body": {
+      "affectedUsers": 100,
+      "elapsedMinutes": 10,
+      "outage": false,
+      "securitySignal": false,
+      "enterprise": false
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "priority": "P2",
+        "queue": "engineering",
+        "targetMinutes": 60,
+        "elapsedMinutes": 10,
+        "slaRemainingMinutes": 50,
+        "affectedUsers": 100
+      }
+    }
+  },
+  {
+    "name": "age-boundary",
+    "body": {
+      "affectedUsers": 8,
+      "elapsedMinutes": 60,
+      "outage": false,
+      "securitySignal": false,
+      "enterprise": true
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "priority": "P2",
+        "queue": "engineering",
+        "targetMinutes": 60,
+        "elapsedMinutes": 60,
+        "slaRemainingMinutes": 0,
+        "affectedUsers": 8
+      }
+    }
+  },
+  {
+    "name": "enterprise-boundary",
+    "body": {
+      "affectedUsers": 8,
+      "elapsedMinutes": 15,
+      "outage": false,
+      "securitySignal": false,
+      "enterprise": true
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "priority": "P3",
+        "queue": "priority-support",
+        "targetMinutes": 120,
+        "elapsedMinutes": 15,
+        "slaRemainingMinutes": 105,
+        "affectedUsers": 8
+      }
+    }
+  },
+  {
+    "name": "enterprise-below-threshold",
+    "body": {
+      "affectedUsers": 8,
+      "elapsedMinutes": 14,
+      "outage": false,
+      "securitySignal": false,
+      "enterprise": true
+    },
+    "expected": {
+      "status": 200,
+      "body": {
+        "priority": "P4",
+        "queue": "standard-support",
+        "targetMinutes": 480,
+        "elapsedMinutes": 14,
+        "slaRemainingMinutes": 466,
+        "affectedUsers": 8
+      }
+    }
+  },
+  {
+    "name": "negative-elapsed",
+    "body": {
+      "affectedUsers": 8,
+      "elapsedMinutes": -1,
+      "outage": false,
+      "securitySignal": false,
+      "enterprise": false
+    },
+    "expected": {
+      "status": 400,
+      "body": {
+        "decision": "invalid",
+        "reason": "invalid-incident-metrics"
+      }
+    }
+  }
+]
