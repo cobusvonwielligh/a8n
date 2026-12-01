@@ -262,13 +262,35 @@ export async function planNative(provider,root,prompt,{signal,onProgress=()=>{},
  const scaffoldGuidance=canOffer?' If existing database contracts are unavailable, you may return {"scaffold":{"version":1,"kind":"indexeddb","anchor":"indexed source path","language":"typescript or javascript","namespace":"lowercase-hyphenated project name","collection":"lowercase-hyphenated record collection","binding":"optional detected frontend framework"}}. This is a proposal for explicit browser-local persistence only, never an equivalent to a remote database, and does not wire call sites or migrate existing data. Choose the closest relevant existing source anchor from context; never invent a path. Prefer existing verified native contracts when available. Do not add other fields.':' ';
  const canWireBmi=canOffer&&!javascript&&framework==='react'&&prompt.trim().replace(/\s+/g,' ').toLowerCase()==='create new workflow for sending the bmi info to a database and using a store'&&await bmiSourceWiringAvailable(root,index,{signal});
  const wiringGuidance=canWireBmi?' For this verified legacy BMI application and its exact request, prefer {"sourceWiring":{"version":1,"kind":"bmi-react-local"}} to a scaffold-only response. It proposes browser-local IndexedDB with atomic entries and undo migration and reviewed App/form source wiring. It is not hosted persistence. No arbitrary edits, extra fields or paths. The user must approve the full transaction.':' ';
- let diagnostic=null,lastPreview;
+ let diagnostic=null,lastPreview,tokenRecovery=false,raisedBudget=true,lastTokenError;
  const allowed=new Set(context.items.map(f=>f.path));
  // Adaptive re-retrieval: the next attempt sees context re-ranked from checker feedback.
  const requery=(attempt,feedback)=>{if(attempt>=3||!feedback.diagnostics.length)return;const next=retrieve(index,prompt,{feedback,...expansion});if(next?.items?.length){context=next;for(const f of next.items)allowed.add(f.path);onProgress('Re-retrieved '+next.items.length+' files from checker feedback');}};
  for(let attempt=1;attempt<=3;attempt++){
   signal?.throwIfAborted();onProgress('Native integration attempt '+attempt+'/3');
-  const response=await provider.complete(system+scaffoldGuidance+wiringGuidance,JSON.stringify({requirements:prompt,project:{...project,structure:nativeStructureContext(index,context),workflowPlacement:await workflowPlacement(root,context),...(canWireBmi?{sourceWiring:{version:1,kind:'bmi-react-local',scope:'browser-origin',requiresReview:true}}:{})},context,diagnostic}),{signal});
+  let response;
+  const compact=tokenRecovery?'\nPrevious output was truncated. Return one compact complete JSON object only, with no prose, markdown, code, duplicated declarations or unused bindings. Keep every material requirement and every required step; do not remove operations just to fit the budget. Prefer existing higher-level services; return the supported refusal or scaffold only when the evidence and request permit it.':'';
+  const budget=tokenRecovery&&raisedBudget?16384:undefined;
+  try {
+   response=await provider.complete(system+scaffoldGuidance+wiringGuidance+compact,JSON.stringify({requirements:prompt,project:{...project,structure:nativeStructureContext(index,context),workflowPlacement:await workflowPlacement(root,context),...(canWireBmi?{sourceWiring:{version:1,kind:'bmi-react-local',scope:'browser-origin',requiresReview:true}}:{})},context,diagnostic}),{signal,...(budget!==undefined?{maxOutputTokens:budget}:{})});
+  } catch(error) {
+   signal?.throwIfAborted();
+   if(error.code==='E2203'){
+    lastTokenError=error;
+    if(attempt===3)throw new NexusError('E2203','The model output remained incomplete after automatic native planning recovery');
+    tokenRecovery=true;
+    onProgress('Output limit reached; retrying a compact complete plan'+(raisedBudget?' with a larger output budget':' using the provider default budget'));
+    continue;
+   }
+   if(tokenRecovery&&budget!==undefined&&error.code==='E2000'&&[400,422].includes(error.details?.status)){
+    if(attempt===3)throw new NexusError('E2203','The model could not complete the plan and rejected the increased output budget');
+    raisedBudget=false;
+    onProgress('Provider rejected the larger budget; retrying compact plan with provider defaults');
+    continue;
+   }
+   throw error;
+  }
+  lastTokenError=undefined;
   signal?.throwIfAborted();let plan;
   try{plan=JSON.parse(response.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));}catch{diagnostic={code:'INVALID_JSON'};continue;}
   if(plan?.unsupported===true)throw new NexusError('E2940','No supported integration plan found against existing project contracts',{reason:'missing-native-contracts'});
@@ -308,6 +330,7 @@ export async function planNative(provider,root,prompt,{signal,onProgress=()=>{},
    if(plan&&/outside retrieved/.test(error.message))requery(attempt,retrievalFeedback(plan,fileRefs(plan).filter(r=>!allowed.has(r?.file)).map(r=>({code:'NOT_RETRIEVED',symbol:r?.symbol,file:r?.file}))));}
   onProgress('Integration candidate rejected; repairing against indexed declarations');
  }
+ if(lastTokenError)throw new NexusError('E2203','The model output remained incomplete after automatic native planning recovery');
  if(lastPreview)return lastPreview;
  throw new NexusError('E2940','No verified integration plan after three attempts');
 }

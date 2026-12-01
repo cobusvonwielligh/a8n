@@ -63,7 +63,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     E2200: 'Check provider, model and API key configuration.',
     E2821: 'Choose a supported framework adapter or a new output directory.',
     E2201: 'The provider returned no usable text. Check the selected model.',
-    E2203: 'The model ran out of output tokens. Use a smaller workflow, simpler request or another model.',
+    E2203: 'The model reached its output limit. If automatic recovery could not complete the plan, choose a model with a larger output capacity. Your prompt is retained.',
     E2204: 'The model connected but could not pass the bundled example acceptance checks. Try another model or single-role generation.',
     E2202: 'The model could not produce a supported graph. Try a single POST webhook with scalar mappings and JSON responses, or select another model.',
     E2500: 'AI role returned an invalid plan, review or fixture format. Try single-role mode or a different model.',

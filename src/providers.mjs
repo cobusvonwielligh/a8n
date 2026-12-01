@@ -33,8 +33,9 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
     invariant(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1 && timeoutMs <= 900000, 'E2200', 'A8N_MODEL_TIMEOUT_MS must be an integer from 1 to 900000');
     const credentials = [...new Set([key, ...credentialNames.map(name => env[name])].filter(value => typeof value === 'string' && value.length > 0))];
     const cache = modelCache(env, workspace);
-    return { provider, model, async complete(system, user, { signal, validate } = {}) {
+    return { provider, model, async complete(system, user, { signal, validate, maxOutputTokens } = {}) {
             signal?.throwIfAborted();
+            invariant(maxOutputTokens === undefined || (Number.isSafeInteger(maxOutputTokens) && maxOutputTokens >= 1 && maxOutputTokens <= 32768), 'E2200', 'Invalid model output token budget');
             // Reject non-string content before serialization or custom toJSON hooks.
             invariant(typeof system === 'string' && typeof user === 'string', 'E2200', 'Model system and user content must be strings');
             rejectCredential(system, credentials);
@@ -61,6 +62,13 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
                 body = { model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
                 extract = r => r.choices?.[0]?.message?.content;
             }
+            // Optional per-request budget; preserve provider defaults for other callers.
+            if (maxOutputTokens !== undefined) {
+                if (provider === 'anthropic') body.max_tokens = maxOutputTokens;
+                else if (provider === 'gemini') body.generationConfig.maxOutputTokens = maxOutputTokens;
+                else if (provider === 'openai') body.max_completion_tokens = maxOutputTokens;
+                else body.max_tokens = maxOutputTokens;
+            }
             // Only persist responses that satisfy the caller's current semantic contract.
             const entry = cache && validate ? await cache({ provider, model, endpoint: base + path, account: key ?? null, body }) : null;
             if (entry) {
@@ -78,7 +86,7 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
             const response = await requestJson(base + path, { method: 'POST', headers, body: JSON.stringify(body), signal: requestSignal }, fetcher);
             signal?.throwIfAborted();
             onProgress('Provider responded; validating response');
-            invariant(!(provider==='anthropic'&&response?.stop_reason==='max_tokens')&&response?.choices?.[0]?.finish_reason!=='length'&&response?.candidates?.[0]?.finishReason!=='MAX_TOKENS','E2203','The model output reached its token limit; use a shorter workflow or another model');
+            invariant(!(provider==='anthropic'&&response?.stop_reason==='max_tokens')&&response?.choices?.[0]?.finish_reason!=='length'&&response?.candidates?.[0]?.finishReason!=='MAX_TOKENS','E2203','The provider stopped at its output token limit');
             let text;
             try { text = extract(response); }
             catch { throw new NexusError('E2201', 'Provider returned an invalid response structure. Check the selected provider and model.'); }
