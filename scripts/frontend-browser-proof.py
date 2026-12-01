@@ -580,7 +580,9 @@ createRoot(document.getElementById('root')).render(h(React.StrictMode,null,h(App
         records = app.locator("#records")
         expect(status).to_have_text("error")
         expect(records).to_have_text("")
-        app.evaluate("window.restoreProofStorage()")
+        # Restore the real factory and remove only the test fault-injection flag.
+        # Otherwise the following full page reload deliberately denies storage again.
+        app.evaluate("window.restoreProofStorage(); history.replaceState(null, '', location.pathname)")
         app.get_by_role("button", name="Reload", exact=True).click()
         expect(status).to_have_text("ready")
         expect(records).to_have_text("r0,r1,r2,r3,r4,r5,r6")
