@@ -121,7 +121,7 @@ function printError(e, json) {
 }
 function parse(args) {
   const pos = [], opts = {};
-  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test', 'expand-query', 'native-fallback']);
+  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test', 'expand-query', 'native-fallback', 'trace']);
   const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format', 'max-requests', 'max-concurrency']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -327,7 +327,7 @@ async function run(args, promptOverride, sessionContext) {
     return;
   }
   if (cmd === 'init') { const f = resolve(rest[0] ?? 'workflow.json'); invariant(!await stat(f).catch(e => { if (e.code === 'ENOENT') return null; throw e; }), 'E2401', 'File already exists'); await mkdir(dirname(f),{recursive:true}); await withWorkflowLock(f,async()=>{invariant(!await optionalJson(f),'E2401','File already exists');await writeJson(f,await readJson(examplePath));}); print({ workflow: f }); return; }
-  if(cmd==='execute'){invariant(rest[0]&&opts.stdin,'E2400','Use execute FILE --stdin');print(await executeLocal(rest[0],JSON.parse(await stdinText(256*1024))));return;}
+  if(cmd==='execute'){invariant(rest[0]&&opts.stdin,'E2400','Use execute FILE --stdin');print(await executeLocal(rest[0],JSON.parse(await stdinText(256*1024)),{trace:opts.trace===true}));return;}
   if (cmd === 'n8n') {
     const [action, file] = rest;
     if (action === 'open') { invariant(file, 'E2400', 'Workflow file required'); const state = await getSyncState(file); invariant(state, 'E2402', 'Push or adopt first'); print(state.editor); return; }

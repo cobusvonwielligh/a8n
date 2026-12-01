@@ -1,16 +1,30 @@
 import { compile } from './compiler.mjs';
 import { revision } from './bridge.mjs';
 import { getSyncState } from './sync.mjs';
-import { invariant, isObject, readJson, NexusError } from './util.mjs';
+import { invariant, isObject, readJson, NexusError, hash } from './util.mjs';
 const stoppable=new Set(['running','waiting']);
 const safeId=id=>typeof id==='string'&&id.length>0&&id.length<=200;
 function payload(body){invariant(isObject(body)&&JSON.stringify(body).length<=256*1024,'E2920','Provide a JSON object up to 256 KiB');return body;}
-export async function executeLocal(file,body){
+export async function executeLocal(file,body,{trace=false}={}){
  const workflow=await readJson(file),start=performance.now();
- const {js}=compile(workflow);
+ const {js}=compile(workflow,{trace});
  const {runWorkflow}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
- try{return {mode:'local',state:'completed',durationMs:Math.round(performance.now()-start),response:runWorkflow({body:payload(body)})};}
- catch(e){if(e instanceof NexusError)throw e;throw new NexusError('E2921','Local input did not match the compiled workflow contract');}
+ const nodes=[];let active;
+ const observe=(id,state)=>{
+  if(state==='start'){active={id,status:'running'};nodes.push(active);}
+  else if(active?.id===id){active.status='success';active=null;}
+ };
+ const metadata=()=>trace?{trace:{revision:hash(workflow),nodes}}:{};
+ try{
+  const response=runWorkflow({body:payload(body)},observe);
+  return {mode:'local',state:'completed',durationMs:Math.round(performance.now()-start),response,...metadata()};
+ }catch(e){
+  if(e instanceof NexusError)throw e;
+  const error=new NexusError('E2921','Local input did not match the compiled workflow contract');
+  if(!trace)throw error;
+  if(active)active.status='error';
+  return {mode:'local',state:'failed',durationMs:Math.round(performance.now()-start),error:{code:error.code,message:error.message},...metadata()};
+ }
 }
 async function link(bridge,file){const state=await getSyncState(file);invariant(state&&state.instance===bridge.url,'E2402','Push or adopt workflow before remote execution');return state;}
 export async function executionList(bridge,file,cursor){
