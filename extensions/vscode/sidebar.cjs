@@ -11,7 +11,8 @@ const groups = [
 function renderSidebar() {
   const nonce = randomBytes(16).toString('hex');
   const groupIcons = ["file","spark","link","layers","code"];
-  const tools = groups.map(([label, items],i) => '<details><summary>'+icon(groupIcons[i])+'<span>'+label+'</span>'+icon("right")+'</summary><div class="commands">'+items.map(([action, title]) => '<button type="button" data-action="'+action+'">'+title+'</button>').join('')+'</div></details>').join('');
+  const groupAccents = ["files","models","sandbox","changes","native"];
+  const tools = groups.map(([label, items],i) => '<details data-accent="'+groupAccents[i]+'"><summary>'+icon(groupIcons[i])+'<span>'+label+'</span>'+icon("right")+'</summary><div class="commands">'+items.map(([action, title]) => '<button type="button" data-action="'+action+'">'+title+'</button>').join('')+'</div></details>').join('');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';"><style nonce="${nonce}">
 ${themeCss}
 * { box-sizing:border-box; }
@@ -235,6 +236,60 @@ body.vscode-high-contrast .composer[data-running="true"],body.vscode-high-contra
 #inline-choices button{display:grid;text-align:left;padding:8px;gap:3px;min-width:0;white-space:normal;overflow-wrap:anywhere}
 #inline-question .hint{margin:0}
 #inline-question form{display:grid;gap:8px}
+/* Quiet, semantic colour accents. Only titles and the user's prompt are tinted. */
+body {
+  --a8n-prompt-ink:#b7e8df;
+  --a8n-section-files:#a8c9f0;
+  --a8n-section-models:#cbb7e9;
+  --a8n-section-sandbox:#a3d9c4;
+  --a8n-section-changes:#e7c3a2;
+  --a8n-section-native:#e2b4cc;
+  --a8n-section-context:#b0bfe9;
+  --a8n-section-evidence:#a5d5dc;
+  --a8n-section-architecture:#b7c7e9;
+  --a8n-section-technologies:#b4d5b5;
+  --a8n-section-system:#d3b9e7;
+}
+body.vscode-light {
+  --a8n-prompt-ink:#17665c;
+  --a8n-section-files:#365f90;
+  --a8n-section-models:#69508a;
+  --a8n-section-sandbox:#286b57;
+  --a8n-section-changes:#835527;
+  --a8n-section-native:#89476c;
+  --a8n-section-context:#4c5e97;
+  --a8n-section-evidence:#286672;
+  --a8n-section-architecture:#465d8b;
+  --a8n-section-technologies:#466b44;
+  --a8n-section-system:#725089;
+}
+#prompt { color:var(--a8n-prompt-ink,var(--vscode-input-foreground));caret-color:currentColor; }
+#prompt::placeholder { color:var(--vscode-input-placeholderForeground); }
+.tools details[data-accent="files"] { --section-ink:var(--a8n-section-files); }
+.tools details[data-accent="models"] { --section-ink:var(--a8n-section-models); }
+.tools details[data-accent="sandbox"] { --section-ink:var(--a8n-section-sandbox); }
+.tools details[data-accent="changes"] { --section-ink:var(--a8n-section-changes); }
+.tools details[data-accent="native"] { --section-ink:var(--a8n-section-native); }
+.target-disclosure { --section-ink:var(--a8n-section-context); }
+#context-evidence { --section-ink:var(--a8n-section-evidence); }
+#detected-architecture { --section-ink:var(--a8n-section-architecture); }
+#all-technologies { --section-ink:var(--a8n-section-technologies); }
+#system-instructions { --section-ink:var(--a8n-section-system); }
+.tools details>summary,.target-disclosure>summary,#context-evidence>summary,
+#detected-architecture>summary,#all-technologies>summary,#system-instructions>summary {
+  color:var(--section-ink,var(--vscode-sideBar-foreground,var(--vscode-foreground)));
+  font-weight:600;
+}
+.tools details>summary>svg:first-child,#context-evidence>summary>svg:first-child,
+.target-disclosure>summary>svg:first-child,#system-instructions>summary>svg:first-child {
+  color:inherit;
+}
+.target-disclosure>summary .hint { color:var(--a8n-muted); }
+/* Keep native VS Code contrast colours in accessibility themes. */
+body.vscode-high-contrast #prompt,body.vscode-high-contrast-light #prompt {color:var(--vscode-input-foreground);}
+body.vscode-high-contrast details>summary,body.vscode-high-contrast-light details>summary {
+  color:var(--vscode-sideBar-foreground,var(--vscode-foreground));
+}
 </style></head><body><main><header class="brand"><div class="brand-tile" title="A8N: Intelligence, compiled.">${mark}</div><div><h1>A8N</h1><div class="tagline">Workflow studio</div></div></header>
 <section id="inline-question" class="card" aria-labelledby="inline-title" hidden><h2 id="inline-title" tabindex="-1">A8N setup</h2><p id="inline-description" class="hint"></p><div id="inline-choices"></div><form id="inline-form" hidden><label for="inline-value" id="inline-label">Value</label><input id="inline-value" type="text" autocomplete="off" spellcheck="false"><button id="inline-submit" type="submit" class="primary">Continue</button></form><p id="inline-error" role="alert" class="error"></p><button type="button" id="inline-cancel">Cancel</button></section><section id="getting-started" class="card onboarding" aria-label="Getting started"><div class="eyebrow">Quick start</div><svg class="starter-art" viewBox="0 0 192 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path opacity=".28" d="M0 16H192M0 32H192M0 48H192M32 0V64M64 0V64M96 0V64M128 0V64M160 0V64"/><path d="M44 32H76V16H108M76 32V48H108"/><rect x="12" y="20" width="32" height="24" rx="2"/><rect x="108" y="4" width="32" height="24" rx="2"/><rect x="108" y="36" width="32" height="24" rx="2"/><path d="M140 16H160V48H140M160 32H180M20 32H36M24 28L20 32L24 36M28 28L32 32L28 36M116 16L122 22L132 10M116 48L122 54L132 42"/></svg><h2>Get started</h2><p>Try A8N locally. No API key or n8n server required.</p><button class="canvas primary" data-action="start">Create starter workflow ${icon('right')}</button><div class="commands"><button data-action="select">Use existing workflow</button><button data-action="installNode">Get Node.js 22+</button></div></section><section id="current-workflow" class="card" aria-label="Current workflow" hidden><div class="eyebrow">Current workflow</div><div class="context">${icon('file')}<span id="workflow">Select a workflow</span></div><div class="workflow-actions"><button class="canvas" data-action="canvas" title="Open workflow canvas"><span>${icon('graph')}Canvas</span>${icon('right')}</button><button class="canvas primary" type="button" data-action="run" title="Open execution console"><span>Run workflow</span>${icon("right")}</button></div><p id="workflow-hint" class="hint">Local execution · review input before running.</p></section>
 <section class="prompt-section"><form id="compose"><div class="section-heading"><label for="prompt">${icon("spark")} What do you want to automate?</label><button type="button" class="icon-button" data-action="history" title="Prompt history" aria-label="Prompt history">${icon("history")}</button></div><div class="composer" id="composer"><textarea id="prompt" maxlength="100000" placeholder="Describe what should happen…" aria-describedby="composer-hint shortcut"></textarea><div class="toolbar"><button type="button" class="model-button" data-action="setup" title="Configure AI and execution">${icon("gear")}<span id="model-label">Model setup</span></button><select id="roles" aria-label="Generation mode"><option value="generate">Build a workflow</option><option value="integrate">Use my existing code</option><optgroup label="Advanced AI review (more time and cost)"><option value="team">5-role review</option><option value="team10">10-role review</option></optgroup></select><button class="send" id="send" type="submit" title="Generate workflow or integration" aria-label="Generate workflow or integration" disabled>${icon('arrow')}</button></div><div class="activity" id="activity" hidden><div class="activity-head"><strong id="activity-title">Activity</strong><span id="elapsed"></span></div><div class="progress" id="progress" role="status"></div><ol class="activity-log" id="activity-log" aria-label="Actual execution events"></ol><button id="cancel-run" type="button" hidden>Cancel generation</button></div><div class="notice" id="result" role="status"></div><div class="notice error" id="error" role="alert"></div><p id="recovery-hint" class="hint recovery-hint" hidden></p></div><p id="composer-hint" class="hint composer-hint" role="status"></p><section id="integration-review" class="target-panel" aria-label="Native integration review" hidden><div class="section-heading"><strong>Integration preview</strong><span id="integration-verification" role="status"></span></div><p id="integration-file" class="hint"></p><ul id="integration-files" aria-label="Proposed file changes"></ul><ol id="integration-steps"></ol><section id="inline-review" aria-label="Inline file review" hidden><div class="review-heading"><strong>Proposed changes</strong><span id="review-totals" aria-live="polite"></span></div><div class="review-file-row"><label for="review-file-select" class="hint">Review a file</label><select id="review-file-select" aria-label="Select proposed file"></select><p id="review-file-meta"></p></div><pre id="review-code" tabindex="0" aria-label="Proposed file content"></pre><p id="review-truncated" hidden>Excerpt only. Use Review code for the complete changes.</p></section><div class="quick-actions"><button type="button" id="integration-open" data-action="integrationReview">Review code</button><button type="button" id="integration-graph" data-action="integrationGraph" hidden>Open native graph</button><button type="button" id="integration-apply" class="primary" data-action="integrationApply">Apply</button><button type="button" id="integration-discard" data-action="integrationDiscard">Discard</button></div><p class="hint">Review every proposed file. Existing-file changes require explicit Apply.</p></section><section id="integration-receipt" class="target-panel" aria-label="Applied integration receipt" hidden><p class="hint" id="integration-receipt-text"></p><button type="button" id="integration-rollback" data-action="integrationRollback">Roll back last applied integration</button><p class="hint">Restores reviewed originals and removes generated files only if unchanged since apply.</p></section><details id="context-evidence"><summary>${icon("layers")}<span>Prompt context evidence</span>${icon("right")}</summary><div class="target-panel"><button type="button" id="inspect-context">Inspect relevant files</button><p id="evidence-status" class="hint" role="status">Local analysis only. No AI request.</p><div id="evidence-files"></div></div></details><p id="shortcut" class="hint">Send shares your prompt, workflow, selected project context (relevant exported declarations and paths), system instructions and recent requirements with the chosen provider. Review for secrets. Changes save locally after validation. Ctrl / Cmd + Enter to send.</p></form></section>
@@ -242,9 +297,9 @@ body.vscode-high-contrast .composer[data-running="true"],body.vscode-high-contra
 <label class="target-field">Selection mode<select id="target-mode" disabled><option value="auto">Detect from repository</option><option value="manual">Manual selection</option></select></label>
 <label class="target-field">Preferred language<select id="target-language" disabled><option value="auto">Auto-detect</option><option value="typescript">TypeScript</option><option value="javascript">JavaScript</option></select></label>
 <label class="target-field">Native adapter<select id="target-adapter" disabled><option value="auto">Auto-select if unambiguous</option><option value="none">Core library only</option><option value="express">Express</option><option value="fastify">Fastify</option><option value="next">Next.js route handler</option><option value="hono">Hono</option><option value="react">React hook</option><option value="vue">Vue composable</option><option value="svelte">Svelte controller</option></select></label>
-<p class="hint" id="target-summary">Loading project context...</p><p id="index-status" class="hint">Indexing repository...</p><details><summary>Detected architecture</summary><div id="pattern-list" class="target-pills"></div></details><div class="target-pills" id="target-pills" aria-label="Technology selectors"></div>
+<p class="hint" id="target-summary">Loading project context...</p><p id="index-status" class="hint">Indexing repository...</p><details id="detected-architecture"><summary>Detected architecture</summary><div id="pattern-list" class="target-pills"></div></details><div class="target-pills" id="target-pills" aria-label="Technology selectors"></div>
 <details id="all-technologies"><summary>All technologies</summary><div class="target-pills" id="target-catalog"></div></details>
-<details><summary>${icon("gear")} System prompt</summary><p class="hint">Optional instructions for every AI role. A8N validation and output constraints remain enforced. Do not include secrets.</p><textarea id="system-prompt" maxlength="12000" aria-label="Custom system prompt" placeholder="Use project naming conventions, strict types, and explicit validation." disabled></textarea></details>
+<details id="system-instructions"><summary>${icon("gear")} System prompt</summary><p class="hint">Optional instructions for every AI role. A8N validation and output constraints remain enforced. Do not include secrets.</p><textarea id="system-prompt" maxlength="12000" aria-label="Custom system prompt" placeholder="Use project naming conventions, strict types, and explicit validation." disabled></textarea></details>
 <div class="target-actions"><button id="target-reset" type="button" disabled>Reset</button><button id="target-save" class="primary" type="button" disabled>${icon("check")} Save</button></div><p id="target-status" class="hint" role="status"></p></section></details>
 
 <section id="advanced-tools" class="advanced-tools" aria-labelledby="advanced-tools-heading"><h2 id="advanced-tools-heading" class="advanced-tools-heading">${icon("gear")} More actions</h2><div class="tools"><div class="tool-filter">${icon("search")}<input id="tool-search" type="search" aria-label="Filter workspace tools" placeholder="Find a tool"></div>${tools}<p id="no-tools" class="hint" role="status" hidden>No matching tools.</p></div></section></main><script nonce="${nonce}">

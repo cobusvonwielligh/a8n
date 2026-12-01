@@ -186,3 +186,28 @@ test('More actions stays visible with individually expandable tool groups',()=>{
  assert.doesNotMatch(html,/<details id="advanced-tools"/);
  assert.match(html,/<input id="tool-search" type="search"/);
 });
+
+test('sidebar prompt and collapsible titles use distinct restrained theme accents',()=>{
+  const html=sidebar.renderSidebar();
+  for(const key of ['files','models','sandbox','changes','native']){
+    assert.ok(html.includes('data-accent="'+key+'"'));
+    assert.ok(html.includes('--a8n-section-'+key+':'));
+  }
+  for(const id of ['context-evidence','detected-architecture','all-technologies','system-instructions'])assert.ok(html.includes('id="'+id+'"'));
+  assert.match(html,/#prompt \{ color:var\(--a8n-prompt-ink/);
+  assert.match(html,/#prompt::placeholder \{ color:var\(--vscode-input-placeholderForeground\)/);
+  assert.match(html,/body\.vscode-high-contrast details>summary,body\.vscode-high-contrast-light details>summary/);
+  const blocks=[...html.matchAll(/body(?:\.vscode-light)? \{\s*--a8n-prompt-ink:([\s\S]*?)\}/g)];
+  assert.equal(blocks.length,2);
+  const luminance=hex=>{
+    const rgb=hex.slice(1).match(/../g).map(c=>parseInt(c,16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+    return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+  };
+  const ratio=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+  for(const [i,b] of blocks.entries()){
+    const colors=[...b[0].matchAll(/--a8n-(?:prompt-ink|section-[a-z]+):(#(?:[0-9a-f]{6}));/g)].map(x=>x[1]);
+    assert.equal(colors.length,11);
+    assert.equal(new Set(colors).size,colors.length);
+    for(const color of colors)for(const background of i?['#ffffff','#f3f3f3','#e8e8e8']:['#181818','#252526','#313131'])assert.ok(ratio(color,background)>=4.5, color+' on '+background);
+  }
+});
