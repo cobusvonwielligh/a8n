@@ -38,3 +38,15 @@ test('inline review is bounded, counts real hunks and retains full review separa
  const many={...p,files:Array.from({length:20},(_,i)=>({path:'src/file'+i+'.ts',status:'new',after:big}))};
  assert.ok(review.inlineReview(many).entries.reduce((n,f)=>n+f.excerpt.length,0)<=64000);
 });
+
+test('BMI source review explicitly describes local migration, existing source edits and runtime boundary',()=>{
+ const p={...multi,kind:'bmi-source-wiring',plan:{version:1,kind:'bmi-react-local'}};
+ const summary=review.previewSummary(p);
+ assert.equal(summary.kind,'bmi-source-wiring');
+ assert.deepEqual(summary.files.map(f=>f.status),['new','modified']);
+ assert.match(summary.steps.join(' '),/no hosted database/);
+ assert.match(summary.steps.join(' '),/retain legacy data/);
+ assert.match(summary.steps.join(' '),/does not run the application/);
+ assert.match(review.applySummary({backup:'receipt'},p),/run the application to verify local persistence/);
+ assert.match(review.applySummary({rolledBack:true},p),/rolled back/);
+});

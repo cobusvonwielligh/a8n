@@ -12,6 +12,7 @@ function integrationFiles(preview){
 }
 function previewSummary(preview){
  const files=integrationFiles(preview);
+ if(preview.kind==='bmi-source-wiring')return {file:files[0]?.path,files:files.map(({path,status})=>({path,status})),kind:preview.kind,steps:['Browser-local IndexedDB only; no hosted database or synchronization','Migrate existing BMI entries and undo when the app first runs; retain legacy data','Connect the existing App and form in one reviewed transaction','Applying modifies source files; it does not run the application or migrate live records immediately'],passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
  return {file:files[0]?.path??preview.plan?.file,files:files.map(({path,status})=>({path,status})),steps:preview.kind==='persistence-scaffold'?['Browser-local IndexedDB database and observable store','No hosted database, source wiring or data migration','Apply installs new infrastructure files only']:(preview.plan?.steps??[]).map(s=>[s.service,s.method].filter(Boolean).join('.')),...(preview.kind==='persistence-scaffold'?{kind:preview.kind}:{}),passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
 }
 function reviewText(preview){
@@ -25,6 +26,7 @@ function reviewText(preview){
 function applySummary(applied,preview){
  if(applied.rolledBack===true)return 'Integration rolled back. No successful application reported.';
  const count=integrationFiles(preview).length;
+ if(preview.kind==='bmi-source-wiring')return 'BMI source wiring applied: '+count+' reviewed files · run the application to verify local persistence'+(applied.backup?' · backup retained':'');
  if(preview.kind==='persistence-scaffold')return 'Local persistence scaffold installed: '+count+' reviewed files · application wiring still required'+(applied.backup?' · backup retained':'');
  return count===1&&typeof applied.file==='string'?'Integration created: '+applied.file:'Integration applied: '+count+' reviewed files'+(applied.backup?' · backup retained':'');
 }
