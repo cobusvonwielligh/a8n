@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp,rm,writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { readJson } from '../src/util.mjs';
+import { readJson, hash } from '../src/util.mjs';
+import canvas from '../extensions/vscode/canvas.cjs';
+import {editorSnapshot} from '../src/editor.mjs';
 import { N8nBridge } from '../src/bridge.mjs';
 import { WorkflowSync } from '../src/sync.mjs';
 import { executeLocal,executionList,executionDetails,stopExecution,triggerLinked } from '../src/execution.mjs';
@@ -30,4 +32,26 @@ test('remote node output preview contains genuine last-attempt data',async t=>{
  const x=await setup(t);
  const run=await executionDetails(x.bridge,x.file,'1');
  assert.deepEqual(run.nodes[0].output,{kind:'recorded',value:[[{json:{ok:true}}]]});
+});
+
+test('recorded local execution path follows the actual branch and preserves default response',async t=>{
+ const x=await setup(t),workflow=await readJson(x.file),graph=editorSnapshot(workflow);
+ for(const amount of [500,1500]){
+  const run=await executeLocal(x.file,{amount},{trace:true});
+  assert.deepEqual(run.response,(await executeLocal(x.file,{amount})).response);
+  assert.equal(run.trace.revision,hash(workflow));
+  const path=canvas.recordedPath(graph,run.trace);
+  assert.equal(path.length,4);
+  assert.ok(path.every(n=>n.status==='success'));
+  assert.match(path.at(-1).name,amount===1500?/discount/i:/no discount/i);
+  assert.equal(path[1].edge.output,0);
+  assert.equal(path[2].edge.output,amount===1500?0:1);
+  assert.deepEqual(canvas.recordedPath({...graph,revision:'stale'},run.trace),[]);
+ }
+ const bad=await executeLocal(x.file,{amount:'invalid'},{trace:true});
+ assert.equal(bad.state,'failed');assert.equal(bad.error.code,'E2921');
+ const path=canvas.recordedPath(graph,bad.trace);
+ assert.equal(path.length,2);assert.equal(path.at(-1).status,'error');
+ assert.equal(path[0].status,'success');
+ await assert.rejects(executeLocal(x.file,{amount:'invalid'}),{code:'E2921'});
 });

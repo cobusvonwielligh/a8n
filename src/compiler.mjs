@@ -142,7 +142,7 @@ export function analyse(workflow) {
 }
 const helperJS = `function read(value, path) {\n  let current = value;\n  for (const key of path) {\n    if (current === null || typeof current !== 'object' || Array.isArray(current) || !Object.hasOwn(current, key)) throw new WorkflowInputError('Missing property: ' + key);\n    const property = Object.getOwnPropertyDescriptor(current, key);\n    if (!property || !Object.hasOwn(property, 'value')) throw new WorkflowInputError('Expected JSON data property: ' + key);\n    current = property.value;\n  }\n  return current;\n}\nfunction finite(value) { if (!Number.isFinite(value)) throw new WorkflowInputError('Expected finite number'); return value; }\nfunction num(value) { if (typeof value !== 'number') throw new WorkflowInputError('Expected number'); return finite(value); }\nfunction str(value) { if (typeof value !== 'string') throw new WorkflowInputError('Expected string'); return value; }\nfunction bool(value) { if (typeof value !== 'boolean') throw new WorkflowInputError('Expected boolean'); return value; }`;
 const helperTS = helperJS.replace('read(value, path)', 'read(value: unknown, path: string[]): unknown').replace('finite(value)', 'finite(value: number): number').replace('num(value)', 'num(value: unknown): number').replace('str(value)', 'str(value: unknown): string').replace('bool(value)', 'bool(value: unknown): boolean');
-export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
+export function compile(workflow, { functionName = 'runWorkflow', trace = false } = {}) {
     safeKey(functionName);
     invariant(!['run', 'read', 'finite', 'num', 'str', 'bool', 'default', 'class', 'function', 'return', 'const', 'let', 'var', 'import', 'export', 'await', 'yield', 'new', 'if', 'else', 'switch', 'case', 'extends', 'this', 'super', 'delete', 'typeof', 'void', 'in', 'instanceof', 'throw', 'try', 'catch', 'finally', 'while', 'for', 'do', 'break', 'continue', 'with', 'debugger', 'enum', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'static', 'null', 'true', 'false', 'arguments', 'eval', 'Object', 'Array', 'Reflect', 'Number', 'Math', 'Boolean', 'Error', 'Json', 'WorkflowResponse', 'WorkflowInputError'].includes(functionName), 'E1300', 'Reserved function name');
     const ir = analyse(workflow);
@@ -164,10 +164,13 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
     }
     const mappedName = name => 'mapped' + name.split(/[^A-Za-z0-9]+/).filter(Boolean)
         .map(word => word[0].toUpperCase() + word.slice(1)).join('').slice(0, 60);
+    const step = (node, state, depth) => { if (trace) line(depth, '$trace(' + JSON.stringify(node.id) + ', ' + JSON.stringify(state) + ');'); };
     function emit(n, input, depth, fields = null, inherited = new Map(), names = new Set()) {
         mappings.push({ nodeId: n.id, nodeName: n.name, bodyLine: lines.length + 1 });
+        step(n, 'start', depth);
         if (n.kind === 'entry' || n.kind === 'identity') {
             if (n.kind === 'identity') line(depth, '// No Operation: preserve the current item.');
+            step(n, 'success', depth);
             emit(n.next, input, depth, fields, inherited, names);
             return;
         }
@@ -189,7 +192,10 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
                     }
                     entries.push(f.name === local ? local : f.name + ': ' + local);
                 }
+                step(n, 'success', depth);
                 mappings.push({nodeId:n.next.id,nodeName:n.next.name,bodyLine:lines.length+1});
+                step(n.next, 'start', depth);
+                step(n.next, 'success', depth);
                 line(depth, 'return { status: ' + n.next.status + ', body: { ' + entries.join(', ') + ' } };');
                 return;
             }
@@ -197,6 +203,7 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
             line(depth, 'const ' + v + ' = {');
             for (const f of n.fields) line(depth + 1, f.name + ': ' + typed(f.expr, f.type) + ',');
             line(depth, '};');
+            step(n, 'success', depth);
             emit(n.next, v, depth, new Map(n.fields.map(f => [f.name, f.type])), new Map(), names);
             return;
         }
@@ -226,12 +233,15 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
             const condition = typescript => n.conditions ? '[' + n.conditions.map(q => compare(q, typescript)).join(', ') + '].'
                 + (n.combinator === 'and' ? 'every' : 'some') + '(Boolean)' : compare(n, typescript);
             line(depth, 'if (' + condition(false) + ') {', 'if (' + condition(true) + ') {');
+            step(n, 'success', depth + 1);
             emit(n.yes, input, depth + 1, fields, bindings, new Set(names));
             line(depth, '} else {');
+            step(n, 'success', depth + 1);
             emit(n.no, input, depth + 1, fields, bindings, new Set(names));
             line(depth, '}');
             return;
         }
+        step(n, 'success', depth);
         line(depth, 'return { status: ' + n.status + ', body: ' + input + ' };');
     }
     emit(ir.graph, 'input', 1);
@@ -244,7 +254,7 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
     const selectHelpers = source => source.split(/(?=^function )/m)
         .filter(block => needed.has(/^function (\w+)/.exec(block)?.[1])).join('').trimEnd();
     const inputError = 'export class WorkflowInputError extends Error {}\n\n';
-    const js = header + inputError + selectHelpers(helperJS) + `\n\nexport function ${functionName}(input) {\n${body}\n}\n`;
-    const ts = header + `export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };\nexport type WorkflowResponse = { status: number; body: Json };\n\n` + inputError + selectHelpers(helperTS) + `\n\nexport function ${functionName}(input: unknown): WorkflowResponse {\n${tsLines.join('\n')}\n}\n`;
+    const js = header + inputError + selectHelpers(helperJS) + `\n\nexport function ${functionName}(input${trace ? ', $trace' : ''}) {\n${body}\n}\n`;
+    const ts = header + `export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };\nexport type WorkflowResponse = { status: number; body: Json };\n\n` + inputError + selectHelpers(helperTS) + `\n\nexport function ${functionName}(input: unknown${trace ? ', $trace: (id: string, state: "start" | "success") => void' : ''}): WorkflowResponse {\n${tsLines.join('\n')}\n}\n`;
     return { ir, js, ts, manifest: { version: 1, compiler: pkg.version, workflowHash: hash(canonical(workflow)), functionName, route: ir.graph.path, artifacts: { 'workflow.mjs': hash(js), 'workflow.ts': hash(ts) }, sourceMap: mappings.map(m => ({ ...m, jsLine: js.split('\n').findIndex(l => l.startsWith('export function ')) + 1 + m.bodyLine, tsLine: ts.split('\n').findIndex(l => l.startsWith('export function ')) + 1 + m.bodyLine })) } };
 }

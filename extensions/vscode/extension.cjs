@@ -349,7 +349,7 @@ function activate(context) {
         if(m.action==='execRun'){
           if(!['local','remote'].includes(m.mode)||!m.body||typeof m.body!=='object'||Array.isArray(m.body))throw new Error('Select a target and enter a JSON object.');
           const input=JSON.stringify(m.body);if(Buffer.byteLength(input)>256*1024)throw new Error('Execution input exceeds 256 KiB.');
-          response=await cli(m.mode==='local'?['execute',f,'--stdin']:['n8n','trigger',f,'--stdin','--yes'],{},input);
+          response=await cli(m.mode==='local'?['execute',f,'--stdin','--trace']:['n8n','trigger',f,'--stdin','--yes'],{},input);
         }else if(m.action==='execList')response=await cli(['n8n','executions',f]);
         else if(m.action==='execInspect'||m.action==='execStop'){
           if(typeof m.id!=='string'||!m.id||m.id.length>200)throw new Error('Select a valid execution.');

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import sidebar from '../extensions/vscode/sidebar.cjs';
+import canvas from '../extensions/vscode/canvas.cjs';
 
 test('sidebar exposes every contributed command and uses a fresh restrictive CSP', async () => {
   const manifest = JSON.parse(await readFile(new URL('../extensions/vscode/package.json', import.meta.url)));
@@ -185,4 +186,47 @@ test('More actions stays visible with individually expandable tool groups',()=>{
  assert.match(html,/<h2 id="advanced-tools-heading" class="advanced-tools-heading">/);
  assert.doesNotMatch(html,/<details id="advanced-tools"/);
  assert.match(html,/<input id="tool-search" type="search"/);
+});
+
+test('sidebar prompt and collapsible titles use distinct restrained theme accents',()=>{
+  const html=sidebar.renderSidebar();
+  for(const key of ['files','models','sandbox','changes','native']){
+    assert.ok(html.includes('data-accent="'+key+'"'));
+    assert.ok(html.includes('--a8n-section-'+key+':'));
+  }
+  for(const id of ['context-evidence','detected-architecture','all-technologies','system-instructions'])assert.ok(html.includes('id="'+id+'"'));
+  assert.match(html,/#prompt \{ color:var\(--a8n-prompt-ink/);
+  assert.match(html,/#prompt::placeholder \{ color:var\(--vscode-input-placeholderForeground\)/);
+  assert.match(html,/body\.vscode-high-contrast details>summary,body\.vscode-high-contrast-light details>summary/);
+  const blocks=[...html.matchAll(/body(?:\.vscode-light)? \{\s*--a8n-prompt-ink:([\s\S]*?)\}/g)];
+  assert.equal(blocks.length,2);
+  const luminance=hex=>{
+    const rgb=hex.slice(1).match(/../g).map(c=>parseInt(c,16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+    return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+  };
+  const ratio=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+  for(const [i,b] of blocks.entries()){
+    const colors=[...b[0].matchAll(/--a8n-(?:prompt-ink|section-[a-z]+):(#(?:[0-9a-f]{6}));/g)].map(x=>x[1]);
+    assert.equal(colors.length,11);
+    assert.equal(new Set(colors).size,colors.length);
+    for(const color of colors)for(const background of i?['#ffffff','#f3f3f3','#e8e8e8']:['#181818','#252526','#313131'])assert.ok(ratio(color,background)>=4.5, color+' on '+background);
+  }
+});
+
+test('studio finish preserves editable inspector controls and theme-specific accents',()=>{
+ const html=canvas.renderCanvas();
+ for(const id of ['visual-parameters','advanced-parameters','position-details','save','nodes','exec-run','inspector-divider','graph'])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(html,/Condition settings/);
+ assert.match(html,/parameter-settings/);
+ assert.match(html,/Branch logic/);
+ assert.match(html,/--studio-transform:#a8c9f0/);
+ assert.match(html,/--studio-transform:#365f90/);
+ assert.match(html,/body\.vscode-high-contrast,body\.vscode-high-contrast-light/);
+ assert.match(html,/node\[data-execution="error"\]/);
+ const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+ // Parse generated client code without executing it.
+ assert.doesNotThrow(()=>new Function(script));
+ const rows=canvas.parameterControls({conditions:{options:{caseSensitive:true,leftValue:'',typeValidation:'strict',version:2},conditions:[{leftValue:'={{ $json.body.amount }}',rightValue:1000,operator:{type:'number',operation:'gte'}}],combinator:'and'}},'if');
+ assert.ok(rows.some(r=>r.group==='conditions / options'&&r.path.at(-1)==='caseSensitive'));
+ assert.ok(rows.some(r=>r.group==='Condition 1'&&r.expected==='number'));
 });
