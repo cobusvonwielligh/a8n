@@ -25,12 +25,23 @@ def webview(page, selector, title=None):
     while time.monotonic() < deadline:
         for frame in page.frames:
             try:
+                if frame.is_detached():
+                    continue
                 if frame.locator(selector).count() and frame.locator(selector).first.is_visible():
                     if title is None or (frame.locator('#title').count() and frame.locator('#title').text_content() == title):
                         return frame
             except Error as error:
-                if "Frame was detached" not in str(error):
-                    raise
+                message = str(error)
+                if "Frame was detached" in message:
+                    continue
+                # VS Code replaces webview CDP targets on editor switches. A
+                # stale child frame can report TargetClosedError before Playwright
+                # removes it from page.frames; the workbench may still be live.
+                if "Target page, context or browser has been closed" in message and frame is not page.main_frame and not page.is_closed():
+                    browser = page.context.browser
+                    if browser is None or browser.is_connected():
+                        continue
+                raise
         page.wait_for_timeout(100)
     raise AssertionError(f"Webview control did not appear: {selector}")
 
