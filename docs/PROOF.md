@@ -12,6 +12,14 @@ Run `node scripts/live-discount.mjs` with Docker available. It runs both discoun
 
 Set `VSCODE_BINARY` to the VS Code executable and run `python scripts/smoke-vscode.py` with Python Playwright and a display. On headless Linux use `xvfb-run -a python scripts/smoke-vscode.py`. The script stages the extension and exercises its canvas through a real Extension Host. On Linux set `VSCODE_VSIX` to exercise a packaged extension installed in the temporary profile. GitHub Actions retains the npm package, VSIX and per-command proof logs as workflow artifacts.
 
+Run `node scripts/live-control-flow.mjs` to check the control-flow and composite examples and the generated comparison matrix against the pinned n8n 1.119.2 sandbox and generated HTTP server. The matrix uses independently specified expected outcomes, covers each advertised comparator (including case and empty-string boundaries), and checks unknown scenario routing. The offline companion test also compiles the matrix as strict TypeScript and checks local rejection of malformed operands. The live matrix checks valid input and explicit fallback responses. Five malformed-input probes separately record both servers’ actual HTTP status/body and require A8N’s documented 422 response and successful valid recovery on both servers after each probe. The report exposes `errorBehavior.allReferenceRejected` and `errorBehavior.allErrorResponsesIdentical`; its valid-input acceptance result does not imply equivalent malformed-input behavior. Review any observed differences before expanding compatibility claims.
+
+The strict TypeScript regression suite additionally exercises constant and nested scalar equality/inequality, including mapped records and compound conditions. Type-only widening prevents TS2367 without changing JavaScript evaluation or relaxing the compiler's scalar contracts.
+
+The arithmetic reference matrix exercises all existing numeric operators, four supported Math helpers, parentheses and unary negation across all four OR truth-table combinations. Its offline companion checks division by zero, overflow, missing fields and wrong scalar types in JS and strict TS. Live acceptance is recorded separately under `arithmetic` in the control-flow reference artifact; no live malformed arithmetic parity is asserted.
+
+The pure expression grammar rejects adjacent `--` decrement tokens and ambiguous leading-zero numeric literals with `E1200`; these must not be silently reinterpreted as arithmetic. Spaced subtraction and unary negation (`1 - -2`), ordinary decimal literals (`0.5`) and quoted strings are still accepted. The regression checks the original input remains unchanged.
+
 ## Manual n8n editor round trip
 
 1. Start a pinned, compatible n8n version using `sandbox/compose.yaml` or an existing isolated instance. Record its exact version and image digest. Create an API key with workflow read/write and execution read permissions. Do not use production credentials or workflows.

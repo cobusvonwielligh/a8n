@@ -6,7 +6,7 @@ import { capabilities, conditionCatalog } from './node-capabilities.mjs';
 export { capabilities };
 function checkNode(n) {
     invariant(isObject(n) && typeof n.name === 'string' && n.name && typeof n.id === 'string', 'E1000', 'Node requires id and name');
-    const type = n.type?.startsWith(prefix) ? n.type.slice(prefix.length) : '';
+    const type = typeof n.type === 'string' && n.type.startsWith(prefix) ? n.type.slice(prefix.length) : '';
     invariant(Object.hasOwn(capabilities,type)&&capabilities[type].includes(n.typeVersion), 'E1100', `Unsupported node/version: ${n.type}@${n.typeVersion}`, { node: n.name });
     for (const k of ['disabled', 'executeOnce', 'alwaysOutputData', 'retryOnFail', 'continueOnFail', 'credentials', 'onError', 'webhookId']) {
         if (k === 'webhookId')
@@ -73,8 +73,10 @@ export function analyse(workflow) {
     invariant(workflow.nodes.length <= 500, 'E1400', 'Workflow exceeds 500 nodes');
     const notes = workflow.nodes.filter(n => n?.type === 'n8n-nodes-base.stickyNote');
     const noteNames = new Set(notes.map(n => n.name));
-    for (const [name, c] of Object.entries(workflow.connections))
+    for (const [name, c] of Object.entries(workflow.connections)) {
+        invariant(isObject(c), 'E1000', 'connections must be an object');
         invariant(!noteNames.has(name) && !Object.values(c).flat(2).some(e => noteNames.has(e?.node)), 'E1400', 'Sticky notes must be unconnected');
+    }
     const settings = workflow.settings ?? {};
     for (const k of ['errorWorkflow', 'callerPolicy', 'timezone']) {
         if (k === 'timezone' || k === 'callerPolicy')
@@ -145,8 +147,12 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
     invariant(!['run', 'read', 'finite', 'num', 'str', 'bool', 'default', 'class', 'function', 'return', 'const', 'let', 'var', 'import', 'export', 'await', 'yield', 'new', 'if', 'else', 'switch', 'case', 'extends', 'this', 'super', 'delete', 'typeof', 'void', 'in', 'instanceof', 'throw', 'try', 'catch', 'finally', 'while', 'for', 'do', 'break', 'continue', 'with', 'debugger', 'enum', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'static', 'null', 'true', 'false', 'arguments', 'eval', 'Object', 'Array', 'Reflect', 'Number', 'Math', 'Boolean', 'Error', 'Json', 'WorkflowResponse', 'WorkflowInputError'].includes(functionName), 'E1300', 'Reserved function name');
     const ir = analyse(workflow);
     const mappings = [];
-    const lines = [];
-    const line = (depth, s) => lines.push('  '.repeat(depth) + s);
+    const lines = [], tsLines = [];
+    const line = (depth, s, ts = s) => {
+        const indent = '  '.repeat(depth);
+        lines.push(indent + s);
+        tsLines.push(indent + ts);
+    };
     const reserved = new Set(['input', functionName, 'read', 'finite', 'num', 'str', 'bool', 'Object', 'Array', 'Number', 'Math', 'Boolean', 'Error', 'WorkflowInputError', 'arguments', 'eval', 'undefined', 'NaN', 'Infinity', 'await', 'yield', 'let', 'const', 'var', 'if', 'else', 'return', 'default', 'new', 'class', 'function', 'import', 'export', 'switch', 'case', 'try', 'catch', 'finally', 'throw', 'for', 'while', 'do', 'break', 'continue', 'with', 'debugger', 'delete', 'typeof', 'void', 'in', 'instanceof', 'this', 'super', 'extends', 'true', 'false', 'null', 'enum', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'static', 'as', 'satisfies']);
     function allocate(preferred, names) {
         let base = /^[A-Za-z_][A-Za-z0-9_]*$/.test(preferred) && !reserved.has(preferred)
@@ -205,16 +211,21 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
                     remember(n.left, n.type, local);
                 }
             }
-            const compare = q => {
+            const compare = (q, typescript = false) => {
                 const left = typed(q.left, q.type), right = typed(q.right, q.type);
                 // The method and negation are chosen from compiler-owned constants.
                 if(q.op==='contains'||q.op==='notContains') return (q.op==='notContains'?'!':'')+'('+left+').includes('+right+')';
                 if(q.op==='startsWith'||q.op==='endsWith') return '('+left+').'+q.op+'('+right+')';
-                return left+' '+q.op+' '+right;
+                // The analyser has already proved both operands' scalar contracts.
+                // TS may narrow a reused value in a nested branch or reject disjoint
+                // literal types (TS2367); widen only the static type, not the value.
+                const widen = typescript && ['===', '!=='].includes(q.op) &&
+                    (depth > 1 || (q.left.kind === 'literal' && q.right.kind === 'literal' && q.left.value !== q.right.value));
+                return (widen ? '(' + left + ' as ' + q.type + ')' : left) + ' ' + q.op + ' ' + right;
             };
-            const condition = n.conditions ? '[' + n.conditions.map(compare).join(', ') + '].'
-                + (n.combinator === 'and' ? 'every' : 'some') + '(Boolean)' : compare(n);
-            line(depth, 'if (' + condition + ') {');
+            const condition = typescript => n.conditions ? '[' + n.conditions.map(q => compare(q, typescript)).join(', ') + '].'
+                + (n.combinator === 'and' ? 'every' : 'some') + '(Boolean)' : compare(n, typescript);
+            line(depth, 'if (' + condition(false) + ') {', 'if (' + condition(true) + ') {');
             emit(n.yes, input, depth + 1, fields, bindings, new Set(names));
             line(depth, '} else {');
             emit(n.no, input, depth + 1, fields, bindings, new Set(names));
@@ -234,6 +245,6 @@ export function compile(workflow, { functionName = 'runWorkflow' } = {}) {
         .filter(block => needed.has(/^function (\w+)/.exec(block)?.[1])).join('').trimEnd();
     const inputError = 'export class WorkflowInputError extends Error {}\n\n';
     const js = header + inputError + selectHelpers(helperJS) + `\n\nexport function ${functionName}(input) {\n${body}\n}\n`;
-    const ts = header + `export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };\nexport type WorkflowResponse = { status: number; body: Json };\n\n` + inputError + selectHelpers(helperTS) + `\n\nexport function ${functionName}(input: unknown): WorkflowResponse {\n${body}\n}\n`;
+    const ts = header + `export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };\nexport type WorkflowResponse = { status: number; body: Json };\n\n` + inputError + selectHelpers(helperTS) + `\n\nexport function ${functionName}(input: unknown): WorkflowResponse {\n${tsLines.join('\n')}\n}\n`;
     return { ir, js, ts, manifest: { version: 1, compiler: pkg.version, workflowHash: hash(canonical(workflow)), functionName, route: ir.graph.path, artifacts: { 'workflow.mjs': hash(js), 'workflow.ts': hash(ts) }, sourceMap: mappings.map(m => ({ ...m, jsLine: js.split('\n').findIndex(l => l.startsWith('export function ')) + 1 + m.bodyLine, tsLine: ts.split('\n').findIndex(l => l.startsWith('export function ')) + 1 + m.bodyLine })) } };
 }

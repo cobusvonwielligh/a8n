@@ -8,13 +8,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { buildFile, verifyFile } from '../src/project.mjs';
+import { probeReferenceErrors } from './reference-error-probes.mjs';
 
 export const image = 'n8nio/n8n:1.119.2@sha256:f4fa73d4c9672803f989d59bf02ae9cf5333045ea02c9058e3a5653bfe56654b';
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
 const id = 'a8nDiscountProof';
 export const localCli = process.env.A8N_N8N_BINARY;
 
-export async function verifyRevision(draft, cases, directory) {
+export async function verifyRevision(draft, cases, directory, { errorProbes = [] } = {}) {
   await mkdir(directory);
   let container, child;
   let origin, checkActivation, cleanup;
@@ -89,6 +90,12 @@ export async function verifyRevision(draft, cases, directory) {
         result.expected = expected[index].expected;
         result.nativeHttp = overHttp.results[index].reference;
         assert.deepEqual(result.nativeHttp, result.reference);
+      }
+      if (errorProbes.length) {
+        report.errorBehavior = await probeReferenceErrors({
+          nativeUrl, referenceUrl: origin + '/webhook/' + webhook.parameters.path,
+          probes: errorProbes, recovery: expected[0]
+        });
       }
     } finally {
       await new Promise(resolve => server.close(resolve));
