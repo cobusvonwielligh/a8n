@@ -24,6 +24,7 @@ import { defaultTarget, validateTarget, detectTechnologies, nativeTargetPreferen
 import { nativeSpecPlacement, nativeStructureContext } from './context-conventions.mjs';
 import { workflowPlacement } from './workflow-placement.mjs';
 import { previewPersistenceScaffold } from './persistence-scaffold.mjs';
+import { taggedSourceFile } from './generated-naming.mjs';
 import { bmiSourceWiringAvailable, previewBmiSourceWiring } from './bmi-source-wiring.mjs';
 import { externalEffect,bmiMonitorIntent } from './intent.mjs';
 import { unresolvedDraft,proposedDraft,candidateDraft } from './partial-native.mjs';
@@ -226,7 +227,7 @@ export function retrievalFeedback(plan,diagnostics=[],errors=[]){
  for(const e of errors.slice(0,30))if(typeof e.code==='number')out.push({code:e.code,...(typeof e.file==='string'?{file:e.file}:{})});
  return {unresolved:[...unresolved],diagnostics:out,exclude:[]};
 }
-export async function planNative(provider,root,prompt,{signal,onProgress=()=>{},retrieve=retrieveProject,expand=false,target=defaultTarget(),requiredFramework,offerPersistence=false,allowPartial=false}={}){
+export async function planNative(provider,root,prompt,{signal,onProgress=()=>{},retrieve=retrieveProject,expand=false,target=defaultTarget(),requiredFramework,offerPersistence=false,allowPartial=false,tagGenerated=false}={}){
  const settings=validateTarget(target);
  const detected=await detectTechnologies(root);
  const requested=promptTargetIntent(prompt);
@@ -323,11 +324,12 @@ export async function planNative(provider,root,prompt,{signal,onProgress=()=>{},
     invariant(plan.scaffold.language===(javascript?'javascript':'typescript'),'E2940','Scaffold must match requested language');
     invariant(plan.scaffold.binding===undefined||plan.scaffold.binding===framework,'E2940','Scaffold binding must match the routed frontend framework');
     onProgress('Reviewing browser-local persistence proposal; application wiring is not included');
-    const preview=await previewPersistenceScaffold(root,plan.scaffold,{signal});
+    const preview=await previewPersistenceScaffold(root,tagGenerated?{...plan.scaffold,naming:'tagged'}:plan.scaffold,{signal});
     if(preview.verification.passed)return {...preview,kind:'persistence-scaffold'};
     diagnostic={code:'SCAFFOLD_TYPECHECK',errors:preview.verification.errors.map(e=>({code:e.code,line:e.line}))};
     continue;
    }
+   if(tagGenerated&&projectFile(plan?.file))plan={...plan,file:taggedSourceFile(plan.file,index)};
    invariant(plan&&Array.isArray(plan.services)&&fileRefs(plan).every(s=>allowed.has(s?.file)),'E2940','Plan uses symbols outside retrieved context');
    invariant(javascript?plan?.version===2&&javascriptFile(plan.file):!javascriptFile(plan?.file),'E2940','Plan does not match requested source language',{code:'LANGUAGE_MISMATCH'});
    invariant(!allowedTargets||(plan?.version===2&&allowedTargets.includes(plan.target)),'E2940','Plan does not match the routed native target',{code:'TARGET_MISMATCH'});

@@ -91,10 +91,11 @@ export function useLocalRecords<T extends LocalRecord>(
 `;
 
 export function emitReactLocalRecords(options){
-  keys(options,['language','collection'],'React local records');
+  keys(options,['language','collection','storeModule'],'React local records');
   const {language,collection}=options;
   invariant(['typescript','javascript'].includes(language)&&typeof collection==='string'&&/^[a-z][a-z0-9-]{0,47}$/.test(collection),'E2941','Invalid React persistence binding');
-  const specifier='./a8n-'+collection+'-store'+(language==='javascript'?'.mjs':'');
+  invariant(options.storeModule===undefined||/^[A-Za-z0-9_-]+\.a8n$/.test(options.storeModule),'E2941','Invalid generated store module');
+  const specifier='./'+(options.storeModule??('a8n-'+collection+'-store'))+(language==='javascript'?'.mjs':'');
   const typescript=source.replace('__STORE__',()=>JSON.stringify(specifier));
   if(language==='typescript')return {code:typescript};
   const compilerOptions={target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext,strict:true};

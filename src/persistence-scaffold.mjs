@@ -4,6 +4,7 @@ import {realpath,readFile} from 'node:fs/promises';
 import {resolve,posix} from 'node:path';
 import {keys,invariant,hash} from './util.mjs';
 import {indexProject} from './project-index.mjs';
+import {taggedSourceFile} from './generated-naming.mjs';
 import {emitLocalPersistence} from './local-persistence.mjs';
 import {emitReactLocalRecords} from './react-local-records.mjs';
 import {emitFrontendLocalRecords} from './frontend-local-records.mjs';
@@ -13,15 +14,16 @@ import {loadConfig,createProject,projectDiagnostics} from './native-check.mjs';
 import {safeTarget,unifiedDiff,writePatch,withNativeLock,pendingPatches} from './native-patch.mjs';
 
 function normalize(request){
-  keys(request,['version','kind','anchor','language','namespace','collection','binding','legacy'],'persistence scaffold');
+  keys(request,['version','kind','anchor','language','namespace','collection','binding','legacy','naming'],'persistence scaffold');
   invariant(request.version===1&&request.kind==='indexeddb','E2941','Select browser-local IndexedDB explicitly; no hosted database is configured');
   invariant(typeof request.anchor==='string'&&request.anchor.length<=240&&/^[A-Za-z0-9_@./() -]+\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(request.anchor)&&!request.anchor.split('/').some(s=>!s||s.startsWith('.')),'E2945','Choose an indexed project source file');
   invariant(request.language===(/\.(?:ts|tsx)$/.test(request.anchor)?'typescript':'javascript'),'E2941','Scaffold language must match the source anchor');
   invariant(request.binding===undefined||['react','vue','svelte'].includes(request.binding),'E2941','Unsupported persistence binding');
-  const {version,kind,anchor,language,namespace,collection,binding}=request;
+  invariant(request.naming===undefined||request.naming==='tagged','E2941','Unsupported generated naming mode');
+  const {version,kind,anchor,language,namespace,collection,binding,naming}=request;
   const legacy=request.legacy===undefined?undefined:normalizeLegacyRecordReader(request.legacy);
   invariant(!legacy||(language==='typescript'&&binding==='react'),'E2941','Legacy scalar reader currently requires a TypeScript React binding');
-  return {version,kind,anchor,language,namespace,collection,...(binding?{binding}:{}),...(legacy?{legacy}:{})};
+  return {version,kind,anchor,language,namespace,collection,...(binding?{binding}:{}),...(legacy?{legacy}:{}),...(naming?{naming}:{})};
 }
 
 async function inspect(root,request,{signal}={}){
@@ -34,13 +36,14 @@ async function inspect(root,request,{signal}={}){
   invariant(anchor,'E2945','Source anchor is unavailable in the project index');
   const anchorPath=await safeTarget(root,plan.anchor,{exists:true});
   invariant(hash(await readFile(anchorPath,'utf8'))===anchor.hash,'E2943','Source anchor changed during preview; retry');
-  const stem=posix.join(posix.dirname(plan.anchor),'a8n-'+plan.collection+'-store');
+  const named=role=>{const legacy=posix.join(posix.dirname(plan.anchor),'a8n-'+plan.collection+'-'+role);return plan.naming==='tagged'?taggedSourceFile(legacy+'.ts',index).slice(0,-3):legacy;};
+  const stem=named('store');
   const generated=plan.language==='typescript'?[[stem+'.ts',emitted.code]]:[[stem+'.mjs',emitted.code],[stem+'.d.mts',emitted.declaration]];
   if(plan.binding){
     invariant((await detectTechnologies(root)).technologies.includes(plan.binding),'E2941','Selected frontend must be detected before proposing a persistence binding');
-    const options={language:plan.language,collection:plan.collection};
+    const options={language:plan.language,collection:plan.collection,...(plan.naming==='tagged'?{storeModule:posix.basename(stem)}:{})};
     const hook=plan.binding==='react'?emitReactLocalRecords(options):emitFrontendLocalRecords({...options,framework:plan.binding});
-    const hookStem=posix.join(posix.dirname(plan.anchor),'a8n-'+plan.collection+'-'+plan.binding);
+    const hookStem=named(plan.binding);
     generated.push(...(plan.language==='typescript'?[[hookStem+'.ts',hook.code]]:[[hookStem+'.mjs',hook.code],[hookStem+'.d.mts',hook.declaration]]));
   }
   const config=loadConfig(root,{javascript:plan.language==='javascript',files:index.files.map(f=>f.path)});
@@ -49,7 +52,7 @@ async function inspect(root,request,{signal}={}){
     invariant(record,'E2945','Legacy record file is unavailable in the project index');
     const recordPath=await safeTarget(root,plan.legacy.file,{exists:true});
     invariant(hash(await readFile(recordPath,'utf8'))===record.hash,'E2943','Legacy record file changed during preview; retry');
-    const path=posix.join(posix.dirname(plan.anchor),'a8n-'+plan.collection+'-legacy.ts');
+    const path=named('legacy')+'.ts';
     const reader=emitLegacyRecordReader(createProject(root,new Map(),{config}),recordPath,resolve(root,path),plan.legacy);
     generated.push([path,reader.code]);
   }

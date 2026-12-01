@@ -99,10 +99,11 @@ export function useLocalRecords<T extends LocalRecord>(
 }
 `;
 export function emitFrontendLocalRecords(options){
-  keys(options,['framework','language','collection'],'frontend local records');
+  keys(options,['framework','language','collection','storeModule'],'frontend local records');
   const {framework,language,collection}=options;
   invariant(['vue','svelte'].includes(framework)&&['typescript','javascript'].includes(language)&&typeof collection==='string'&&/^[a-z][a-z0-9-]{0,47}$/.test(collection),'E2941','Invalid frontend persistence binding');
-  const specifier='./a8n-'+collection+'-store'+(language==='javascript'?'.mjs':'');
+  invariant(options.storeModule===undefined||/^[A-Za-z0-9_-]+\.a8n$/.test(options.storeModule),'E2941','Invalid generated store module');
+  const specifier='./'+(options.storeModule??('a8n-'+collection+'-store'))+(language==='javascript'?'.mjs':'');
   const typescript=(framework==='vue'?"import { shallowRef, ShallowRef, onMounted, onUnmounted } from 'vue';\n":"")+core.replace('__STORE__',()=>JSON.stringify(specifier))+(framework==='vue'?vue:'');
   if(language==='typescript')return {code:typescript};
   const compilerOptions={target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext,strict:true};
