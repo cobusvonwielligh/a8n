@@ -7,12 +7,14 @@ import { stat, readFile, copyFile, mkdir } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import { planNative, previewNative, applyNative, rollbackNative, discardNative, updateNative, statusNative, sourceGraphNative, indexProject, retrieveProject, requireSupportedIntent, executeLocal, executionList, executionDetails, stopExecution, triggerLinked, analyse, compile, capabilities, buildFile, verifyFile, N8nBridge, WorkflowSync, getSyncState, createProvider, synthesize, synthesizeTeam, scanContext, inspectDraft, teamRoles, verifyLinked, Workspace, editorSnapshot, nodeSnapshot, applyEdits, undoEdit } from '../src/index.mjs';
 import { graphToPlan } from '../src/native-graph.mjs';
+import { previewExpression } from '../src/expression-preview.mjs';
 import { modelCache } from '../src/model-cache.mjs';
 import { promptHistory } from '../src/prompt-history.mjs';
 import { promptRoute } from '../src/intent.mjs';
 import { workflowPlacement } from '../src/workflow-placement.mjs';
 import { previewWorkflowCreation, applyWorkflowCreation } from '../src/workflow-create.mjs';
 import { previewPersistenceScaffold, applyPersistenceScaffold } from '../src/persistence-scaffold.mjs';
+import { previewBmiSourceWiring, applyBmiSourceWiring } from '../src/bmi-source-wiring.mjs';
 import { detectTechnologies } from '../src/repo-target.mjs';
 import { defaultTarget, promptTargetIntent, resolvePromptTarget } from '../src/repo-target.mjs';
 import { withWorkflowLock } from '../src/lock.mjs';
@@ -39,6 +41,8 @@ Inspect and deliver
   a8n integrate --stdin --yes [--expand-query]               AI plan and typecheck native service integration
   a8n integration preview --stdin           Preview declarative integration plan
   a8n integration persistence-preview --stdin  Review browser-local database/store files
+  a8n integration bmi-source-preview --stdin  Review verified BMI application wiring
+  a8n integration bmi-source-apply --stdin --yes  Apply reviewed BMI application wiring
   a8n integration persistence-apply --stdin --yes  Apply a reviewed persistence revision
   a8n integration graph-preview --stdin     Validate edited native graph and preview patches
   a8n integration graph-update --stdin      Validate graph edits for an applied integration
@@ -242,6 +246,11 @@ async function run(args, promptOverride, sessionContext) {
     if(action==='profile'){print(await ws.profile({provider:opts.provider,model:opts.model,teamSize:Number(opts['team-size']??5),rounds:Number(opts.rounds??1)}));return;}
     throw new Error('Unknown workspace command');
   }
+  if(cmd==='expression-preview'){
+    invariant(opts.stdin,'E2400','Supply an expression preview request on stdin');
+    const request=JSON.parse(await stdinText(300000,generation.signal));
+    try{print({valid:true,...previewExpression(request)});}catch(error){if(!['E1200','E1201','E1000','E1101'].includes(error.code)&&!(error instanceof SyntaxError))throw error;print({valid:false,error:error instanceof SyntaxError?'Invalid expression literal':error.message});}return;
+  }
   if(cmd==='editor'){
     const [action,file]=rest;const target=await new Workspace().selected(file);
     if(action==='snapshot'){print(editorSnapshot(await readJson(target.absolute)));return;}
@@ -295,11 +304,13 @@ async function run(args, promptOverride, sessionContext) {
       const preview=rest[0]==='graph-update'?await updateNative(process.cwd(),plan):await previewNative(process.cwd(),plan);
       print({diagnostics:preview.diagnostics??[],preview});return;
     }
+    if(rest[0]==='bmi-source-preview'){print(await previewBmiSourceWiring(process.cwd(),data,{signal:generation.signal}));return;}
+    if(rest[0]==='bmi-source-apply'){invariant(opts.yes,'E2403','Review the BMI source wiring before applying');print(await applyBmiSourceWiring(process.cwd(),data.plan,data.revision,{signal:generation.signal}));return;}
     if(rest[0]==='persistence-preview'){print(await previewPersistenceScaffold(process.cwd(),data,{signal:generation.signal}));return;}
     if(rest[0]==='persistence-apply'){invariant(opts.yes,'E2403','Review the persistence scaffold before applying');print(await applyPersistenceScaffold(process.cwd(),data.plan,data.revision,{signal:generation.signal}));return;}
     if(rest[0]==='preview'){print(await previewNative(process.cwd(),data));return;}
     if(rest[0]==='apply'){invariant(opts.yes,'E2403','Review the verified integration before applying');print(await applyNative(process.cwd(),data.plan,data.revision));return;}
-    invariant(false,'E2400','Choose integration preview, persistence-preview, persistence-apply, graph-preview, graph-update, source-graph, apply, status, update, rollback or discard');
+    invariant(false,'E2400','Choose integration preview, persistence-preview, persistence-apply, bmi-source-preview, bmi-source-apply, graph-preview, graph-update, source-graph, apply, status, update, rollback or discard');
   }
   if (cmd === 'capabilities') { print(capabilities); return; }
   if (cmd === 'context') { print(await scanContext(rest[0] ?? process.cwd())); return; }

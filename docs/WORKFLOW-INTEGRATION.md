@@ -9,7 +9,7 @@ A8N should create a new workflow in a repository-appropriate workflows directory
 ## Implemented first slice
 
 - Read-only local placement candidates from bounded retrieved declaration paths and verified nearest package roots.
-- Prefer existing workflows directories; otherwise recommend a package-root workflows directory. Ambiguous monorepo contexts require selection; do not create or modify anything during recommendation.
+- Prefer existing workflows directories; otherwise recommend a package-root workflows directory. Verified existing source/feature directories can also be selected by candidate ID for a new literal `workflows` child. Ambiguous monorepo contexts require selection; do not create or modify anything during recommendation.
 - CLI: `a8n workspace workflow-placement --stdin` (provide the requirements on stdin). Native planner receives the same candidate metadata.
 - Unit tests cover root defaults, existing folders, monorepo isolation, occupied destinations, traversal, and symlinks.
 

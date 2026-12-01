@@ -408,3 +408,26 @@ test('native spec placement matches observed suffix and unique test directory, p
  const mixed=await indexProject(await repo(t,{...nest,'test/orders.test.ts':'export {}','tests/payments.test.ts':'export {}'}));
  assert.equal(nativeSpecPlacement(mixed,'src/orders/checkout.workflow.ts').path,'src/orders/checkout.workflow.test.ts');
 });
+
+test('indexing preserves tracked cache bytes including ignored and deleted tracked paths',async t=>{
+ const original='{"version":1,"owner":"keep exactly"}\n';
+ const root=await repo(t,{'src/api.ts':'export function first(): number { return 1; }','.gitignore':'.a8n/\n','.a8n/project-index.json':original});
+ const cache=join(root,'.a8n/project-index.json');
+ execFileSync('git',['-C',root,'add','-f','--','.a8n/project-index.json']);
+ const first=await indexProject(root);
+ assert.ok(sym(first,'src/api.ts','first'));
+ assert.equal(await readFile(cache,'utf8'),original);
+ await write(root,'src/api.ts','export function second(): string { return "ok"; }');
+ const second=await indexProject(root);
+ assert.ok(sym(second,'src/api.ts','second'));
+ assert.equal(sym(second,'src/api.ts','first'),undefined);
+ assert.equal(await readFile(cache,'utf8'),original);
+ // A user deletion must not be silently resurrected by a read/preview.
+ await rm(cache);
+ assert.ok(sym(await indexProject(root),'src/api.ts','second'));
+ await assert.rejects(readFile(cache,'utf8'),{code:'ENOENT'});
+ // Once untracked, normal cache persistence resumes.
+ execFileSync('git',['-C',root,'rm','--cached','-f','--','.a8n/project-index.json']);
+ await indexProject(root);
+ assert.equal(JSON.parse(await readFile(cache,'utf8')).version,4);
+});

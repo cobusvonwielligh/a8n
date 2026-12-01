@@ -128,3 +128,19 @@ test('composer planner offers reviewed local-only scaffold without inventing a h
  }
  await assert.rejects(planNative({complete:async()=>JSON.stringify({scaffold:{...scaffold,anchor:'src/unknown.ts'}})},root,prompt,{target,requiredFramework:'react',offerPersistence:true}),{code:'E2940'});
 });
+
+test('source wiring proposal cannot be injected into a merely BMI-shaped project',async t=>{
+ const root=await fixture(t),target={...defaultTarget(),adapter:'react',language:'typescript'};
+ await put(root,'package.json',JSON.stringify({dependencies:{react:'16.11.0',typescript:'3.5.3'}}));
+ await put(root,'tsconfig.json',JSON.stringify({compilerOptions:{target:'ES5',lib:['DOM','ES2015'],strict:true,types:[],module:'esnext'},include:['src']}));
+ await put(root,'src/types.ts','export interface BmiEntry {id:string;bmi:string;}');
+ let calls=0;
+ await assert.rejects(planNative({complete:async(system,user)=>{
+  calls++;
+  assert.doesNotMatch(system,/verified legacy BMI application/);
+  assert.equal(JSON.parse(user).project.sourceWiring,undefined);
+  return JSON.stringify({sourceWiring:{version:1,kind:'bmi-react-local'}});
+ }},root,prompt,{target,requiredFramework:'react',offerPersistence:true}),{code:'E2940'});
+ assert.equal(calls,3);
+ await assert.rejects(access(join(root,'src/a8n-bmi-workflow.ts')),{code:'ENOENT'});
+});

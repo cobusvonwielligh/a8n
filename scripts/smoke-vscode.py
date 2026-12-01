@@ -692,6 +692,27 @@ def exercise(page, workspace):
         comparison.select_option(operation)
         assert json.loads(params.input_value())["conditions"]["conditions"][0]["operator"]["operation"] == operation
     params.fill(original_rule)
+    # Preview is local, hypothetical and compiler-validated; it must not apply
+    # edits or turn a sample into an asserted intermediate execution trace.
+    before_preview = file.read_bytes()
+    left = canvas.locator('[data-parameter="conditions.conditions.0.leftValue"]')
+    left_mode = canvas.get_by_label("Left operand mode", exact=True)
+    expect(left_mode).to_have_value("expression")
+    picker = canvas.get_by_label("Left operand sample field", exact=True)
+    picker.select_option("$json.body.amount")
+    expect(left).to_have_value("$json.body.amount")
+    preview_button = canvas.get_by_role("button", name="Preview left operand expression", exact=True)
+    preview_button.click()
+    expect(canvas.locator("#visual-parameters")).to_contain_text("Sample result: 1500", timeout=30000)
+    left.fill("$json.body.amount / 0")
+    preview_button.click()
+    expect(canvas.locator("#visual-parameters")).to_contain_text("Preview unavailable", timeout=30000)
+    assert file.read_bytes() == before_preview
+    left_mode.select_option("fixed")
+    expect(left).to_have_value("0")
+    left_mode.select_option("expression")
+    expect(left).to_have_value("0")
+    params.fill(original_rule)
     # Edit the real numeric rule using the visual operand control, not raw JSON.
     operand = canvas.locator('[data-parameter="conditions.conditions.0.rightValue"]')
     expect(operand).to_be_enabled()
@@ -993,8 +1014,27 @@ def exercise_inline_credentials(page, workspace):
         expect(canvas.locator('#exec-select option[value="smoke-run"]')).to_have_count(1, timeout=30000)
         canvas.locator("#exec-select").select_option("smoke-run")
         stop = canvas.locator("#exec-stop")
+        expect(canvas.locator("#exec-select")).to_have_value("smoke-run")
+        expect(stop).to_be_visible()
         expect(stop).to_be_enabled()
-        stop.click()
+        try:
+            stop.scroll_into_view_if_needed()
+            stop.click()
+        except Error:
+            # Report only geometry and state; do not dump credentials or page text.
+            try:
+                print("Remote stop actionability:", stop.evaluate("""el => ({
+                    disabled: el.disabled, hidden: el.hidden,
+                    rect: el.getBoundingClientRect().toJSON(),
+                    viewport: {width: innerWidth, height: innerHeight},
+                    visibility: document.visibilityState,
+                    focused: document.hasFocus(),
+                    panelHidden: document.getElementById("execution-panel").hidden,
+                    remoteHidden: document.getElementById("remote-controls").hidden
+                })"""))
+            except Error as diagnostic_error:
+                print("Remote stop diagnostics unavailable:", type(diagnostic_error).__name__)
+            raise
         question = canvas.locator("#canvas-question")
         expect(question).to_be_visible()
         expect(question).to_contain_text("Completed side effects are not undone")

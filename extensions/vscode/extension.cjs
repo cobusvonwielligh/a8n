@@ -202,7 +202,7 @@ function activate(context) {
     integrationFiles(preview);nativePreview={...preview,prompt:draft};
     if(!preview.verification.passed){result('Native integration failed typechecking · '+preview.verification.total+' diagnostics. No files changed.');return;}
     recordProgress('Native integration passed project typechecking.');
-    result(preview.kind==='persistence-scaffold'?'Browser-local database/store proposal. Review and approve the scaffold only; existing application code is not wired.':'Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
+    result(preview.kind==='bmi-source-wiring'?'Browser-local database and BMI application wiring. Review all changes before applying; no hosted database.':preview.kind==='persistence-scaffold'?'Browser-local database/store proposal. Review and approve the scaffold only; existing application code is not wired.':'Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
     if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus');
   }
   async function nativeCanvas(){
@@ -264,16 +264,16 @@ function activate(context) {
       nativePreview={...response.preview,update:true};await nativeCanvas();result('Native source graph loaded. Validate edits and review changes before applying.');return;
     }
     if(!nativePreview)return;
-    if(name==='integrationGraph'){if(nativePreview.kind!=='persistence-scaffold')await nativeCanvas();return;}
+    if(name==='integrationGraph'){if(nativePreview.kind!=='persistence-scaffold'&&nativePreview.kind!=='bmi-source-wiring')await nativeCanvas();return;}
     if(name==='integrationDiscard'){if(nativePreview.plan.version===2&&!nativePreview.update)await cli(['integration','discard','--stdin'],{},JSON.stringify({revision:nativePreview.revision}));nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
     if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument(reviewText(nativePreview));await vscode.window.showTextDocument(doc,{preview:true});return;}
     if(name!=='integrationApply'||!nativePreview.verification.passed||(nativePreview.update&&!nativePreview.files.length))return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before applying the integration.');
     const preview=nativePreview;
-    const applied=JSON.parse(await cli(['integration',preview.kind==='persistence-scaffold'?'persistence-apply':preview.update?'update':'apply','--stdin','--yes'],{},JSON.stringify({plan:preview.plan,revision:preview.revision})));
+    const applied=JSON.parse(await cli(['integration',preview.kind==='bmi-source-wiring'?'bmi-source-apply':preview.kind==='persistence-scaffold'?'persistence-apply':preview.update?'update':'apply','--stdin','--yes'],{},JSON.stringify({plan:preview.plan,revision:preview.revision})));
     nativePreview=undefined;result(applySummary(applied,preview));
     if(applied.rolledBack===true)return;
-    if((preview.kind==='persistence-scaffold'||preview.plan.version===2)&&applied.backup&&/^[0-9a-f]{64}$/.test(applied.revision??''))lastApplied={revision:applied.revision,count:integrationFiles(preview).length};
+    if((preview.kind==='persistence-scaffold'||preview.kind==='bmi-source-wiring'||preview.plan.version===2)&&applied.backup&&/^[0-9a-f]{64}$/.test(applied.revision??''))lastApplied={revision:applied.revision,count:integrationFiles(preview).length};
     if(preview.kind!=='persistence-scaffold'&&preview.prompt!==undefined)await view?.webview.postMessage({type:'sent',prompt:preview.prompt});
     const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await vscode.window.showTextDocument(vscode.Uri.file(first));
   }
@@ -319,7 +319,11 @@ function activate(context) {
     };
     const reload = async () => showGraph(JSON.parse(await cli(['editor', 'snapshot', f])));
     async function handle(m){if(disposed||!m||typeof m!=='object')return;try{guard();saved(f);
-      if(m.action==='refresh')await reload();
+      if(m.action==='expressionPreview'){
+        if(!Number.isSafeInteger(m.request)||m.request<1||!m.payload||typeof m.payload!=='object')return;
+        try{const input=JSON.stringify(m.payload);if(Buffer.byteLength(input)>300000)throw new Error('Preview sample exceeds the limit.');const result=JSON.parse(await cli(['expression-preview','--stdin'],{},input));if(!disposed)await post({type:'expressionPreviewResult',request:m.request,result});}catch(error){if(!disposed)await post({type:'expressionPreviewResult',request:m.request,error:error.message});}
+      }
+      else if(m.action==='refresh')await reload();
       else if(m.action==='node'&&typeof m.id==='string')await post({type:'node',request:m.request,node:JSON.parse(await cli(['editor','node',f,'--id',m.id]))});
       else if(m.action==='apply'){const payload=JSON.stringify({revision:m.revision,operations:m.operations});if(payload.length>1100000)throw new Error('Edit too large');const result=JSON.parse(await cli(['editor','apply',f,'--stdin','--yes'],{},payload));if(result.undo)lastEdit={undo:result.undo,backup:result.backup};await showGraph(result);await post({type:'status',text:'Saved locally; backup: '+(result.backup??'none (no changes)')});}
       else if (m.action === 'compareEdit' && lastEdit) {

@@ -2,13 +2,11 @@
 
 > Detailed commands and historical notes retained from v0.1.1. See the [current quick start](../README.md) for installation.
 
-**A8N - Intelligence, compiled.**
+**Context-aware workflow studio.**
 
-Agent → n8n → Nexus: the bridge between executable AI-designed logic and native, context-aware code.
+Design workflows inside VS Code or from the CLI. Compile the supported subset into standalone JS/TS, or review typed native integration against existing project contracts. The optional n8n bridge supports external editing and reference execution. Compilation is deterministic and requires no AI, network calls or n8n runtime.
 
-A8N is an experimental local-first developer tool. Design a workflow with an AI model or by hand, open it in the real n8n editor, change any node you wish, pull the saved draft, and compile the supported subset into standalone TypeScript. Compilation itself is deterministic and uses no AI, network calls, or n8n runtime.
-
-**v0.1.1 development candidate.** The sidebar puts the selected workflow, prompt composer and canvas actions together. Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. A constrained local Qwen model produced a three-node workflow. The inference record includes the rejected drafts and the accepted prompt. See the [verification scope](STATUS.md).
+**Historical v0.1.1 evidence.** The sidebar puts the selected workflow, prompt composer and canvas actions together. Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. A constrained local Qwen model produced a three-node workflow. The inference record includes the rejected drafts and the accepted prompt. See the [verification scope](STATUS.md).
 
 ## Prompt costs and local storage
 
@@ -41,7 +39,7 @@ The public npm package is provisionally named `a8nexus`, with `a8n` as the main 
 
 ## The visual workflow editing loop
 
-A8N deliberately uses **the actual n8n editor**, not an imitation. Use a separate development instance, set up n8n's user account and API key, and set these environment variables in your own terminal. Never commit keys or put them in a command argument.
+A8N has its own local canvas. To use the optional external n8n editor, connect a separate development instance with its own user account and API key. Set these environment variables in your terminal. Never commit keys or put them in a command argument.
 
 ```sh
 export N8N_URL=http://localhost:5678

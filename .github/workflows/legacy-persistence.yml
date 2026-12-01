@@ -1,0 +1,32 @@
+name: Legacy persistence compatibility
+on:
+  pull_request:
+# Superseded feature-branch runs must not occupy the release queue.
+# Keep push and PR proofs separate: PRs exercise GitHub's merge ref.
+# Main and tag runs are unique and never canceled by this policy.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+jobs:
+  legacy-typescript:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Typecheck emitted persistence using the original BMI compiler options
+        shell: bash
+        run: |
+          legacy="$(mktemp -d "$RUNNER_TEMP/a8n-legacy-XXXXXX")"
+          npm install --prefix "$legacy" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund typescript@3.5.3 @types/react@16.9.11 @types/prop-types@15.7.15 csstype@2.6.21
+          node scripts/proof-legacy-persistence.mjs "$legacy"
