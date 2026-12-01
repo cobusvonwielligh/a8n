@@ -278,17 +278,35 @@ def exercise(page, workspace):
     assert geometry["rolesHeight"] == geometry["sendHeight"] == geometry["modelHeight"] == 32, geometry
     assert geometry["aligned"] and geometry["centered"], geometry
     assert geometry["iconWidth"] == geometry["iconHeight"] == 16, geometry
-    expect(sidebar.locator('#tool-search')).not_to_be_visible()
-    sidebar.locator('#advanced-tools > summary').click()
-    search=sidebar.locator('#tool-search')
+    # More actions remains discoverable without opening an outer disclosure.
+    expect(sidebar.get_by_role("heading", name="More actions", exact=True)).to_be_visible()
+    search = sidebar.get_by_role("searchbox", name="Filter workspace tools")
+    expect(search).to_be_visible()
+    groups = sidebar.locator('#advanced-tools .tools details')
+    expect(groups).to_have_count(5)
+    # Preserve an explicitly opened group across search, not merely the defaults.
+    groups.first.locator("summary").focus()
+    groups.first.locator("summary").press("Enter")
+    expect(groups.first).to_have_attribute("open", "")
+    before = groups.evaluate_all("(items) => items.map(item => item.open)")
+    assert before == [True, False, False, False, False], before
+    search.focus()
+    expect(search).to_be_focused()
     search.fill('execution')
     expect(sidebar.locator('.tools button[data-action="executions"]')).to_be_visible()
     expect(sidebar.locator('.tools button[data-action="adopt"]')).not_to_be_visible()
     search.fill('not-a-real-tool')
     expect(sidebar.locator('#no-tools')).to_be_visible()
+    expect(sidebar.locator('#advanced-tools .tools details:visible')).to_have_count(0)
+    expect(search).to_be_visible()
+    expect(search).to_be_focused()
     search.fill('')
     expect(sidebar.locator('#no-tools')).not_to_be_visible()
-    sidebar.locator('#advanced-tools > summary').click()
+    expect(sidebar.locator('#advanced-tools .tools details:visible')).to_have_count(5)
+    assert groups.evaluate_all("(items) => items.map(item => item.open)") == before
+    groups.first.locator("summary").press("Enter")
+    expect(sidebar.locator('.tools button[data-action="adopt"]')).not_to_be_visible()
+    expect(search).to_be_visible()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
         directory = Path(os.environ["A8N_CANVAS_EVIDENCE"])
         directory.mkdir(parents=True, exist_ok=True)
@@ -337,9 +355,10 @@ def exercise(page, workspace):
     browser_dir.mkdir()
     copy = browser_dir / "copy.workflow.json"
     shutil.copyfile(workspace / "workflow.json", copy)
-    sidebar.locator("#advanced-tools > summary").click()
+    expect(sidebar.get_by_role("heading", name="More actions", exact=True)).to_be_visible()
     group = sidebar.locator(".tools details").filter(has=sidebar.get_by_text("Workflow files", exact=True))
-    group.locator(":scope > summary").click()
+    if not group.evaluate("el => el.open"):
+        group.locator(":scope > summary").click()
     select_workflow = group.locator('button[data-action="select"]')
     picker = sidebar.locator("#inline-question")
     select_workflow.click()
@@ -364,7 +383,9 @@ def exercise(page, workspace):
     expect(select_workflow).to_be_enabled()
     assert copy.read_bytes() == (workspace / "workflow.json").read_bytes()
     shutil.rmtree(browser_dir)
-    sidebar.locator("#advanced-tools > summary").click()
+    if group.evaluate("el => el.open"):
+        group.locator(":scope > summary").click()
+    expect(sidebar.locator("#tool-search")).to_be_visible()
     sidebar.locator("#prompt").fill("Raise the discount threshold to 1500.")
     expect(sidebar.locator("#send")).to_be_enabled()
     if os.environ.get("A8N_CANVAS_EVIDENCE"):
@@ -865,9 +886,7 @@ def exercise_native_graph(page, workspace):
 def exercise_inline_credentials(page, workspace):
     """Installed host: n8n rejected key, successful connection and saved-key reuse."""
     sidebar = webview(page, "#prompt")
-    advanced = sidebar.locator("#advanced-tools")
-    if not advanced.evaluate("el => el.open"):
-        advanced.locator(":scope > summary").click()
+    expect(sidebar.get_by_role("heading", name="More actions", exact=True)).to_be_visible()
     sidebar.locator("#tool-search").fill("")
     group = sidebar.locator(".tools details").filter(has=sidebar.get_by_text("n8n sandbox", exact=True))
     if not group.evaluate("el => el.open"):

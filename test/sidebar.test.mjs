@@ -178,3 +178,11 @@ test('cancellation is scoped to the current host run and cannot be sent without 
 test('inline secret is masked, cleared on submit, never persisted and stale close is ignored',()=>{const v=webview({prompt:'keep this'});v.receive({type:'inlineQuestion',id:'req-1',kind:'secret',title:'Credentials',prompt:'API key',initial:'must-not-display',maxLength:8192});assert.equal(v.el('inline-question').hidden,false);assert.equal(v.el('inline-value').type,'password');assert.equal(v.el('inline-value').value,'');v.el('inline-value').value='private-key';v.el('inline-form').dispatchEvent(new Event('submit',{cancelable:true}));assert.deepEqual(v.messages.at(-1),{action:'inlineAnswer',id:'req-1',value:'private-key'});assert.equal(v.el('inline-value').value,'');assert.doesNotMatch(JSON.stringify(v.state()),/private-key/);v.receive({type:'inlineError',id:'req-1',message:'Try again'});assert.equal(v.el('inline-submit').disabled,false);v.receive({type:'inlineClose',id:'old'});assert.equal(v.el('inline-question').hidden,false);v.el('inline-cancel').dispatchEvent(new Event('click'));assert.deepEqual(v.messages.at(-1),{action:'inlineCancel',id:'req-1'});v.receive({type:'inlineClose',id:'req-1'});assert.equal(v.el('inline-question').hidden,true);});
 
 test('inline nonsecret validation retains editable text for keyboard correction',()=>{const h=webview();h.receive({type:'inlineQuestion',id:'input',kind:'text',title:'Setup',prompt:'JSON object',initial:'{}',maxLength:262144});h.el('inline-value').value='[]';h.el('inline-form').dispatchEvent(new Event('submit',{cancelable:true}));h.receive({type:'inlineError',id:'input',message:'Enter valid JSON object.'});assert.equal(h.el('inline-value').value,'[]');assert.equal(h.el('inline-submit').disabled,false);});
+
+test('More actions stays visible with individually expandable tool groups',()=>{
+ const html=sidebar.renderSidebar();
+ assert.match(html,/<section id="advanced-tools" class="advanced-tools" aria-labelledby="advanced-tools-heading">/);
+ assert.match(html,/<h2 id="advanced-tools-heading" class="advanced-tools-heading">/);
+ assert.doesNotMatch(html,/<details id="advanced-tools"/);
+ assert.match(html,/<input id="tool-search" type="search"/);
+});
