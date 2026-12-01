@@ -27,3 +27,12 @@ test('automatic source opens never replace a visible canvas group',()=>{
  assert.equal(setup.studioCodeColumn(groups,columns,[...panels,{visible:true,viewColumn:1}],{explicit:true}),-2);
  assert.equal(setup.studioCodeColumn(groups,columns,[]),2);
 });
+
+test('workflow canvas reopens reuse the canonical panel and route refresh through its queue',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const host=await readFile(new URL('../extensions/vscode/extension.cjs',import.meta.url),'utf8');
+ assert.ok(host.includes('f=await contained(f);\n    const existing=workflowCanvases.get(f);'));
+ assert.ok(host.includes('if(existing){await existing.reveal(openRun);return;}'));
+ assert.ok(host.includes('workflowCanvases.set(f,entry)'));
+ assert.ok(host.includes('if(workflowCanvases.get(f)===entry)workflowCanvases.delete(f)'));
+});

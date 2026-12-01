@@ -780,6 +780,8 @@ def exercise(page, workspace):
     expect(canvas.locator("#open")).to_be_visible()
     canvas.locator("#build").click()
     # The earlier prompt requested React/JavaScript despite saved TS defaults.
+    expect(canvas.locator("#status")).to_contain_text("Code generated:", timeout=30000)
+    expect(canvas.locator("#build")).to_be_enabled()
     expect(page.locator(".tab.active").filter(has_text=re.compile(r"(?<![\w.])integration\.mjs\b"))).to_be_visible(timeout=20000)
 
     # Run the exact module produced by the button, in the temporary project.
@@ -824,7 +826,10 @@ console.log(JSON.stringify([1200, 1500].map(amount => runWorkflow({body: {amount
     expect(canvas.locator("#build")).to_be_enabled()
     canvas.locator("#build").click()
     question = canvas.locator("#canvas-question")
-    expect(question).to_be_visible(timeout=30000)
+    try:
+        expect(question).to_be_visible(timeout=30000)
+    except AssertionError as failure:
+        raise AssertionError("Build recovery did not open; canvas status: " + canvas.locator("#status").text_content()) from failure
     expect(question).to_contain_text("Existing files will be kept")
     expect(page.locator(".notifications-toasts").get_by_text("Generate in new folder")).to_have_count(0)
     expect(page.locator(".monaco-dialog-box:visible")).to_have_count(0)
