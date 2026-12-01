@@ -35,6 +35,8 @@ export function createProvider({ provider, model, baseUrl, apiKey, fetcher = fet
     const cache = modelCache(env, workspace);
     return { provider, model, async complete(system, user, { signal, validate } = {}) {
             signal?.throwIfAborted();
+            // Reject non-string content before serialization or custom toJSON hooks.
+            invariant(typeof system === 'string' && typeof user === 'string', 'E2200', 'Model system and user content must be strings');
             rejectCredential(system, credentials);
             rejectCredential(user, credentials);
             rejectCredential(model, credentials);

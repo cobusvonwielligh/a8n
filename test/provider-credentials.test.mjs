@@ -73,3 +73,36 @@ test('a cached credential echo is ignored, and a fresh echo is never cached', as
     await assert.rejects(p.complete('system', 'new user', options), rejectsSecret);
     for (const name of await readdir(dir)) assert.ok(!(await readFile(join(dir, name), 'utf8')).includes(secret));
 });
+
+
+for (const provider of providerNames) test(provider + ' rejects non-string model content before side effects', async t => {
+    const root = await mkdtemp(join(tmpdir(), 'a8n-content-type-'));
+    t.after(() => rm(root, {recursive:true, force:true}));
+    let requests = 0, validated = 0, serialized = 0, cacheHits = 0;
+    const progress = [];
+    const server = createServer((req, res) => {
+        requests++;
+        req.resume();
+        res.writeHead(500);
+        res.end('{}');
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
+    const p = createProvider({provider, model:'proof-model', apiKey:secret, workspace:root,
+        baseUrl:'http://127.0.0.1:' + server.address().port + '/v1',
+        env:{A8N_MODEL_CACHE:'on', XDG_CACHE_HOME:root, N8N_API_KEY:other},
+        onCacheHit:() => { cacheHits++; }, onProgress:event => progress.push(event)});
+    const invalid = [{requirements:secret}, [other], new String(secret), null, undefined, 7,
+        {toJSON(){serialized++;return {secret};}},
+        {get requirements(){serialized++;return other;}}];
+    const options = {validate:() => { validated++; }};
+    const rejectsType = error => error.code === 'E2200' && !error.message.includes(secret) && !error.message.includes(other);
+    for (const value of invalid) {
+        await assert.rejects(p.complete(value, 'user', options), rejectsType);
+        await assert.rejects(p.complete('system', value, options), rejectsType);
+    }
+    assert.deepEqual([requests, validated, serialized, cacheHits], [0, 0, 0, 0]);
+    assert.deepEqual(progress, []);
+    assert.deepEqual(await readdir(root), []);
+});
