@@ -35,7 +35,7 @@
 
 Design visual workflows in VS Code, compile them to standalone JavaScript or TypeScript, or plan typed orchestration around existing repository contracts. No n8n server is needed for standalone execution.
 
-**Current source version:** v0.5.3 · Check Releases for published packages. See [supported capabilities](docs/STATUS.md), [release scope](docs/RELEASE-0.5.0-SCOPE.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
+**Current source version:** v0.5.4 · Check Releases for published packages. See [supported capabilities](docs/STATUS.md), [release scope](docs/RELEASE-0.5.0-SCOPE.md) and [Releases](https://github.com/cobusvonwielligh/a8n/releases).
 
 ## Install
 
@@ -150,7 +150,7 @@ Three end-to-end journeys, from visual decision engines to existing application 
 
 `VISUAL GRAPH` · `DETERMINISTIC JS/TS` · `LOCAL + n8n`
 
-<p align="center"><img src="docs/assets/examples/inventory-allocation.svg" width="840" alt="Inventory allocation with four decision paths"></p>
+<p align="center"><img src="docs/assets/examples/commerce-control-plane.svg" width="840" alt="Three independent decision workflows for inventory, incidents and procurement, 48 nodes and 24 fixtures."></p>
 
 Validate stock, calculate reservations and replenishment, triage operational incidents, and enforce purchasing policy. The three decision modules contain **48 nodes, 14 response paths and 24 acceptance fixtures**. Each is independently executable, not an automatically connected production system.
 
@@ -170,7 +170,7 @@ a8n verify examples/inventory-allocation/workflow.json --fixtures examples/inven
 <details>
 <summary>Explore the complete visual, AI and execution journey</summary>
 
-- In VS Code, edit typed fields and expressions, inspect node parameters, connect ports, reposition nodes, review the diff and undo changes. Run with the fixture body; follow the recorded execution arrows and replay the path. Untaken branches remain neutral.
+- In VS Code, edit typed fields and expressions, inspect node parameters, connect ports, reposition nodes, review the diff and undo changes. Middle-drag to pan without editing node coordinates; Reset restores the viewport. Run with the fixture body; follow the recorded execution arrows and replay the path. Untaken branches remain neutral.
 - Change the output target to a supported JS/TS adapter; see the [framework matrix and host responsibilities](docs/STATUS.md). Use explicit input contracts ([example](examples/contextual/contract.json)), source maps, protected output directories and optional project formatting.
 - With a configured provider, use Build a workflow or five-/ten-role review. Inspect relevant repository evidence and system instructions first; generated fixtures and review are additional checks, not proof of correctness. Generation supports cancellation and bounded repair.
 - For a dedicated n8n sandbox, push or adopt an inactive draft, open the full editor, pull, inspect differences and reconcile conflicts. Explicitly publish the reviewed static webhook before triggering; inspect recorded runs and request stop when supported. No n8n dependency for local compilation.
@@ -204,6 +204,8 @@ Reuse the application's real price and repository contracts instead of creating 
 
 **Prompt:** Use my existing order contracts to quote the requested amount and coupon, save the order through the repository, and return the saved order.
 
+<p align="center"><img src="docs/assets/examples/typed-checkout.svg" width="840" alt="Typed quote and order repository flow with an incomplete integration recovery path."></p>
+
 [Open the complete native plan](examples/showcases/checkout.hono.plan.json) · [Hono fixture](fixtures/native-hono-real) · [Next.js fixture](fixtures/native-next-real)
 
 <details>
@@ -215,7 +217,7 @@ node --test test/native-integration.test.mjs test/native-frontend.test.mjs test/
 
 These isolated tests build temporary Git projects, verify existing bindings, check call ordering and failure behavior, exercise source-to-graph recovery and roll back reviewed changes. The new partial-mode tests retain missing contracts without applying files.
 
-To try the linked Hono plan manually, copy the fixture into a disposable directory, initialize Git, install its pinned dependencies, and pipe the linked JSON plan to `a8n integration preview --stdin` from that directory. Review the complete files, typecheck and revision before explicit Apply. Use `a8n integrate --stdin --yes --partial` for AI planning with a configured provider.
+To try the linked Hono plan manually, copy the fixture into a disposable directory, initialize Git, install its pinned dependencies, and pipe the linked JSON plan to `a8n integration preview --stdin` from that directory. Review the complete files, typecheck and revision before explicit Apply. Use `a8n integrate --stdin --yes --partial --tag-generated` for AI planning with a configured provider. The extension automatically tags new contextual companion modules before the language extension, e.g. `order.workflow.a8n.ts`; existing files and explicit plans retain their paths.
 
 For the full pinned Hono and Next.js HTTP proofs (network dependency installation required):
 
@@ -247,6 +249,8 @@ flowchart LR
 ```
 
 The verified legacy React BMI application demonstrates two separate reviewed changes: replace legacy browser storage with atomic IndexedDB snapshots and state bindings, **or** add a five-minute monitor and main-page alert while preserving the current storage. Each targets the original pinned source revision; do not apply both independently generated patches to the same modified source.
+
+<p align="center"><img src="docs/assets/examples/browser-upgrade.svg" width="840" alt="Two separate reviewed browser upgrades: local persistence or mounted-page monitor."></p>
 
 [Original application and revision](docs/BMI-SOURCE-WIRING.md) · [Persistence architecture](docs/LOCAL-PERSISTENCE.md)
 

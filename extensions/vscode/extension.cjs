@@ -7,7 +7,7 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
-const { smartSetup, detectedProfile, executionDefaults, inlineWindow, chooseWorkspaceJson, studioEditorColumn } = require('./setup.cjs');
+const { smartSetup, detectedProfile, executionDefaults, inlineWindow, chooseWorkspaceJson, studioEditorColumn, studioCodeColumn } = require('./setup.cjs');
 const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
 const { integrationFiles,previewSummary,reviewText,applySummary,inlineReview } = require('./integration-review.cjs');
 
@@ -19,6 +19,9 @@ function activate(context) {
   context.subscriptions.push(log);
   let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '', n8nLabel='Not connected';
   let nativePreview, lastApplied;
+  const studioPanels=new Set();
+  function keepStudio(panel){studioPanels.add(panel);panel.onDidDispose(()=>studioPanels.delete(panel));return panel;}
+  async function openStudioCode(doc,explicit=false){const column=studioCodeColumn(vscode.window.tabGroups,vscode.ViewColumn,studioPanels,{explicit});if(column===undefined)return;await vscode.window.showTextDocument(doc,{viewColumn:column,preview:true,preserveFocus:!explicit&&[...studioPanels].some(p=>p.visible)});}
   let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false,runCancellationRequested=false,runId=0;
   function recordProgress(message){if(typeof message!=='string')return;progressText=message;runEvents=[...runEvents,message].slice(-40);log.appendLine('[activity] '+message);refresh();}
   function startRun(){runId++;runStarted=Date.now();runElapsed=0;runEvents=[];runCancelled=false;runCancellationRequested=false;clearInterval(runTimer);runTimer=setInterval(refresh,1000);runTimer.unref?.();}
@@ -197,19 +200,20 @@ function activate(context) {
     const auth=await credentials(p.provider);if(!auth)return;
     if(continuing&&runCancellationRequested){runCancelled=true;result('Generation cancelled. No project files changed.');return;}
     nativePreview=undefined;if(!continuing)startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');if(requestedRoles>1)recordProgress('Project integration uses a single planner and deterministic verification; multi-role review is not yet available for native integration.');recordProgress('Analysing repository for native service bindings.');
-    const response=await inlineAI(['integrate','--stdin','--yes','--partial','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt);
+    const response=await inlineAI(['integrate','--stdin','--yes','--partial','--tag-generated','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt);
     if(!response){result('Integration cancelled. No project files changed.');return;}
     const preview=JSON.parse(response);
     integrationFiles(preview);nativePreview={...preview,prompt:draft};
     if(preview.kind==='partial-native'){recordProgress('Incomplete integration retained · missing bindings require review');result('Partial integration ready. Inspect warning nodes, connect missing contracts and regenerate. No files changed.');return;}
     if(!preview.verification.passed){result('Native integration failed typechecking · '+preview.verification.total+' diagnostics. No files changed.');return;}
     recordProgress('Native integration passed project typechecking.');
-    result(preview.plan?.kind==='bmi-react-monitor'?'Five-minute BMI monitoring and main-page alert. Review and apply the two source changes; the timer runs only while the app is open.':preview.kind==='bmi-source-wiring'?'Browser-local database and BMI application wiring. Review all changes before applying; no hosted database.':preview.kind==='persistence-scaffold'?'Browser-local database/store proposal. Review and approve the scaffold only; existing application code is not wired.':'Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
+    result(preview.plan?.kind==='bmi-react-monitor'?'BMI monitor ready for review · runs while the app is open.':preview.kind==='bmi-source-wiring'?'Browser-local database and BMI application wiring. Review all changes before applying; no hosted database.':preview.kind==='persistence-scaffold'?'Browser-local database/store proposal. Review and approve the scaffold only; existing application code is not wired.':'Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
     if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus');
   }
   async function nativeCanvas(){
     if(!nativePreview?.graph)return;
     const panel=vscode.window.createWebviewPanel('a8nexus.nativeCanvas','A8N · Native Integration Graph',studioEditorColumn(vscode.window.tabGroups,vscode.ViewColumn),{enableScripts:true,localResourceRoots:[]});
+    keepStudio(panel);
     let snapshot=nativePreview,closed=false;
     const workspace=root();
     panel.webview.html=renderNativeCanvas();
@@ -269,7 +273,7 @@ function activate(context) {
     if(!nativePreview)return;
     if(name==='integrationGraph'){if(nativePreview.kind!=='persistence-scaffold'&&nativePreview.kind!=='bmi-source-wiring')await nativeCanvas();return;}
     if(name==='integrationDiscard'){if(nativePreview.kind!=='partial-native'&&nativePreview.plan.version===2&&!nativePreview.update)await cli(['integration','discard','--stdin'],{},JSON.stringify({revision:nativePreview.revision}));nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
-    if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument(reviewText(nativePreview));await vscode.window.showTextDocument(doc,{preview:true});return;}
+    if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument(reviewText(nativePreview));await openStudioCode(doc,true);return;}
     if(name!=='integrationApply'||nativePreview.kind==='partial-native'||!nativePreview.verification.passed||(nativePreview.update&&!nativePreview.files.length))return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before applying the integration.');
     const preview=nativePreview;
@@ -278,7 +282,7 @@ function activate(context) {
     if(applied.rolledBack===true)return;
     if((preview.kind==='persistence-scaffold'||preview.kind==='bmi-source-wiring'||preview.plan.version===2)&&applied.backup&&/^[0-9a-f]{64}$/.test(applied.revision??''))lastApplied={revision:applied.revision,count:integrationFiles(preview).length};
     if(preview.kind!=='persistence-scaffold'&&preview.prompt!==undefined)await view?.webview.postMessage({type:'sent',prompt:preview.prompt});
-    const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await vscode.window.showTextDocument(vscode.Uri.file(first));
+    const first=await contained(path.join(root(),integrationFiles(preview)[0].path));await openStudioCode(vscode.Uri.file(first));
   }
   async function compileSelected(f,questions=inline,ensureActive=guard){
     const target=JSON.parse(await cli(['workspace','target',f]));
@@ -306,11 +310,12 @@ function activate(context) {
     const generated=await contained(path.join(built.output,base+(target.effective.language==='javascript'?'.mjs':'.ts')));
     const message='Code generated: '+path.relative(root(),generated)+' · '+(built.manifest.framework??'core library')+' · '+(target.effective.language==='javascript'?'JavaScript':'TypeScript')+(built.manifest.formatter?' · Prettier '+built.manifest.formatter.version:'');
     result(message);
-    await vscode.window.showTextDocument(vscode.Uri.file(generated));
+    await openStudioCode(vscode.Uri.file(generated));
     return message;
   }
   async function canvas(f,openRun=false){
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',studioEditorColumn(vscode.window.tabGroups,vscode.ViewColumn),{enableScripts:true,localResourceRoots:[]});
+    keepStudio(panel);
     let pending=Promise.resolve(),disposed=false;
     function ensureActive(){guard();if(disposed||!panel.visible)throw new Error('Canvas is no longer visible. Reopen it to continue.');}
     const questions=inlineWindow({getView:()=>disposed?undefined:panel,focus:()=>panel.reveal(),guard:ensureActive});

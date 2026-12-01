@@ -227,4 +227,13 @@ function studioEditorColumn(tabGroups, columns) {
  if(groups.some(group=>group.viewColumn===columns.Two))return columns.Two;
  return tabGroups.activeTabGroup?.viewColumn??groups[0]?.viewColumn??columns.One;
 }
-module.exports={parseInput,executionDefaults,setupWizard,detectedProfile,setupSummary,smartSetup,inlineWindow,chooseWorkspaceJson,studioEditorColumn};
+// Do not replace a visible workflow canvas with generated text. Reuse a
+// non-canvas group; if every group is occupied, automatic opens are skipped.
+function studioCodeColumn(tabGroups,columns,panels,{explicit=false}={}){
+ const occupied=new Set([...panels].filter(p=>p.visible).map(p=>p.viewColumn));
+ const groups=tabGroups.all;
+ if(!occupied.size)return tabGroups.activeTabGroup?.viewColumn??groups[0]?.viewColumn??columns.One;
+ const candidates=groups.filter(g=>!occupied.has(g.viewColumn));
+ return candidates.find(g=>g.viewColumn===tabGroups.activeTabGroup?.viewColumn)?.viewColumn??candidates[0]?.viewColumn??(explicit?columns.Beside:undefined);
+}
+module.exports={parseInput,executionDefaults,setupWizard,detectedProfile,setupSummary,smartSetup,inlineWindow,chooseWorkspaceJson,studioEditorColumn,studioCodeColumn};

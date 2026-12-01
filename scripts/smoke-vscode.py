@@ -147,7 +147,7 @@ def exercise_prompt(page, sidebar, workspace):
         assert "Bind only exact indexed" not in requests[fallback_start][1]["messages"][0]["content"]
         assert "Bind only exact indexed" in requests[fallback_start + 1][1]["messages"][0]["content"]
         assert file.read_bytes() == saved_workflow
-        assert not (workspace / "src/send.workflow.ts").exists()
+        assert not (workspace / "src/send.workflow.a8n.ts").exists()
         sidebar.locator("#integration-discard").click()
         expect(sidebar.locator("#integration-review")).not_to_be_visible()
         expect(sidebar.locator("#send")).to_be_enabled()
@@ -161,7 +161,7 @@ def exercise_prompt(page, sidebar, workspace):
         expect(prompt).to_have_value("Coordinate partner ledger via SendInput")
         assert len(requests) == missing_start + 2
         assert file.read_bytes() == saved_workflow
-        assert not (workspace / "src/send.workflow.ts").exists()
+        assert not (workspace / "src/send.workflow.a8n.ts").exists()
         expect(sidebar.locator("#send")).to_be_enabled()
         sidebar.locator("#integration-discard").click()
         print("Installed VSIX: model-discovered standalone refusal recovered once to reviewed native integration; missing contracts preserved draft and files.")
@@ -192,18 +192,18 @@ def exercise_prompt(page, sidebar, workspace):
         expect(sidebar.locator("#integration-steps")).to_contain_text("whatsapp.sendMessage")
         expect(sidebar.locator("#integration-apply")).to_be_enabled()
         assert len(requests) == native_start + 1, ("first native preview", len(requests) - native_start)
-        expect(sidebar.locator("#integration-files")).to_contain_text("New · src/send.workflow.ts")
+        expect(sidebar.locator("#integration-files")).to_contain_text("New · src/send.workflow.a8n.ts")
         expect(sidebar.locator("#inline-review")).to_be_visible()
         expect(sidebar.locator("#review-totals")).to_contain_text("1 file")
         expect(sidebar.locator("#review-file-select")).to_have_value("0")
         expect(sidebar.locator("#review-code")).to_contain_text("services.whatsapp.sendMessage")
-        assert not (workspace / "src/send.workflow.ts").exists(), "Inline review must not write files"
-        assert not (workspace / "src/send.workflow.ts").exists()
+        assert not (workspace / "src/send.workflow.a8n.ts").exists(), "Inline review must not write files"
+        assert not (workspace / "src/send.workflow.a8n.ts").exists()
         if evidence:
             page.screenshot(path=Path(evidence) / "integration-preview.png")
         sidebar.locator("#integration-discard").click()
         expect(sidebar.locator("#integration-review")).not_to_be_visible()
-        assert not (workspace / "src/send.workflow.ts").exists()
+        assert not (workspace / "src/send.workflow.a8n.ts").exists()
         expect(prompt).to_have_value("Send a WhatsApp message using SendInput")
         expect(sidebar.locator("#send")).to_be_enabled()
         assert len(requests) == native_start + 1, ("discard must not submit", len(requests) - native_start)
@@ -212,7 +212,7 @@ def exercise_prompt(page, sidebar, workspace):
         assert len(requests) == native_start + 2, ("second native preview", len(requests) - native_start)
         sidebar.locator("#integration-apply").click()
         expect(sidebar.locator("#result")).to_contain_text("Integration created:",timeout=45000)
-        assert "await services.whatsapp.sendMessage(input.phoneNumber, input.text)" in (workspace / "src/send.workflow.ts").read_text()
+        assert "await services.whatsapp.sendMessage(input.phoneNumber, input.text)" in (workspace / "src/send.workflow.a8n.ts").read_text()
         expect(prompt).to_have_value("")
         native_requests = [b for _,b in requests[native_start:]]
         assert len(native_requests) == 2, ("apply must not submit", len(native_requests))
@@ -312,12 +312,15 @@ def exercise(page, workspace):
       const send=toolbar.querySelector('#send').getBoundingClientRect();
       const model=toolbar.querySelector('.model-button').getBoundingClientRect();
       const icon=toolbar.querySelector('#send svg').getBoundingClientRect();
+      const label=toolbar.querySelector('#send span').getBoundingClientRect();
       return {rolesHeight:roles.height,sendHeight:send.height,modelHeight:model.height,
         aligned:Math.abs(roles.top-send.top)<1,iconWidth:icon.width,iconHeight:icon.height,
-        centered:Math.abs(icon.left+icon.width/2-send.left-send.width/2)<1};
+        centered:Math.abs((icon.left+label.right)/2-(send.left+send.width/2))<1,
+        iconAligned:Math.abs(icon.top+icon.height/2-send.top-send.height/2)<1,
+        labelVisible:label.width>0&&label.height>0};
     }""")
     assert geometry["rolesHeight"] == geometry["sendHeight"] == geometry["modelHeight"] == 32, geometry
-    assert geometry["aligned"] and geometry["centered"], geometry
+    assert geometry["aligned"] and geometry["centered"] and geometry["iconAligned"] and geometry["labelVisible"], geometry
     assert geometry["iconWidth"] == geometry["iconHeight"] == 16, geometry
     # More actions remains discoverable without opening an outer disclosure.
     expect(sidebar.get_by_role("heading", name="More actions", exact=True)).to_be_visible()
@@ -859,8 +862,8 @@ def exercise_native_graph(page, workspace):
     tsconfig["exclude"] = ["src/orders.store.ts"]
     config.write_text(json.dumps(tsconfig))
     module = workspace / "src/orders/orders.module.ts"
-    workflow = workspace / "src/orders/order.workflow.ts"
-    spec = workspace / "src/orders/order.workflow.spec.ts"
+    workflow = workspace / "src/orders/order.workflow.a8n.ts"
+    spec = workspace / "src/orders/order.workflow.a8n.spec.ts"
     original = module.read_bytes()
     plan = {
         "version": 2, "target": "nestjs-provider", "name": "OrderWorkflow",

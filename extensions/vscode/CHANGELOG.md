@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.4
+
+- Separate the prompt composer from activity, consolidate review and apply into one responsive action panel, and keep the three review actions aligned.
+- Pan standalone and native graphs with the middle mouse button; keep graph positions intact and reset the viewport independently.
+- Open generated code in a non-canvas editor group where available, without taking focus from the active workflow.
+- Tag new generated native companion modules with `.a8n` before the language extension, retaining repository naming conventions and explicit plan paths. Existing files are not renamed. The legacy BMI monitor now generates `bmiMonitor.a8n.ts`.
+- Add accurate workflow diagrams for the three advanced showcases.
+
 ## 0.5.3
 
 - Retain incomplete native integration graphs with actionable missing-contract nodes, dependent-step markers and independently typechecked read-only prefix previews where available. Resolve the contracts and regenerate before apply.

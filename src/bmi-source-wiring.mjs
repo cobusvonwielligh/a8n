@@ -13,8 +13,8 @@ import {safeTarget,unifiedDiff,writePatch,withNativeLock,pendingPatches} from '.
 
 const APP='src/components/App/App.tsx';
 const FORM='src/components/BmiForm/BmiForm.tsx';
-const WORKFLOW='src/components/App/a8n-bmi-workflow.ts';
-const MONITOR='src/components/App/a8n-bmi-monitor.ts';
+const WORKFLOW='src/components/App/bmiWorkflow.a8n.ts';
+const MONITOR='src/components/App/bmiMonitor.a8n.ts';
 const evidence=Object.freeze({
  [APP]:'a407a6704f132d3377d2b5a4f4c9fa15322e3fc2',
  [FORM]:'cb188856df7988c324dd106b304e0c766f1fa76f',
@@ -60,11 +60,11 @@ function editFile(path,text,makeEdits){
  invariant(!ts.createSourceFile(path,text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,'E2941','Generated BMI source is invalid');
  return text;
 }
-export function rewriteBmiSources(app,form){
+export function rewriteBmiSources(app,form,{hook='./bmi-history-v1-react.a8n',workflow='./bmiWorkflow.a8n'}={}){
  return {
   app:editFile(APP,app,(sf,replace,insert)=>{
    const oldImport=one(sf,n=>ts.isImportDeclaration(n)&&n.moduleSpecifier.text==='../../helpers/localStorage');
-   replace(oldImport,"import { useLocalRecords } from './a8n-bmi-history-v1-react';\nimport { EMPTY_BMI_SNAPSHOT, decodeBmiSnapshot, readBmiLegacy, addBmi, deleteBmi, undoBmi } from './a8n-bmi-workflow';");
+   replace(oldImport,"import { useLocalRecords } from '"+hook+"';\nimport { EMPTY_BMI_SNAPSHOT, decodeBmiSnapshot, readBmiLegacy, addBmi, deleteBmi, undoBmi } from '"+workflow+"';");
    const typeImport=one(sf,n=>ts.isImportDeclaration(n)&&n.moduleSpecifier.text==='../../types');
    replace(typeImport,"import { BmiFormValues } from '../../types';");
    replace(statement(sf,'initialState'),'const { records, status, error, replace, reload } = useLocalRecords(decodeBmiSnapshot, readBmiLegacy);');
@@ -128,7 +128,7 @@ export function startBmiMonitor(entries: ReadonlyArray<BmiEntry>, report: (value
 export function rewriteBmiMonitor(app){
  return editFile(APP,app,(sf,replace,insert)=>{
   const typeImport=one(sf,n=>ts.isImportDeclaration(n)&&n.moduleSpecifier.text==='../../types');
-  insert(typeImport.end,"\nimport { startBmiMonitor } from './a8n-bmi-monitor';");
+  insert(typeImport.end,"\nimport { startBmiMonitor } from './bmiMonitor.a8n';");
   const state=one(sf,n=>ts.isVariableStatement(n)&&n.declarationList.declarations.some(d=>ts.isArrayBindingPattern(d.name)&&d.name.elements[0]?.name?.text==='state'));
   insert(state.end,'\n  const [monitoredBmi, setMonitoredBmi] = useState<number | null>(null);\n  useEffect(() => startBmiMonitor(state, setMonitoredBmi), [state]);');
   const form=one(sf,n=>ts.isJsxSelfClosingElement(n)&&n.tagName.getText(sf)==='BmiForm');
@@ -240,10 +240,11 @@ async function inspect(root,request,{signal}={}){
   const config=loadConfig(root,{files:index.files.map(f=>f.path)}),overlays=new Map(files.map(f=>[resolve(root,f.path),f.after]));
   const verification=projectDiagnostics(createProject(root,overlays,{config}),root),revision=hash({root,plan,files:files.map(f=>[f.path,f.hash]),config:config.configText});
   signal?.throwIfAborted();
-  return {plan,files,revision,verification,semantics:{kind:'browser-monitor',scope:'mounted-page',intervalMs:300000,remote:false},review:['Recalculate the latest entered BMI immediately and every five minutes while the page is mounted','Refresh when recorded entries change; clean up the previous timer','Display a main-page alert at BMI >= 30 (adult screening range)','Preserve existing chart, entries, delete/undo and storage; no new measurements or background service']};
+  return {plan,files,revision,verification,semantics:{kind:'browser-monitor',scope:'mounted-page',intervalMs:300000,remote:false},review:['Recheck the latest BMI on mount and every 5 minutes','Refresh on entry changes; clean up the timer','Alert at BMI ≥ 30 (adult screening range)','Keep the chart, history, undo and storage unchanged; no background service']};
  }
- const scaffold=await previewPersistenceScaffold(root,{version:1,kind:'indexeddb',anchor:APP,language:'typescript',namespace:'bmi-calculator',collection:'bmi-history-v1',binding:'react'},{signal});
- const edited=rewriteBmiSources(originals.get(APP),originals.get(FORM));
+ const scaffold=await previewPersistenceScaffold(root,{version:1,kind:'indexeddb',anchor:APP,language:'typescript',namespace:'bmi-calculator',collection:'bmi-history-v1',binding:'react',naming:'tagged'},{signal});
+ const hook='./'+scaffold.files[1].path.split('/').pop().replace(/\.ts$/,'');
+ const edited=rewriteBmiSources(originals.get(APP),originals.get(FORM),{hook});
  const after=emitBmiSnapshotWorkflow();
  await safeTarget(root,WORKFLOW,{exists:false});
  const files=[...scaffold.files,{path:WORKFLOW,status:'new',role:'workflow',after,hash:{after:hash(after)},diff:unifiedDiff(WORKFLOW,null,after)}];

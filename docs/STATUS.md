@@ -2,7 +2,7 @@
 
 ## Current release and development candidate
 
-Source candidate version: **v0.5.3**. Check [Releases](https://github.com/cobusvonwielligh/a8n/releases) for publication status. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
+Source candidate version: **v0.5.4**. Check [Releases](https://github.com/cobusvonwielligh/a8n/releases) for publication status. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
 
 Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The owner prioritizes a complete extension-first journey and bounded, fully verified capabilities over new feature breadth. PRs #95 and #96 are integrated. Baseline `217b0be4b63934ec0e951946bc89d1fdb545bf23` passed all nine jobs in [CI 46502251851](https://github.com/cobusvonwielligh/a8n/actions/runs/46502251851). This is exact-commit evidence, not release approval.
 
@@ -17,6 +17,10 @@ Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The
 | AI | Optional configured provider, contextual planner and role-based review | No universal provider/model compatibility or guaranteed correctness |
 
 **Evidence:** previous combined head `66201bd` passed both complete CI pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474256953), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474240569)). Linux Node 24: 474 tests, 467 passed, 0 failed, 7 skipped. Vue/Svelte head `ba1587f` passed both pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474648430), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474625840)); Linux Node 24: 472 tests, 465 passed, 0 failed, 7 skipped. These counts are separate suites, not additive unique tests. Combined integration and documentation changes require fresh exact-head verification. A successful job is not proof that optional gated tests ran; report skips and scope separately.
+
+## v0.5.4 candidate additions
+
+Responsive sidebar review, middle-button viewport panning, canvas-safe generated editor placement and repository-aware generated source tagging. Verification is pending for this candidate; prior CI reports are historical evidence.
 
 ## v0.5.3 candidate additions
 

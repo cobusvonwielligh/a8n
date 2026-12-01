@@ -38,7 +38,7 @@ Inspect and deliver
   a8n verify FILE --fixtures FILE [--reference-url URL --yes]
   a8n provider-test --provider NAME --model ID --yes   Test model connectivity (may incur a charge)
   a8n context [repository]                  Scan project metadata
-  a8n integrate --stdin --yes [--expand-query] [--partial]               AI plan and typecheck native service integration
+  a8n integrate --stdin --yes [--expand-query] [--partial] [--tag-generated]               AI plan and typecheck native service integration
   a8n integration preview --stdin           Preview declarative integration plan
   a8n integration persistence-preview --stdin  Review browser-local database/store files
   a8n integration bmi-source-preview --stdin  Review verified BMI application wiring
@@ -121,7 +121,7 @@ function printError(e, json) {
 }
 function parse(args) {
   const pos = [], opts = {};
-  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test', 'expand-query', 'native-fallback', 'trace', 'partial']);
+  const flags = new Set(['json', 'yes', 'help', 'version', 'draft', 'team', 'apply', 'stdin', 'remember', 'diff', 'workflow-test', 'expand-query', 'native-fallback', 'trace', 'partial', 'tag-generated']);
   const values = new Set(['prompt', 'provider', 'model', 'base-url', 'context', 'cache', 'out', 'function-name', 'fixtures', 'reference-url', 'url', 'id', 'cursor', 'take', 'contract', 'team-config', 'prompt-file', 'preset', 'rounds', 'team-size', 'framework', 'format', 'max-requests', 'max-concurrency']);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -288,7 +288,7 @@ async function run(args, promptOverride, sessionContext) {
     const profile=state.profile??{};
     const prompt=await stdinText(400000,generation.signal);
     const provider=createProvider({provider:opts.provider??profile.provider??process.env.A8N_PROVIDER,model:opts.model??profile.model??process.env.A8N_MODEL,baseUrl:opts['base-url'],onProgress:reportGeneration});
-    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration,expand:opts['expand-query']===true,target:state.target,requiredFramework:opts.framework,offerPersistence:true,allowPartial:opts.partial===true}));return;
+    print(await planNative(provider,process.cwd(),prompt,{signal:generation.signal,onProgress:reportGeneration,expand:opts['expand-query']===true,target:state.target,requiredFramework:opts.framework,offerPersistence:true,allowPartial:opts.partial===true,tagGenerated:opts['tag-generated']===true}));return;
   }
   if(cmd==='integration'){
     if(rest[0]==='status'){print(await statusNative(process.cwd()));return;}

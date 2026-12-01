@@ -40,6 +40,10 @@ Use Test to exercise a bundled workflow without sending your project. Single rol
 
 [Commerce operations control plane · Typed checkout and fulfillment · Browser application upgrade](https://github.com/cobusvonwielligh/a8n#advanced-showcases). Follow the examples from visual execution through native contract review, missing-binding warnings and reviewed browser persistence. Incomplete integrations remain read-only; resolve the indicated contracts and regenerate before applying.
 
+## v0.5.4 workbench refinements
+
+Middle-drag either graph to pan without moving nodes. Reset restores the viewport. The prompt and compact Review & Apply card stay in the sidebar; generated text uses a separate editor group where available. New contextual companion modules use a repository-aware `.a8n.ts` / `.a8n.js` / `.a8n.mjs` suffix. Existing source files, explicit plan paths and standalone artifact names remain unchanged.
+
 ## v0.5.3 studio and execution replay
 
 Theme-aware prompt, section and node accents; grouped inspector parameters; replay of compiler-observed local execution paths. The verified legacy React BMI application can also receive a reviewed browser-local five-minute BMI check and main-page alert. No background server scheduler or general component editing is implied.
