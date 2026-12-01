@@ -38,7 +38,7 @@ export function useLocalRecords<T extends LocalRecord>(
     setStatus('loading');
     setError(null);
     // Promise boundary also catches synchronous legacy-reader exceptions.
-    Promise.resolve().then(() => initialized.current ? store.load() : store.initialize(legacy())).then(items => {
+    Promise.resolve().then(() => initialized.current ? store.load() : store.initializeFrom(legacy)).then(items => {
       if (!mounted.current || generation.current !== token) return;
       initialized.current = true;
       setRecords(items);
