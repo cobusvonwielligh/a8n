@@ -197,10 +197,11 @@ function activate(context) {
     const auth=await credentials(p.provider);if(!auth)return;
     if(continuing&&runCancellationRequested){runCancelled=true;result('Generation cancelled. No project files changed.');return;}
     nativePreview=undefined;if(!continuing)startRun();if(framework)recordProgress('External action detected · routing to '+(framework==='none'?'typed service':framework)+' native integration.');if(requestedRoles>1)recordProgress('Project integration uses a single planner and deterministic verification; multi-role review is not yet available for native integration.');recordProgress('Analysing repository for native service bindings.');
-    const response=await inlineAI(['integrate','--stdin','--yes','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt);
+    const response=await inlineAI(['integrate','--stdin','--yes','--partial','--provider',p.provider,'--model',p.model,...(framework?['--framework',framework]:[])],{...auth,...timeoutEnvironment()},prompt);
     if(!response){result('Integration cancelled. No project files changed.');return;}
     const preview=JSON.parse(response);
     integrationFiles(preview);nativePreview={...preview,prompt:draft};
+    if(preview.kind==='partial-native'){recordProgress('Incomplete integration retained · missing bindings require review');result('Partial integration ready. Inspect warning nodes, connect missing contracts and regenerate. No files changed.');return;}
     if(!preview.verification.passed){result('Native integration failed typechecking · '+preview.verification.total+' diagnostics. No files changed.');return;}
     recordProgress('Native integration passed project typechecking.');
     result(preview.plan?.kind==='bmi-react-monitor'?'Five-minute BMI monitoring and main-page alert. Review and apply the two source changes; the timer runs only while the app is open.':preview.kind==='bmi-source-wiring'?'Browser-local database and BMI application wiring. Review all changes before applying; no hosted database.':preview.kind==='persistence-scaffold'?'Browser-local database/store proposal. Review and approve the scaffold only; existing application code is not wired.':'Verified integration preview: '+integrationFiles(preview).length+' file(s). Review code before applying.');
@@ -217,6 +218,7 @@ function activate(context) {
       if(!m||typeof m!=='object')return;
       if(m.action==='ready'){await post({type:'graph',graph:snapshot.graph});return;}
       if(m.action!=='preview')return;
+      if(snapshot.kind==='partial-native'){await post({type:'error',message:'Incomplete graph is read-only. Connect the missing contracts and regenerate from the retained prompt.'});return;}
       if(busy||nativePreview!==snapshot||root()!==workspace){await post({type:'error',message:'Integration changed or another operation is running. Reopen the graph and try again.'});return;}
       busy=true;refresh();
       try{
@@ -266,9 +268,9 @@ function activate(context) {
     }
     if(!nativePreview)return;
     if(name==='integrationGraph'){if(nativePreview.kind!=='persistence-scaffold'&&nativePreview.kind!=='bmi-source-wiring')await nativeCanvas();return;}
-    if(name==='integrationDiscard'){if(nativePreview.plan.version===2&&!nativePreview.update)await cli(['integration','discard','--stdin'],{},JSON.stringify({revision:nativePreview.revision}));nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
+    if(name==='integrationDiscard'){if(nativePreview.kind!=='partial-native'&&nativePreview.plan.version===2&&!nativePreview.update)await cli(['integration','discard','--stdin'],{},JSON.stringify({revision:nativePreview.revision}));nativePreview=undefined;result('Integration discarded. No project files changed.');return;}
     if(name==='integrationReview'){const doc=await vscode.workspace.openTextDocument(reviewText(nativePreview));await vscode.window.showTextDocument(doc,{preview:true});return;}
-    if(name!=='integrationApply'||!nativePreview.verification.passed||(nativePreview.update&&!nativePreview.files.length))return;
+    if(name!=='integrationApply'||nativePreview.kind==='partial-native'||!nativePreview.verification.passed||(nativePreview.update&&!nativePreview.files.length))return;
     if(vscode.workspace.textDocuments.some(d=>d.isDirty&&d.uri.scheme==='file'&&d.uri.fsPath.startsWith(root()+path.sep)))throw new Error('Save workspace edits before applying the integration.');
     const preview=nativePreview;
     const applied=JSON.parse(await cli(['integration',preview.kind==='bmi-source-wiring'?'bmi-source-apply':preview.kind==='persistence-scaffold'?'persistence-apply':preview.update?'update':'apply','--stdin','--yes'],{},JSON.stringify({plan:preview.plan,revision:preview.revision})));
@@ -486,7 +488,7 @@ function activate(context) {
   }
   function refresh(){
     const file=workflow();
-    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,executionMode:currentExecutionDefaults(file).mode,nativePreview:nativePreview?{...previewSummary(nativePreview),inlineReview:inlineReview(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:!nativePreview.update||nativePreview.files.length>0}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,runId,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
+    view?.webview.postMessage({type:'state',workflow:file&&root()?path.relative(root(),file):'No workflow selected',selected:!!file,modelLabel,n8nLabel,executionMode:currentExecutionDefaults(file).mode,nativePreview:nativePreview?{...previewSummary(nativePreview),inlineReview:inlineReview(nativePreview),hasGraph:nativePreview.graph?.version===1,canApply:nativePreview.kind!=='partial-native'&&(!nativePreview.update||nativePreview.files.length>0)}:null,lastApplied:lastApplied?{count:lastApplied.count}:null,busy,running:!!runStarted,canCancel:!!runCancel,runId,events:runEvents,cancelled:runCancelled,elapsed:runStarted?Math.floor((Date.now()-runStarted)/1000):runElapsed,progress:progressText,error:errorText,result:resultText});
   }
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('a8nexus.dashboard',{resolveWebviewView(v){
     view=v;

@@ -128,3 +128,26 @@ test('explicit output budget uses the selected provider request schema',async()=
   assert.equal(provider==='gemini'?body.generationConfig.maxOutputTokens:provider==='openai'?body.max_completion_tokens:body.max_tokens,16384);
  }
 });
+
+test('partial mode retains missing contracts without mutating project files',async t=>{
+ const {root,plan}=await fixture(t);
+ const partial={version:1,name:'Delivery workflow',steps:[{id:'validate',label:'Validate order',dependsOn:[],missing:false,requirement:'Existing input validation'},{id:'persist',label:'Persist order',dependsOn:['validate'],missing:true,requirement:'Expose a typed order repository'},{id:'display',label:'Display receipt',dependsOn:['persist'],missing:false,requirement:'Connect the receipt view'}]};
+ const draft=await planNative({complete:async()=>JSON.stringify({partial})},root,'persist order using SendInput',{allowPartial:true});
+ assert.equal(draft.kind,'partial-native');assert.equal(draft.verification.passed,false);
+ assert.deepEqual(draft.graph.nodes.map(n=>n.state),['unverified','missing','blocked']);
+ assert.deepEqual(draft.files,[]);await assert.rejects(access(join(root,plan.file)),{code:'ENOENT'});
+ await assert.rejects(applyNative(root,draft.plan,'0'.repeat(64)));
+ const missing=await planNative({complete:async()=>JSON.stringify({unsupported:true})},root,'send WhatsApp message using SendInput',{allowPartial:true});
+ assert.equal(missing.kind,'partial-native');assert.equal(missing.graph.nodes[0].state,'missing');
+});
+test('missing candidate service retains an independently typechecked prefix',async t=>{
+ const {root,plan}=await fixture(t);
+ const v2={...plan,version:2,target:'function',services:[...plan.services,{name:'repository',file:'src/missing.ts',symbol:'OrderRepository'}],steps:[...plan.steps,{id:'saved',service:'repository',method:'save',args:[{ref:'sent',path:[]}]}],returns:{ref:'saved',path:[]}};
+ const draft=await planNative({complete:async()=>JSON.stringify(v2)},root,'send WhatsApp message using SendInput and persist to database',{allowPartial:true});
+ assert.equal(draft.kind,'partial-native');
+ assert.equal(draft.graph.nodes.find(n=>n.id==='sent').state,'checked');
+ assert.equal(draft.graph.nodes.find(n=>n.id==='saved').state,'missing');
+ assert.equal(draft.graph.nodes.find(n=>n.id==='return').state,'blocked');
+ assert.equal(draft.verification.passed,false);assert.ok(draft.files.length);
+ await assert.rejects(access(join(root,plan.file)),{code:'ENOENT'});
+});

@@ -2,6 +2,7 @@
 // Only host-owned snapshots are used; the webview never supplies paths or patches.
 function integrationFiles(preview){
  const supplied=preview.files;
+ if(preview.kind==='partial-native'&&Array.isArray(supplied)&&!supplied.length)return [];
  const files=Array.isArray(supplied)&&(supplied.length||preview.update)?supplied:[{path:preview.plan?.file,status:'new',after:preview.code}];
  if(files.length>100)throw new Error('Integration preview contains too many files.');
  const seen=new Set();
@@ -12,12 +13,14 @@ function integrationFiles(preview){
 }
 function previewSummary(preview){
  const files=integrationFiles(preview);
+ if(preview.kind==='partial-native')return {kind:preview.kind,file:'Incomplete integration · nothing applied',files:files.map(({path,status})=>({path,status})),steps:preview.review??[],passed:false,diagnostics:preview.verification.total,partial:preview.partial};
  if(preview.plan?.kind==='bmi-react-monitor')return {file:files[0]?.path,files:files.map(({path,status})=>({path,status})),kind:preview.kind,steps:preview.review??[],passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
  if(preview.kind==='bmi-source-wiring')return {file:files[0]?.path,files:files.map(({path,status})=>({path,status})),kind:preview.kind,steps:['Browser-local IndexedDB only; no hosted database or synchronization','Migrate existing BMI entries and undo when the app first runs; retain legacy data','Connect the existing App and form in one reviewed transaction','Applying modifies source files; it does not run the application or migrate live records immediately'],passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
  return {file:files[0]?.path??preview.plan?.file,files:files.map(({path,status})=>({path,status})),steps:preview.kind==='persistence-scaffold'?['Browser-local IndexedDB database and observable store','No hosted database, source wiring or data migration','Apply installs new infrastructure files only']:(preview.plan?.steps??[]).map(s=>[s.service,s.method].filter(Boolean).join('.')),...(preview.kind==='persistence-scaffold'?{kind:preview.kind}:{}),passed:preview.verification?.passed===true,diagnostics:preview.verification?.total??0};
 }
 function reviewText(preview){
  const files=integrationFiles(preview);
+ if(preview.kind==='partial-native')return {language:'plaintext',content:['INCOMPLETE INTEGRATION — READ ONLY. Do not execute or apply this subset.',...(preview.review??[]),...files.map(f=>'\nTypechecked prefix preview: '+f.path+'\n'+f.after)].join('\n')};
  if(files.length===1&&files[0].status==='new')return {language:/\.(?:js|mjs|cjs)$/.test(files[0].path)?'javascript':'typescript',content:files[0].after};
  // Show complete old/new content when the engine does not supply a unified diff.
  if(!files.length)return {language:'plaintext',content:'No pending file changes. Edit the graph to create a new reviewed revision.'};

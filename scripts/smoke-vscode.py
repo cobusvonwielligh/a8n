@@ -154,13 +154,16 @@ def exercise_prompt(page, sidebar, workspace):
         missing_start = len(requests)
         prompt.fill("Coordinate partner ledger via SendInput")
         sidebar.locator("#send").click()
-        expect(sidebar.locator("#error")).to_contain_text("E2940", timeout=45000)
-        expect(sidebar.locator("#error")).to_contain_text("application services")
+        expect(sidebar.locator("#integration-verification")).to_contain_text("Incomplete", timeout=45000)
+        expect(sidebar.locator("#integration-apply")).to_be_disabled()
+        expect(sidebar.locator("#integration-graph")).to_be_visible()
+        expect(sidebar.locator("#error")).to_have_text("")
         expect(prompt).to_have_value("Coordinate partner ledger via SendInput")
         assert len(requests) == missing_start + 2
         assert file.read_bytes() == saved_workflow
         assert not (workspace / "src/send.workflow.ts").exists()
         expect(sidebar.locator("#send")).to_be_enabled()
+        sidebar.locator("#integration-discard").click()
         print("Installed VSIX: model-discovered standalone refusal recovered once to reviewed native integration; missing contracts preserved draft and files.")
         native_start = len(requests)
         prompt.fill("Send a WhatsApp message using SendInput")
