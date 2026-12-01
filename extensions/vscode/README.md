@@ -36,6 +36,10 @@ Detect known technologies from repository metadata, or choose the stack manually
 
 Use Test to exercise a bundled workflow without sending your project. Single role is recommended for the first prompt; team review adds independent generated fixtures and can fail even when connectivity succeeds. The sidebar Send action uses an inline data-sharing disclosure rather than a repeated modal. Review the actual activity events and errors in the composer. Local Prettier is used when available in a trusted project. Advanced tools and project context remain expandable.
 
+## v0.5.2 model output recovery
+
+Native integration retries truncated model output automatically with a compact plan and increased output budget. If the provider rejects the budget, A8N retries with its defaults. Existing project evidence and explicit review are preserved.
+
 ## v0.5.1 recovery
 
 The composer automatically retries a standalone E2931 refusal as a reviewed native integration, using existing project contracts. Missing contracts are reported without replacing the workflow or inventing services. Review and apply remain explicit.
