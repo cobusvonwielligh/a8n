@@ -43,7 +43,7 @@ export function createLocalRecordsController<T extends LocalRecord>(
     publish({...state,status:'loading',error:null});
     try {
       if (!store) store = createLocalRecordStore(decode);
-      const records = initialized ? await store.load() : await store.initialize(readLegacy());
+      const records = initialized ? await store.load() : await store.initializeFrom(readLegacy);
       initialized = true;
       publish({records,status:'ready',error:null});
     } catch (_error) {
