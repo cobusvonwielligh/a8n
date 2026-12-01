@@ -8,8 +8,8 @@ import { useWorkflow as useReactTs } from './standalone/react/integration.ts';
 import { useWorkflow as useReactJs } from './standalone/react/integration.mjs';
 import { useWorkflow as useVueTs } from './standalone/vue/integration.ts';
 import { useWorkflow as useVueJs } from './standalone/vue/integration.mjs';
-import { useCheckout as useReactCheckout } from './src/client/hooks/checkout.ts';
-import { useCheckout as useVueCheckout } from './src/client/composables/checkout.ts';
+import { useCheckout as useReactCheckout } from './src/client/hooks/checkout.a8n.ts';
+import { useCheckout as useVueCheckout } from './src/client/composables/checkout.a8n.ts';
 import Checkout from './checkout.svelte.mjs';
 
 async function run(operation, id, show) {

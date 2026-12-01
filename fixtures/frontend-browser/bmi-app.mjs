@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {useSaveBmi} from './src/client/hooks/save-bmi.ts';
+import {useSaveBmi} from './src/client/hooks/save-bmi.a8n.ts';
 
 const el = React.createElement;
 const port = new URL(location.href).searchParams.get('port');

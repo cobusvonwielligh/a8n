@@ -27,7 +27,7 @@ TARGETS = [
 ]
 BMI_PROMPT = "create new workflow for sending the BMI info to a database and using a store"
 BMI_PLAN = {"version": 2, "target": "react-hook", "name": "useSaveBmi",
-    "file": "src/client/hooks/save-bmi.ts",
+    "file": "src/client/hooks/save-bmi.a8n.ts",
     "input": {"file": "src/client/bmi.ts", "symbol": "BmiInput"},
     "output": {"file": "src/client/bmi.ts", "symbol": "BmiRecord"},
     "services": [{"name": "api", "file": "src/client/bmi.ts", "symbol": "BmiApi"},
@@ -182,8 +182,13 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             # Other framework packages can remain installed. Only the selected
             # framework is a frontend candidate in the request.
             p = plans[tech]
-            file = workspace / p["file"]
+            # The installed AI planner tags new companion modules; the model
+            # deliberately proposes an untagged path to exercise that contract.
+            generated_path = "src/client/" + folder + "/checkout.a8n.ts"
+            untagged_file = workspace / p["file"]
+            file = workspace / generated_path
             assert not file.exists()
+            assert not untagged_file.exists()
             # React exercises automatic routing through the normal composer;
             # Vue and Svelte retain explicit integration-mode coverage.
             sidebar.locator("#roles").select_option("generate" if tech == "react" else "integrate")
@@ -194,9 +199,9 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             count = len(requested)
             sidebar.locator("#send").click()
             expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=60000)
-            expect(sidebar.locator("#integration-files")).to_contain_text(p["file"])
+            expect(sidebar.locator("#integration-files")).to_contain_text("New · " + generated_path)
             expect(sidebar.locator("#integration-apply")).to_be_enabled()
-            assert not file.exists(), "Preview must not write source"
+            assert not file.exists() and not untagged_file.exists(), "Preview must not write source"
             assert len(requested) == count + 1
             actual = requested[-1]["project"]
             assert target in actual["availableTargets"], actual
@@ -206,10 +211,11 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             assert system_prompt in system_prompts[-1], system_prompts[-1]
             page.screenshot(path=evidence / (tech + "-vscode-preview.png"))
             sidebar.locator("#integration-apply").click()
-            expect(sidebar.locator("#result")).to_have_text("Integration created: " + p["file"], timeout=60000)
+            expect(sidebar.locator("#result")).to_have_text("Integration created: " + generated_path, timeout=60000)
             expect(sidebar.locator("#prompt")).to_have_value("")
             assert len(requested) == count + 1, "Applying must not re-contact model"
             assert file.exists()
+            assert not untagged_file.exists(), "Apply must not create an untagged companion"
             code = file.read_text()
             assert "services.checkout.quote(input.amount)" in code
             assert "services.checkout.submit(input.customerId, total)" in code
@@ -223,7 +229,7 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             digest = hashlib.sha256(file.read_bytes()).hexdigest()
             assert hashlib.sha256(generated_evidence.read_bytes()).hexdigest() == digest
             report["cases"].append({"framework": label, "target": target,
-                "generatedPath": p["file"], "sha256": digest,
+                "generatedPath": generated_path, "sha256": digest,
                 "vscodePreview": True, "typecheck": True, "applied": True,
                 "modelRequests": 1, "browser": False})
             save()
