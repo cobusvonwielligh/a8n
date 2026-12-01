@@ -20,6 +20,9 @@ function activate(context) {
   let view, busy = false, progressText = '', errorText = '', resultText = '', modelLabel = '', n8nLabel='Not connected';
   let nativePreview, lastApplied;
   const studioPanels=new Set();
+  // One live canvas per canonical workflow path. Reopening preserves its viewport,
+  // prevents stale webviews competing for confirmation messages, and avoids tab churn.
+  const workflowCanvases=new Map();
   function keepStudio(panel){studioPanels.add(panel);panel.onDidDispose(()=>studioPanels.delete(panel));return panel;}
   async function openStudioCode(doc,explicit=false){const column=studioCodeColumn(vscode.window.tabGroups,vscode.ViewColumn,studioPanels,{explicit});if(column===undefined)return;await vscode.window.showTextDocument(doc,{viewColumn:column,preview:true,preserveFocus:!explicit&&[...studioPanels].some(p=>p.visible)});}
   let runStarted=0,runElapsed=0,runEvents=[],runTimer,runCancel,runCancelled=false,runCancellationRequested=false,runId=0;
@@ -314,16 +317,19 @@ function activate(context) {
     return message;
   }
   async function canvas(f,openRun=false){
+    f=await contained(f);
+    const existing=workflowCanvases.get(f);
+    if(existing){await existing.reveal(openRun);return;}
     const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',studioEditorColumn(vscode.window.tabGroups,vscode.ViewColumn),{enableScripts:true,localResourceRoots:[]});
     keepStudio(panel);
     let pending=Promise.resolve(),disposed=false;
     function ensureActive(){guard();if(disposed||!panel.visible)throw new Error('Canvas is no longer visible. Reopen it to continue.');}
     const questions=inlineWindow({getView:()=>disposed?undefined:panel,focus:()=>panel.reveal(),guard:ensureActive});
     const post=m=>panel.webview.postMessage(m);
-    let lastEdit,initial=true;
+    let lastEdit,initial=true,requestedRun=openRun;
     const showGraph = graph => {
-      const run=initial?{...currentExecutionDefaults(f),open:openRun}:undefined;
-      initial=false;return post({type:'graph',graph,canUndo:!!lastEdit&&lastEdit.undo.revision===graph.revision,...(run?{run}:{})});
+      const run=initial||requestedRun?{...currentExecutionDefaults(f),open:requestedRun}:undefined;
+      initial=false;requestedRun=false;return post({type:'graph',graph,canUndo:!!lastEdit&&lastEdit.undo.revision===graph.revision,...(run?{run}:{})});
     };
     const reload = async () => showGraph(JSON.parse(await cli(['editor', 'snapshot', f])));
     async function handle(m){if(disposed||!m||typeof m!=='object')return;try{guard();saved(f);
@@ -377,7 +383,16 @@ function activate(context) {
     }
     const sub=panel.webview.onDidReceiveMessage(m=>{if(questions.handle(panel,m))return;if(m&&['execRun','execList','execInspect','execStop'].includes(m.action)){void handleExecution(m);return;}pending=pending.then(()=>handle(m),()=>handle(m));});
     panel.onDidChangeViewState(()=>{if(!panel.visible)questions.dispose(panel);});
-    panel.onDidDispose(()=>{disposed=true;questions.dispose(panel);sub.dispose();});
+    const entry={panel,async reveal(run){
+      if(disposed)return;
+      if(run)requestedRun=true;
+      panel.reveal(panel.viewColumn,false);
+      // Queue refresh behind any active edit/build. Never send a new graph over
+      // an unanswered recovery question or route work to a different canvas.
+      pending=pending.then(()=>handle({action:'refresh'}),()=>handle({action:'refresh'}));
+    }};
+    workflowCanvases.set(f,entry);
+    panel.onDidDispose(()=>{disposed=true;if(workflowCanvases.get(f)===entry)workflowCanvases.delete(f);questions.dispose(panel);sub.dispose();});
     panel.webview.html=renderCanvas();
     // Run is an explicit user action. Activate its editor rather than leaving
     // the sidebar or an earlier editor focused while the webview initializes.
