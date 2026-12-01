@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Reviewed native JavaScript integration with checked JSDoc contracts, workflow placement and revision-safe apply/rollback.
+- Bounded source wiring and local IndexedDB migration for the original BMI React application; explicit React/Vue/Svelte persistence bindings. No hosted database provisioning or general arbitrary component rewriting.
+- Compiler-backed visual expression previews, typed node controls, resizable inspector, recorded remote execution data and deterministic JS/TS output for the supported node subset.
+- Inline AI setup, workspace selection, activity/cancellation, review and explicit canvas consent. Reuse existing VS Code editor groups and reject known configured credential values in model content or replies, including cache hits.
+- Scope limits: equivalent automatic call-site wiring for every frontend/server target, exhaustive theme and actual-app installed prompt/rollback coverage, arbitrary secret discovery and local intermediate traces are not established. See [release scope](https://github.com/cobusvonwielligh/a8n/blob/main/docs/RELEASE-0.5.0-SCOPE.md) and [verification](https://github.com/cobusvonwielligh/a8n/blob/main/docs/PROOF.md). The owner froze development and authorized release with these outstanding acceptance items; publication still uses the existing CI artifact gate.
+
 ## 0.4.3
 
 - Route recognised database/API, queue and state-store operations to typed native integration across the technology catalog. Use dedicated frontend/server targets where available and framework-neutral typed functions otherwise; preserve explicit target choices and require a selection for ambiguous client frameworks.

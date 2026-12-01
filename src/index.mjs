@@ -1,4 +1,5 @@
 export { compile, analyse, capabilities } from './compiler.mjs';
+export { nodeCatalog, conditionCatalog } from './node-capabilities.mjs';
 export { N8nBridge, syncStatus, syncState, revision } from './bridge.mjs';
 export { createProvider, providerNames, synthesize, acceptGeneratedWorkflow } from './providers.mjs';
 export { scanContext, buildFile, verifyFile } from './project.mjs';
@@ -29,3 +30,5 @@ export { requireSupportedIntent } from './intent.mjs';
 
 export { emitNativePlan, previewNative, applyNative, planNative, rollbackNative, discardNative, updateNative, statusNative, sourceGraphNative } from './native-integration.mjs';
 export { planGraph, graphToPlan } from './native-graph.mjs';
+
+export { previewPersistenceScaffold, applyPersistenceScaffold } from './persistence-scaffold.mjs';

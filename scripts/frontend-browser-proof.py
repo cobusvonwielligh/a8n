@@ -39,6 +39,9 @@ BMI_PLAN = {"version": 2, "target": "react-hook", "name": "useSaveBmi",
 PACKAGES = {
     "react": "19.0.0", "react-dom": "19.0.0", "@types/react": "19.0.12",
     "vue": "3.5.13", "svelte": "5.20.0", "vite": "6.2.0",
+    # Pin Vite's Rollup dependency to a published, established release.
+    # Floating ^4.x selected an unavailable tarball and blocked real browser tests.
+    "rollup": "4.68.8",
 }
 
 
@@ -232,16 +235,23 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             if tech == "react":
                 bmi_file = workspace / BMI_PLAN["file"]
                 assert not bmi_file.exists()
-                sidebar.locator("#roles").select_option("generate")
-                sidebar.locator("#prompt").fill(BMI_PROMPT)
-                count = len(requested)
-                sidebar.locator("#send").click()
-                expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=60000)
-                expect(sidebar.locator("#integration-files")).to_contain_text(BMI_PLAN["file"])
-                assert len(requested) == count + 1
-                assert requested[-1]["requirements"] == BMI_PROMPT
-                assert requested[-1]["project"]["requiredTarget"] == "react-hook"
-                assert not bmi_file.exists()
+                initial_workflow = (workspace / "workflow.json").read_bytes() if (workspace / "workflow.json").exists() else None
+                for mode in ["generate", "team", "team10"]:
+                    sidebar.locator("#roles").select_option(mode)
+                    sidebar.locator("#prompt").fill(BMI_PROMPT)
+                    count = len(requested)
+                    sidebar.locator("#send").click()
+                    expect(sidebar.locator("#integration-verification")).to_have_text("Typecheck passed", timeout=60000)
+                    expect(sidebar.locator("#integration-files")).to_contain_text(BMI_PLAN["file"])
+                    assert len(requested) == count + 1
+                    assert requested[-1]["requirements"] == BMI_PROMPT
+                    assert requested[-1]["project"]["requiredTarget"] == "react-hook"
+                    assert not bmi_file.exists()
+                    if initial_workflow is not None:
+                        assert (workspace / "workflow.json").read_bytes() == initial_workflow
+                    if mode != "team10":
+                        sidebar.locator("#integration-discard").click()
+                        expect(sidebar.locator("#send")).to_be_enabled(timeout=30000)
                 sidebar.locator("#integration-apply").click()
                 expect(sidebar.locator("#result")).to_have_text("Integration created: " + BMI_PLAN["file"], timeout=60000)
                 expect(sidebar.locator("#prompt")).to_have_value("")
@@ -309,7 +319,7 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
             context.tracing.start(screenshots=True, snapshots=True, sources=True)
             app = context.new_page()
             errors = []
-            app.on("pageerror", lambda error: errors.append(str(error)))
+            app.on("pageerror", lambda error: errors.append({"url": app.url, "message": str(error), "stack": getattr(error, "stack", None)}))
             try:
                 app.goto(url, wait_until="networkidle")
                 for case, (label, tech, _, _, _) in zip(report["cases"], TARGETS):
@@ -330,6 +340,9 @@ def exercise_frontends(page, workspace, playwright, webview, engine):
                     assert hashlib.sha256((workspace / case["generatedPath"]).read_bytes()).hexdigest() == case["sha256"]
                     save()
                 exercise_bmi_browser(app, url, workspace, report, evidence)
+                exercise_local_persistence(app, url, workspace, report, engine)
+                exercise_react_local_records(app, url, workspace, report, engine)
+                exercise_vue_svelte_records(app, url, workspace, report, engine)
                 assert not errors, errors
                 assert len(report["cases"]) == len(TARGETS) and all(case["browser"] for case in report["cases"]), report
                 app.screenshot(path=evidence / "frontend-browser.png")
@@ -406,3 +419,297 @@ def exercise_bmi_browser(app, url, workspace, report, evidence):
         api.shutdown()
         api.server_close()
         thread.join(timeout=5)
+
+
+def exercise_local_persistence(app, url, workspace, report, engine):
+    # Real browser IndexedDB, independent synthetic data and generated JS/TS.
+    # No test double or localStorage fallback.
+    generator = """
+import {pathToFileURL} from 'node:url';
+import {writeFile} from 'node:fs/promises';
+const {emitLocalPersistence}=await import(pathToFileURL(process.argv[1]+'/src/local-persistence.mjs').href);
+for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
+ const value=emitLocalPersistence({language,namespace:'a8n-browser-proof',collection:language});
+ await writeFile('local-store.'+ext,value.code);
+}
+"""
+    subprocess.run(["node", "--input-type=module", "-e", generator, str(engine)],
+                   cwd=workspace, check=True, timeout=30)
+    results = []
+    for extension in ["ts", "mjs"]:
+        outcome = app.evaluate("""async ({url, extension}) => {
+          const {createLocalRecordStore} = await import(url + 'local-store.' + extension);
+          const decode = value => {
+            if (!value || typeof value.id !== 'string' || typeof value.bmi !== 'number' || value.bmi < 0) {
+              throw Error('invalid BMI');
+            }
+            return {id:value.id,bmi:value.bmi};
+          };
+          const a=createLocalRecordStore(decode), b=createLocalRecordStore(decode);
+          let failedReads=0;
+          let migrationRejected=false;
+          try {await a.initializeFrom(()=>{failedReads++;throw Error('legacy storage inaccessible');});} catch(e){migrationRejected=/legacy storage inaccessible/.test(String(e));}
+          if(!migrationRejected || failedReads!==1 || a.getSnapshot().length!==0) throw Error('failed lazy migration published records');
+          let legacyReads=0;
+          const migrated=await Promise.all([
+            a.initializeFrom(()=>{legacyReads++;return [{id:'legacy',bmi:20}];}),
+            b.initializeFrom(()=>{legacyReads++;return [{id:'legacy',bmi:20}];})
+          ]);
+          const first=migrated[0];
+          if(legacyReads!==1 || JSON.stringify(migrated[1])!==JSON.stringify(first)) throw Error('concurrent migration did not read exactly once');
+          const existing=await b.initializeFrom(()=>{throw Error('must not read legacy again');});
+          if(JSON.stringify(existing)!==JSON.stringify(first)) throw Error('committed snapshot not authoritative');
+          if(first.length!==1 || first[0].id!=='legacy') throw Error('legacy import failed');
+          const second=await b.initialize([{id:'other',bmi:21}]);
+          if(JSON.stringify(second)!==JSON.stringify(first)) throw Error('legacy import overwrote database');
+          await a.remove('legacy');
+          if((await b.initialize([{id:'legacy',bmi:20}])).length!==0) throw Error('deleted legacy data resurrected');
+          if((await b.initializeFrom(()=>{throw Error('must not read legacy for empty snapshot');})).length!==0) throw Error('empty committed snapshot not authoritative');
+          // Both instances now see an empty committed snapshot. One wins a
+          // compare-and-replace; the other must reject, not lose the winner.
+          const attempts=await Promise.allSettled([
+            a.replaceIfUnchanged([], [{id:'first',bmi:22}]),
+            b.replaceIfUnchanged([], [{id:'second',bmi:24}])
+          ]);
+          if(attempts.filter(x=>x.status==='fulfilled').length!==1 ||
+             attempts.filter(x=>x.status==='rejected').length!==1) throw Error('compare-and-replace was not atomic');
+          const winner=await a.load();
+          if(winner.length!==1 || !['first','second'].includes(winner[0].id)) throw Error('concurrent replacement lost records');
+          const oldSnapshot=JSON.stringify(b.getSnapshot());
+          let conflict=false;
+          try {await b.replaceIfUnchanged([], []);} catch(e){conflict=/reload before retrying/.test(String(e));}
+          if(!conflict || JSON.stringify(b.getSnapshot())!==oldSnapshot ||
+             JSON.stringify(await a.load())!==JSON.stringify(winner)) throw Error('conflict changed state');
+          await a.replaceIfUnchanged(winner, []);
+          if((await b.initialize([{id:'legacy',bmi:20}])).length!==0) throw Error('empty committed snapshot not respected');
+          let notifications=0;
+          const stop=a.subscribe(()=>notifications++);
+          a.subscribe(()=>{throw Error('observer failed');});
+          await a.save({id:'z',bmi:23.4});
+          const stored=await b.load();
+          if (stored.length!==1 || stored[0].bmi!==23.4) throw Error('database did not persist');
+          await Promise.all([a.save({id:'a',bmi:22}), b.save({id:'b',bmi:24})]);
+          await a.load();
+          if (a.getSnapshot().length!==3) throw Error('concurrent write lost data');
+          const before=JSON.stringify(a.getSnapshot());
+          let rejected=false;
+          try {await a.replaceAll([{id:'x',bmi:22},{id:'x',bmi:24}]);} catch {rejected=true;}
+          if (!rejected || JSON.stringify(await a.load())!==before) throw Error('failed replacement changed data');
+          // Cause a real IDB transaction abort after reading a valid snapshot.
+          let abortOnce=true;
+          const bad=createLocalRecordStore(value=>{
+            if(abortOnce){abortOnce=false;throw Error('decoder failed in transaction');}
+            return decode(value);
+          });
+          rejected=false;
+          try {await bad.remove('a');} catch {rejected=true;}
+          if(!rejected || JSON.stringify(await a.load())!==before) throw Error('abort changed committed data');
+          await a.replaceIfUnchanged(a.getSnapshot(),[{id:'z',bmi:23.4},{id:'a',bmi:22}]);
+          await a.remove('a');
+          await a.save({id:'q',bmi:25});
+          stop();
+          if(notifications<4 || !Object.isFrozen(a.getSnapshot())) throw Error('store notification/snapshot failed');
+          return a.getSnapshot();
+        }""", {"url": url, "extension": extension})
+        assert outcome == [{"id": "z", "bmi": 23.4}, {"id": "q", "bmi": 25}], outcome
+        app.reload(wait_until="networkidle")
+        recovered = app.evaluate("""async ({url, extension}) => {
+          const {createLocalRecordStore}=await import(url+'local-store.'+extension);
+          return await createLocalRecordStore(value=>value).load();
+        }""", {"url": url, "extension": extension})
+        assert recovered == outcome, recovered
+        results.append({"language": extension, "indexedDB": True, "reload": True,
+                        "concurrency": True, "abortPreservesData": True, "store": True,
+                        "initializeOnce": True, "compareAndReplace": True,
+                        "lazyMigration": True, "migrationFailureRecovery": True})
+    report["localPersistence"] = results
+
+
+def exercise_react_local_records(app, url, workspace, report, engine):
+    # Both generated languages run in real React with actual IndexedDB.
+    generator = """
+import {pathToFileURL} from 'node:url';
+import {writeFile} from 'node:fs/promises';
+const {emitLocalPersistence}=await import(pathToFileURL(process.argv[1]+'/src/local-persistence.mjs').href);
+const {emitReactLocalRecords}=await import(pathToFileURL(process.argv[1]+'/src/react-local-records.mjs').href);
+for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
+ const collection='binding-'+ext;
+ const store=emitLocalPersistence({language,namespace:'a8n-react-proof',collection});
+ const hook=emitReactLocalRecords({language,collection});
+ await writeFile('a8n-'+collection+'-store.'+ext,store.code);
+ await writeFile('a8n-'+collection+'-react.'+ext,hook.code);
+}
+"""
+    subprocess.run(["node", "--input-type=module", "-e", generator, str(engine)],
+                   cwd=workspace, check=True, timeout=30)
+    for ext in ["ts", "mjs"]:
+        (workspace / ("binding-" + ext + ".html")).write_text(
+            '<!doctype html><div id="root"></div><script type="module" src="/binding-' + ext + '-app.mjs"></script>')
+        (workspace / ("binding-" + ext + "-app.mjs")).write_text("""
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {useLocalRecords} from './a8n-binding-EXT-react.EXT';
+import {createLocalRecordStore} from './a8n-binding-EXT-store.EXT';
+const h=React.createElement;
+const decode=v=>{if(!v||typeof v.id!=='string'||typeof v.bmi!=='number')throw Error('invalid');return {id:v.id,bmi:v.bmi};};
+const readLegacy=()=>JSON.parse(localStorage.getItem('legacy-EXT')||'[]');
+function App(){
+ const {records,status,error,replace,reload}=useLocalRecords(decode,readLegacy);
+ const [previous,setPrevious]=React.useState(null);
+ const disabled=status!=='ready';
+ return h('main',null,h('p',{role:'status'},status),h('p',{role:'alert'},error||''),
+ h('p',{id:'records'},records.map(x=>x.id).join(',')),
+ h('button',{disabled,onClick:()=>void replace([...records,{id:'next',bmi:22}].slice(-7))},'Add'),
+ h('button',{disabled,onClick:async()=>{if(await replace(records.slice(1)))setPrevious(records);}},'Delete'),
+ h('button',{disabled:disabled||!previous,onClick:()=>void replace(previous)},'Undo'),
+ h('button',{disabled,onClick:()=>void replace([{id:'bad',bmi:'invalid'}])},'Invalid'),
+ h('button',{onClick:reload},'Reload'),
+ h('button',{disabled,onClick:async()=>{await createLocalRecordStore(decode).save({id:'external',bmi:24});document.getElementById('external').textContent='done';}},'External write'),
+ h('p',{id:'external'}));
+}
+if(new URLSearchParams(location.search).has('denyStorage')){
+ const original=Object.getOwnPropertyDescriptor(window,'indexedDB');
+ Object.defineProperty(window,'indexedDB',{configurable:true,get(){throw Error('proof storage denied');}});
+ window.restoreProofStorage=()=>{if(original)Object.defineProperty(window,'indexedDB',original);else delete window.indexedDB;};
+}
+createRoot(document.getElementById('root')).render(h(React.StrictMode,null,h(App)));
+""".replace("EXT", ext))
+        app.evaluate("""({ext})=>localStorage.setItem('legacy-'+ext,JSON.stringify(Array.from({length:7},(_,i)=>({id:'r'+i,bmi:20+i}))))""", {"ext": ext})
+        app.goto(url + "binding-" + ext + ".html?denyStorage=1", wait_until="networkidle")
+        status = app.get_by_role("status")
+        records = app.locator("#records")
+        expect(status).to_have_text("error")
+        expect(records).to_have_text("")
+        # Restore the real factory and remove only the test fault-injection flag.
+        # Otherwise the following full page reload deliberately denies storage again.
+        app.evaluate("window.restoreProofStorage(); history.replaceState(null, '', location.pathname)")
+        app.get_by_role("button", name="Reload", exact=True).click()
+        expect(status).to_have_text("ready")
+        expect(records).to_have_text("r0,r1,r2,r3,r4,r5,r6")
+        app.get_by_role("button", name="Add", exact=True).click()
+        expect(status).to_have_text("ready")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Delete", exact=True).click()
+        expect(records).to_have_text("r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Undo", exact=True).click()
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Invalid", exact=True).click()
+        expect(status).to_have_text("error")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Reload", exact=True).click()
+        expect(status).to_have_text("ready")
+        app.get_by_role("button", name="External write", exact=True).click()
+        expect(app.locator("#external")).to_have_text("done")
+        app.get_by_role("button", name="Delete", exact=True).click()
+        expect(status).to_have_text("error")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next")
+        app.get_by_role("button", name="Reload", exact=True).click()
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next,external")
+        app.reload(wait_until="networkidle")
+        expect(status).to_have_text("ready")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next,external")
+        assert app.evaluate("(ext)=>JSON.parse(localStorage.getItem('legacy-'+ext)).length", ext) == 7
+        # Existing DB remains accessible even when the original legacy source is malformed.
+        legacy_bytes = app.evaluate("(ext)=>localStorage.getItem('legacy-'+ext)", ext)
+        app.evaluate("(ext)=>localStorage.setItem('legacy-'+ext,'{broken')", ext)
+        app.reload(wait_until="networkidle")
+        expect(status).to_have_text("ready")
+        expect(records).to_have_text("r1,r2,r3,r4,r5,r6,next,external")
+        assert app.evaluate("(ext)=>localStorage.getItem('legacy-'+ext)", ext) == "{broken"
+        app.evaluate("({ext,legacy})=>localStorage.setItem('legacy-'+ext,legacy)", {"ext":ext,"legacy":legacy_bytes})
+    report["reactLocalRecords"] = {"languages": ["typescript", "javascript"], "migration": True,
+        "retention": True, "deleteUndo": True, "invalidSavePreservedState": True,
+        "conflictRecovery": True, "reload": True, "legacyPreserved": True, "strictMode": True,
+        "obsoleteMalformedLegacyIgnored": True, "deniedStorageRecovery": True}
+
+
+def exercise_vue_svelte_records(app, url, workspace, report, engine):
+    generator = """
+import {pathToFileURL} from 'node:url';
+import {writeFile} from 'node:fs/promises';
+const {emitLocalPersistence}=await import(pathToFileURL(process.argv[1]+'/src/local-persistence.mjs').href);
+const {emitFrontendLocalRecords}=await import(pathToFileURL(process.argv[1]+'/src/frontend-local-records.mjs').href);
+for(const framework of ['vue','svelte'])for(const [language,ext] of [['typescript','ts'],['javascript','mjs']]){
+ const collection=framework+'-'+ext;
+ const store=emitLocalPersistence({language,namespace:'a8n-cross-framework-proof',collection});
+ const binding=emitFrontendLocalRecords({framework,language,collection});
+ await writeFile('a8n-'+collection+'-store.'+ext,store.code);
+ await writeFile('a8n-'+collection+'-'+framework+'.'+ext,binding.code);
+}
+"""
+    subprocess.run(["node", "--input-type=module", "-e", generator, str(engine)],
+                   cwd=workspace, check=True, timeout=30)
+    proofs = []
+    for framework in ["vue", "svelte"]:
+        for ext in ["ts", "mjs"]:
+            name = framework + "-" + ext
+            (workspace / (name + ".html")).write_text(
+                '<!doctype html><div id="root"></div><script type="module" src="/' + name + '-app.mjs"></script>')
+            common = """
+const decode=v=>{if(!v||typeof v.id!=='string'||typeof v.bmi!=='number')throw Error('invalid');return {id:v.id,bmi:v.bmi};};
+const legacy=()=>{if(localStorage.getItem('broken-legacy-NAME'))throw Error('legacy inaccessible');return [{id:'legacy',bmi:20}];};
+"""
+            if framework == "vue":
+                code = """
+import {createApp,h} from 'vue';
+import {useLocalRecords} from './a8n-NAME-vue.EXT';
+""" + common + """
+createApp({setup(){
+ const binding=useLocalRecords(decode,legacy);
+ return ()=>{const s=binding.state.value;return h('main',[
+ h('p',{role:'status'},s.status),h('p',{id:'records'},s.records.map(x=>x.id).join(',')),
+ h('button',{disabled:s.status!=='ready',onClick:()=>binding.replace(s.records,[...s.records,{id:'new',bmi:22}])},'Add'),
+ h('button',{disabled:s.status!=='ready',onClick:()=>binding.replace(s.records,[{id:'invalid',bmi:'bad'}])},'Invalid'),
+ h('button',{onClick:binding.reload},'Reload')]);};
+}}).mount('#root');
+"""
+            else:
+                component = """
+<script>
+ import {onMount} from 'svelte';
+ import {createLocalRecordsController} from './a8n-NAME-svelte.EXT';
+""" + common + """
+ const binding=createLocalRecordsController(decode,legacy);
+ onMount(()=>{void binding.start();return ()=>binding.dispose();});
+</script>
+<p role="status">{$binding.status}</p>
+<p id="records">{$binding.records.map(x=>x.id).join(',')}</p>
+<button disabled={$binding.status!=='ready'} onclick={()=>binding.replace($binding.records,[...$binding.records,{id:'new',bmi:22}])}>Add</button>
+<button disabled={$binding.status!=='ready'} onclick={()=>binding.replace($binding.records,[{id:'invalid',bmi:'bad'}])}>Invalid</button>
+<button onclick={binding.reload}>Reload</button>
+"""
+                (workspace / (name + ".svelte")).write_text(component.replace("NAME", name).replace("EXT", ext))
+                subprocess.run(["node", "--input-type=module", "-e",
+                    "import {compile} from 'svelte/compiler';import {readFileSync,writeFileSync} from 'node:fs';const f=process.argv[1];writeFileSync(f+'.mjs',compile(readFileSync(f,'utf8'),{filename:f,generate:'client',runes:true}).js.code);",
+                    name + ".svelte"], cwd=workspace, check=True, timeout=30)
+                code = "import {mount} from 'svelte';import App from './NAME.svelte.mjs';mount(App,{target:document.getElementById('root')});"
+            (workspace / (name + "-app.mjs")).write_text(code.replace("NAME", name).replace("EXT", ext))
+            case_errors = []
+            def capture(error):
+                case_errors.append({"url": app.url, "message": str(error), "stack": getattr(error, "stack", None)})
+            app.on("pageerror", capture)
+            app.goto(url + name + ".html", wait_until="networkidle")
+            status = app.get_by_role("status")
+            records = app.locator("#records")
+            expect(status).to_have_text("ready")
+            expect(records).to_have_text("legacy")
+            app.get_by_role("button", name="Add", exact=True).click()
+            expect(records).to_have_text("legacy,new")
+            app.get_by_role("button", name="Invalid", exact=True).click()
+            expect(status).to_have_text("error")
+            expect(records).to_have_text("legacy,new")
+            app.get_by_role("button", name="Reload", exact=True).click()
+            expect(status).to_have_text("ready")
+            app.reload(wait_until="networkidle")
+            expect(status).to_have_text("ready")
+            expect(records).to_have_text("legacy,new")
+            app.evaluate("name=>localStorage.setItem('broken-legacy-'+name,'1')", name)
+            app.reload(wait_until="networkidle")
+            expect(status).to_have_text("ready")
+            expect(records).to_have_text("legacy,new")
+            app.evaluate("name=>localStorage.removeItem('broken-legacy-'+name)", name)
+            # Do not suppress runtime errors or allow later cases to obscure their origin.
+            app.remove_listener("pageerror", capture)
+            assert not case_errors, (framework, ext, case_errors)
+            proofs.append({"framework":framework,"language":ext,"migration":True,"commit":True,"failure":True,"reload":True})
+    report["vueSvelteLocalRecords"] = proofs

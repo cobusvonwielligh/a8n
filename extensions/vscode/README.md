@@ -2,7 +2,7 @@
 
 # A8N | Contextual JS/TS Workflow Studio
 
-**Edit workflows visually. Compile to native TypeScript.**
+**Context-aware workflow studio.**
 
 A8N is a local-first workflow studio. The extension bundles its compiler and starter workflow. You do not need a separate CLI install, AI key, Docker or n8n server to try it.
 
@@ -11,7 +11,7 @@ A8N is a local-first workflow studio. The extension bundles its compiler and sta
 1. Install [Node.js 22+](https://nodejs.org/en/download) and restart VS Code if required.
 2. Open a trusted local project folder and select the A8N activity-bar icon.
 3. Click **Create starter workflow**, then **Open workflow canvas**.
-4. Edit a node and click **Compile** to generate TypeScript.
+4. Edit a node, run with sample input, and choose **Generate code** in the canvas.
 
 ## Workspace tools
 
@@ -32,10 +32,18 @@ A8N protects API keys in VS Code SecretStorage. AI requests may include prompt h
 
 Detect known technologies from repository metadata, or choose the stack manually. Select a generated adapter (Express, Fastify, Next.js, Hono, React, Vue or Svelte), or core library output. Explicit output requirements in a successful prompt (for example, `in the context of React using TypeScript`) override defaults for that workflow. React hooks, Vue composables and Svelte controllers accept an existing API transport; they do not bundle the server workflow or invent an endpoint. JSX/TSX component generation is not supported. Other detected technologies influence design guidance only. Save optional system instructions before sending. The compiler's deterministic constraints remain in force. Use AI provider setup and Test before your first request. Local Ollama needs no API key; hosted APIs normally require their own credentials. Review generated handlers and mount them in your application; authentication and request limits remain the host's responsibility.
 
-## Prompt workflow (v0.1.8)
+## Prompt workflow
 
 Use Test to exercise a bundled workflow without sending your project. Single role is recommended for the first prompt; team review adds independent generated fixtures and can fail even when connectivity succeeds. The sidebar Send action uses an inline data-sharing disclosure rather than a repeated modal. Review the actual activity events and errors in the composer. Local Prettier is used when available in a trusted project. Advanced tools and project context remain expandable.
+
+## v0.5.0 capabilities
+
+Version 0.5.0 adds reviewed native JavaScript integration, inline file-level code review, resizable node inspection with bounded recorded remote output, and explicit local IndexedDB scaffolds for React, Vue and Svelte. Existing typed service contracts are still required for external side effects. Browser-local persistence is not a hosted database. Automatic call-site wiring, popup-free setup, local intermediate traces and full three-pane editing are not yet proven complete. Arbitrary component generation is unsupported. See the [v0.5.0 release scope](https://github.com/cobusvonwielligh/a8n/blob/main/docs/RELEASE-0.5.0-SCOPE.md).
 
 ## Execution console
 
 Run supported workflows locally or trigger a linked, published n8n webhook in a dedicated sandbox. Inspect recorded execution details and request remote cancellation where supported. See [brand identity](https://github.com/cobusvonwielligh/a8n/blob/main/docs/BRAND.md).
+
+The extension keeps recommended/custom setup, provider/model and API-key entry, n8n sandbox connection and model-test consent inside the A8N sidebar. Keys remain in VS Code SecretStorage, not webview persistence. The complete popup-free workflow is still subject to installed-extension acceptance.
+
+The extension also provides a bounded workspace-relative JSON browser for selecting workflows and acceptance fixtures, with explicit local destination selection for n8n adoption. Sidebar push, merge and conflict approval remain explicit and inline. Canvas build-output recovery and remote execution-stop consent also use inline confirmation. Full popup-free operation still requires installed-extension proof.

@@ -19,6 +19,12 @@ export function parseValue(value) {
         const m = tokenPattern.exec(s);
         invariant(m, 'E1200', `Unsupported expression at offset ${pos}`);
         pos = tokenPattern.lastIndex;
+        // Adjacent minus characters form a JavaScript decrement token, not
+        // two pure arithmetic operators. Do not reinterpret mutating syntax.
+        invariant(m[5] !== '-' || s[pos] !== '-', 'E1200', 'Decrement is unsupported; separate arithmetic minus operators with whitespace');
+        // Leading-zero numerals may have legacy octal semantics or be invalid
+        // in JavaScript. Accept only unambiguous decimal literals.
+        invariant(!m[3] || !/^0\d/.test(m[3]), 'E1200', 'Leading-zero numeric literals are unsupported');
         ts.push(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]);
     }
     invariant(ts.length <= 256, 'E1200', 'Expression exceeds 256 tokens');
@@ -58,8 +64,10 @@ export function parseValue(value) {
             invariant(Number.isFinite(value), 'E1200', 'Non-finite number');
             return { kind: 'literal', value };
         }
-        if (t.startsWith('"'))
-            return { kind: 'literal', value: JSON.parse(t) };
+        if (t.startsWith('"')) {
+            try { return { kind: 'literal', value: JSON.parse(t) }; }
+            catch { invariant(false, 'E1200', 'Invalid JSON string literal in expression'); }
+        }
         invariant(false, 'E1200', `Unsupported expression token: ${t}`);
     }
     const prec = { '+': 1, '-': 1, '*': 2, '/': 2, '%': 2 };

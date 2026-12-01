@@ -151,6 +151,15 @@ function validRecord(r,paths){
 const RUNNERS=['vitest','jest','mocha','@playwright/test','ava','jasmine','uvu','tap'];
 // Only dependency names are read from package.json, never scripts or values.
 async function testRunner(root){try{const raw=await boundedFile(root,join(root,'package.json'),256*1024);if(!raw)return null;const p=JSON.parse(raw);const deps=new Set([...Object.keys(p?.devDependencies??{}),...Object.keys(p?.dependencies??{})]);return RUNNERS.find(r=>deps.has(r))??null;}catch{return null;}}
+// A checked-in cache belongs to the user, even when stale, ignored or deleted
+// from the working tree. Never overwrite it during indexing. If Git cannot
+// verify the path is untracked, fail closed on disk writes.
+async function writableIndexCache(root){
+ try{
+  const {stdout}=await exec('git',['-C',root,'ls-files','--cached','-z','--','.a8n/project-index.json'],{timeout:4000,windowsHide:true,maxBuffer:1024*1024});
+  return stdout.length===0;
+ }catch{return false;}
+}
 export async function indexProject(root=process.cwd()){
  let clock=performance.now();const timings={};const lap=k=>{const n=performance.now();timings[k]=Math.round(n-clock);clock=n;};
  root=await realpath(root);const dir=join(root,'.a8n'),cache=join(dir,'project-index.json');await mkdir(dir,{recursive:true,mode:0o700});invariant(await realpath(dir)===dir,'E2930','Index directory must not be redirected');
@@ -189,7 +198,7 @@ export async function indexProject(root=process.cwd()){
  lap('extract');
  const out=resolved.map(f=>{const {broken,...rest}=f;return {...rest,...(broken?{broken:true}:{}),...data.get(f.path)};});
  const graph=buildSymbolGraph(out);lap('graph');
- const result={version:VERSION,engine,scope:listing.scope,options,conventions:discoverConventions(out,{specs:listing.specs,testRunner:await testRunner(root)}),files:out,limited};const text=JSON.stringify(result,null,2)+'\n';await writeAtomic(cache,text);
+ const result={version:VERSION,engine,scope:listing.scope,options,conventions:discoverConventions(out,{specs:listing.specs,testRunner:await testRunner(root)}),files:out,limited};const text=JSON.stringify(result,null,2)+'\n';if(listing.scope==='git'&&await writableIndexCache(root))await writeAtomic(cache,text);
  lap('write');
  processMemo.delete(root);processMemo.set(root,{ctx:ctx??memo?.ctx??null,rawHash:hash(text),optionsKey:JSON.stringify(options),records:new Map(out.map(f=>[f.path,f]))});while(processMemo.size>MEMO_ROOTS)processMemo.delete(processMemo.keys().next().value);
  return {...result,stats:{files:out.length,symbols:out.reduce((n,f)=>n+f.symbols.length,0),reused,parsed,limited,engine,scope:listing.scope,patternRules:patternRuleCount,patterns:[...new Set(out.flatMap(f=>f.architecture.roles.map(r=>r.pattern)))].sort(),dependencies:out.reduce((n,f)=>n+f.dependencies.length,0),graph:graph.stats,tsconfig,timings}};

@@ -136,7 +136,11 @@ const referenceOperators = {
     },
     string: {
         equals: (left, right) => left === right,
-        notEquals: (left, right) => left !== right
+        notEquals: (left, right) => left !== right,
+        contains: (left, right) => left.indexOf(right) !== -1,
+        notContains: (left, right) => left.indexOf(right) === -1,
+        startsWith: (left, right) => left.slice(0,right.length) === right,
+        endsWith: (left, right) => right.length===0||left.slice(-right.length) === right
     },
     boolean: {
         equals: (left, right) => left === right,

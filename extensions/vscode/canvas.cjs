@@ -37,6 +37,226 @@ function scalarValue(type,value){
  if(type==='number'&&String(value).trim()!==''&&Number.isFinite(Number(value)))return Number(value);
  throw Error('Enter a finite number.');
 }
+// Readable parameter controls are derived from the saved values, never from
+// model-generated markup. Unknown fields keep their exact representation.
+function expressionSummary(value){
+ if(typeof value!=='string')return JSON.stringify(value);
+ const match=/^=\{\{([\s\S]*)\}\}$/.exec(value);
+ if(!match)return value;
+ const expr=match[1].trim();
+ if(expr==='$json')return 'All incoming data';
+ // Only prettify the small arithmetic/path subset. Preserve quoted text and
+ // unsupported syntax rather than suggesting it has been evaluated.
+ if(!/^(?:\$json\b|[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[().+*/% \t-])+$/.test(expr))return 'Expression: '+expr;
+ return expr.replace(/\$json\b/g,'Input').replace(/\*/g,'×').replace(/\//g,'÷').replace(/-/g,'−');
+}
+// Field choices come only from the supplied hypothetical JSON, not model
+// suggestions or a claimed intermediate node trace.
+function expressionFields(sample){
+ const out=[];function walk(v,path,depth){
+  if(depth>6||out.length>=64||!v||typeof v!=='object'||Array.isArray(v))return;
+  for(const [key,item] of Object.entries(v)){
+   if(out.length>=64)break;
+   if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)||['__proto__','constructor','prototype'].includes(key))continue;
+   const p=[...path,key];if(item!==null&&['string','number','boolean'].includes(typeof item))out.push({path:'$json.'+p.join('.'),type:typeof item});else walk(item,p,depth+1);
+  }
+ }
+ walk(sample,[],0);return out;
+}
+function expressionModeValue(value,mode,expected){
+ if(mode==='expression')return typeof value==='string'&&value.startsWith('=')?value:'={{ '+JSON.stringify(value)+' }}';
+ if(typeof value!=='string'||!value.startsWith('='))return value;
+ const match=/^=\{\{([\s\S]*)\}\}$/.exec(value);
+ if(match){try{const literal=JSON.parse(match[1].trim());if(typeof literal===expected&&['number','string','boolean'].includes(expected)&&!(expected==='number'&&!Number.isFinite(literal)))return literal;}catch{}}
+ return expected==='number'?0:expected==='boolean'?false:'';
+}
+function parameterControls(parameters,type){
+ const rows=[],labels={leftValue:'Left operand',rightValue:'Right operand',operation:'Comparison',combinator:'Match conditions',httpMethod:'HTTP method',responseMode:'Response mode',respondWith:'Response format',responseBody:'Response body',responseCode:'HTTP status code',name:'Field name',value:'Value',type:'Data type',path:'Webhook path'};
+ const comparisons={equals:'Equals (=)',notEquals:'Not equal (≠)',gt:'Greater than (>)',gte:'Greater than or equal (≥)',lt:'Less than (<)',lte:'Less than or equal (≤)',contains:'Contains',notContains:'Does not contain',startsWith:'Starts with',endsWith:'Ends with'};
+ // The parity test checks these webview-safe choices against the compiler catalog.
+ const operations={number:['equals','notEquals','gt','gte','lt','lte'],string:['equals','notEquals','contains','notContains','startsWith','endsWith'],boolean:['equals','notEquals']};
+ const choices=(path,key,parent)=>{
+  if(key==='operation'&&parent.type)return Object.hasOwn(operations,parent.type)?operations[parent.type].map(k=>[k,comparisons[k]]):null;
+  if(key==='combinator')return [['and','All conditions (AND)'],['or','Any condition (OR)']];
+  if(key==='type'&&(path.includes('assignments')||path.includes('operator')))return [['number','Number'],['string','Text'],['boolean','Boolean']];
+  if(type==='webhook'&&key==='httpMethod')return [['POST','POST']];
+  if(type==='webhook'&&key==='responseMode')return [['responseNode','Respond to Webhook']];
+  if(type==='respondToWebhook'&&key==='respondWith')return [['json','JSON']];
+  if(type==='respondToWebhook'&&key==='responseBody')return [['={{ $json }}','All incoming data']];
+  return null;
+ };
+ function walk(value,path,parent,depth){
+  if(depth>10||rows.length>=100)return;
+  if(Array.isArray(value)){value.forEach((item,i)=>walk(item,[...path,i],value,depth+1));return;}
+  if(value&&typeof value==='object'){Object.entries(value).forEach(([key,item])=>{if(key!=='id'&&!['__proto__','constructor','prototype'].includes(key))walk(item,[...path,key],value,depth+1);});return;}
+  if(!path.length||value===null||!['string','boolean','number'].includes(typeof value))return;
+  const key=path.at(-1),group=path.includes('conditions')&&typeof path[2]==='number'?'Condition '+(path[2]+1):path.includes('assignments')&&typeof path[2]==='number'?'Field '+(path[2]+1):path.slice(0,-1).join(' / ');
+  const operand=(type==='if'&&['leftValue','rightValue'].includes(key))||(type==='set'&&key==='value'&&path.includes('assignments'));
+  const expected=operand?(type==='if'?parent.operator?.type:parent.type):null;
+  rows.push({path,label:labels[key]??String(key).replace(/([a-z])([A-Z])/g,'$1 $2'),group,value,choices:choices(path,key,parent),summary:typeof value==='string'&&value.startsWith('={{')?expressionSummary(value):null,...(operand&&['number','string','boolean'].includes(expected)?{expected}: {})});
+ }
+ walk(parameters,[],null,0);return rows;
+}
+function renderParameterControls(container,raw,type,onUpdate,preview){
+ container.replaceChildren();let parameters;
+ try{parameters=JSON.parse(raw.value);}catch{const p=document.createElement('p');p.textContent='Correct the advanced JSON before editing these controls.';container.append(p);return;}
+ if(!parameters||typeof parameters!=='object'||Array.isArray(parameters))return;
+ const rows=parameterControls(parameters,type);
+ if(!rows.length){const p=document.createElement('p');p.textContent='No existing parameters to edit. Advanced JSON is available below.';container.append(p);return;}
+ let group=null;
+ const update=(path,value)=>{let next;try{next=JSON.parse(raw.value);}catch{return;}let target=next;for(const key of path.slice(0,-1)){if(!target||!Object.hasOwn(target,key))return;target=target[key];}if(!target||!Object.hasOwn(target,path.at(-1)))return;target[path.at(-1)]=value;raw.value=JSON.stringify(next,null,2);onUpdate();};
+ for(const row of rows){
+  if(row.group!==group&&row.group){const h=document.createElement('h4');h.textContent=row.group;container.append(h);}group=row.group;
+  const label=document.createElement('label');label.textContent=row.label;label.className='parameter-field';
+  let control;
+  const choice=row.choices;
+  if(row.expected&&preview){
+   const isExpression=typeof row.value==='string'&&row.value.startsWith('=');
+   const mode=document.createElement('select');mode.setAttribute('aria-label',row.label+' mode');
+   mode.append(new Option('Fixed value','fixed'),new Option('Expression','expression'));mode.value=isExpression?'expression':'fixed';
+   const refresh=()=>renderParameterControls(container,raw,type,onUpdate,preview);
+   mode.onchange=()=>{update(row.path,expressionModeValue(row.value,mode.value,row.expected));refresh();};
+   label.append(mode);
+   if(isExpression){
+    control=document.createElement('input');control.type='text';
+    const wrapped=/^=\{\{([\s\S]*)\}\}$/.exec(row.value);
+    control.value=wrapped?wrapped[1].trim():row.value;
+    const summary=document.createElement('small');summary.className='expression-summary';summary.textContent=row.summary??'Unsupported expression syntax';label.append(summary);
+    const value=()=>control.value.startsWith('=')?control.value:'={{ '+control.value+' }}';
+    const result=document.createElement('small');result.setAttribute('role','status');result.className='expression-summary';
+    const invalidate=()=>{result.textContent='Preview not run for current expression';};
+    control.oninput=invalidate;
+    control.onchange=()=>{update(row.path,value());summary.textContent=expressionSummary(value());invalidate();};
+    const fields=document.createElement('select');fields.setAttribute('aria-label',row.label+' sample field');
+    const populate=()=>{fields.replaceChildren(new Option('Choose sample field…',''));for(const field of expressionFields(preview.sample()))fields.append(new Option(field.path+' · '+field.type,field.path));};
+    populate();fields.onfocus=populate;
+    fields.onchange=()=>{if(!fields.value)return;control.value=fields.value;control.onchange();fields.value='';control.focus();};
+    const run=document.createElement('button');run.type='button';run.textContent='Preview expression';run.setAttribute('aria-label','Preview '+row.label.toLowerCase()+' expression');
+    run.onclick=()=>{const sample=preview.sample(),expression=value();if(sample===null){result.textContent='Enter valid sample input JSON first.';return;}const snapshot=JSON.stringify(sample);result.textContent='Checking sample…';preview.run({value:expression,sample,expected:row.expected},response=>{if(!result.isConnected||expression!==value()||snapshot!==JSON.stringify(preview.sample()))return;const error=response.error??(response.result?.valid===false?response.result.error:null);result.textContent=error?'Preview unavailable: '+error:'Sample result: '+JSON.stringify(response.result.value);});};
+    label.append(control,fields,run,result);
+   }else if(typeof row.value==='boolean'){
+    control=document.createElement('select');control.append(new Option('Yes','true'),new Option('No','false'));control.value=String(row.value);control.onchange=()=>{update(row.path,control.value==='true');refresh();};
+   }else{
+    control=document.createElement('input');control.type=typeof row.value==='number'?'number':'text';if(control.type==='number')control.step='any';control.value=String(row.value);
+    control.onchange=()=>{const v=control.type==='number'?control.valueAsNumber:control.value;if(typeof v==='number'&&!Number.isFinite(v)){control.setCustomValidity('Enter a finite number');control.reportValidity();return;}control.setCustomValidity('');update(row.path,v);};
+   }
+  }else if(choice||typeof row.value==='boolean'){
+   control=document.createElement('select');const options=choice??[['true','Yes'],['false','No']];
+   if(!options.some(([v])=>v===String(row.value)))options.unshift([String(row.value),'Current: '+String(row.value)]);
+   for(const [v,name] of options){const option=document.createElement('option');option.value=v;option.textContent=name;control.append(option);}
+   control.value=String(row.value);control.onchange=()=>{update(row.path,typeof row.value==='boolean'?control.value==='true':control.value);renderParameterControls(container,raw,type,onUpdate,preview);};
+  }else{
+   control=document.createElement('input');control.type=typeof row.value==='number'?'number':'text';if(control.type==='number')control.step='any';
+   const isExpression=row.summary!==null;control.value=isExpression?row.value.slice(3,-2).trim():String(row.value);
+   if(isExpression){const summary=document.createElement('small');summary.textContent=row.summary;summary.className='expression-summary';label.append(summary);}
+   control.onchange=()=>{const v=control.type==='number'?control.valueAsNumber:isExpression?'={{ '+control.value+' }}':control.value;if(typeof v==='number'&&!Number.isFinite(v)){control.setCustomValidity('Enter a finite number');control.reportValidity();return;}control.setCustomValidity('');update(row.path,v);renderParameterControls(container,raw,type,onUpdate,preview);};
+  }
+  control.setAttribute('data-parameter',row.path.join('.'));if(!label.contains(control))label.append(control);container.append(label);
+ }
+}
+
+// Shared layout state: clamp in CSS pixels, preserve preferred size across narrow views.
+// Data provenance is explicit. Local execution currently returns the workflow
+// response only, not intermediate node traces. Remote last-attempt output is
+// never represented as the selected node's actual input.
+// A remote history entry is owned by the linked workflow, but does not prove
+// that its saved graph revision matches the current local draft.
+function acceptsInspection(mode,selectedId,requestedId,requestedRevision,currentRevision,resultId){
+ return mode==='remote'&&typeof requestedId==='string'&&requestedId===selectedId&&requestedId===resultId&&typeof requestedRevision==='string'&&requestedRevision===currentRevision;
+}
+function nodeDataView(graph,node,execution,sample){
+ if(!graph||!node)return {input:{label:'Select a node',value:null},output:{label:'Select a node',value:null}};
+ const incoming=graph.edges.filter(e=>e.target===node.name&&e.type==='main');
+ const entry=node.type.split('.').pop()==='webhook'&&!incoming.length;
+ const input=entry&&sample!==null?{label:'Sample webhook body · not executed input',value:sample}:{label:incoming.length?'Incoming connections · actual input not captured':'No recorded input',value:incoming.length?incoming.map(e=>({node:e.source,output:e.output+1,input:e.input+1})):null};
+ let output={label:'Run or inspect an execution to see output',value:null};
+ if(execution?.mode==='remote'&&execution.viewRevision!==graph.revision)output={label:'Workflow changed · inspect again',value:null};
+ else if(execution?.mode==='local'&&execution.revision!==graph.revision)output={label:'Workflow changed · run again',value:null};
+ else if(execution?.mode==='remote'){
+  const trace=execution.nodes?.find(n=>n.name===node.name);
+  if(!trace)output={label:'Node not recorded in selected execution',value:null};
+  else if(trace.output?.kind==='recorded')output={label:'Historical remote output · last recorded attempt · revision unverified',value:trace.output.value};
+  else if(trace.output?.kind==='excerpt')output={label:'Historical remote output · truncated excerpt · revision unverified',value:trace.output.text,excerpt:true};
+  else output={label:'Historical remote node '+trace.status+' · output unavailable',value:null};
+ }else if(execution?.mode==='local')output={label:'Local run completed · node-level trace not captured',value:null};
+ return {input,output};
+}
+function inspectorBounds(width){const max=Math.max(232,Math.floor(width)-288-12);return {min:232,max};}
+function inspectorWidth(width,preferred){const {min,max}=inspectorBounds(width);return Math.max(min,Math.min(max,Number.isFinite(preferred)?preferred:320));}
+function bindInspectorResize(api,main,divider){
+ const narrow=matchMedia('(max-width: 650px)');
+ let preferred=api.getState()?.inspectorWidth;
+ if(!Number.isFinite(preferred))preferred=320;
+ let active=null;
+ function layout(){
+  const width=main.clientWidth,{min,max}=inspectorBounds(width),value=inspectorWidth(width,preferred);
+  main.style.setProperty('--inspector-width',value+'px');
+  divider.setAttribute('aria-valuemin',String(min));
+  divider.setAttribute('aria-valuemax',String(max));
+  divider.setAttribute('aria-valuenow',String(Math.round(value)));
+  divider.setAttribute('aria-valuetext',Math.round(value)+' pixels');
+ }
+ function choose(value){preferred=inspectorWidth(main.clientWidth,value);layout();}
+ function save(){api.setState({...api.getState(),inspectorWidth:preferred});}
+ function finish(e){if(!active||active.id!==e.pointerId)return;active=null;main.classList.remove('resizing');save();}
+ divider.addEventListener('pointerdown',e=>{
+  if(narrow.matches||active||e.button!==0)return;
+  e.preventDefault();divider.focus({preventScroll:true});active={id:e.pointerId,start:e.clientX,width:inspectorWidth(main.clientWidth,preferred)};
+  divider.setPointerCapture(e.pointerId);main.classList.add('resizing');
+ });
+ divider.addEventListener('pointermove',e=>{if(active?.id===e.pointerId)choose(active.width+active.start-e.clientX);});
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])divider.addEventListener(name,finish);
+ divider.addEventListener('keydown',e=>{
+  if(narrow.matches||active)return;
+  const {min,max}=inspectorBounds(main.clientWidth),value=inspectorWidth(main.clientWidth,preferred),step=e.shiftKey?48:16;
+  const next=e.key==='ArrowLeft'?value+step:e.key==='ArrowRight'?value-step:e.key==='Home'?min:e.key==='End'?max:null;
+  if(next!==null){e.preventDefault();choose(next);save();}
+ });
+ divider.addEventListener('dblclick',()=>{choose(320);save();});
+ new ResizeObserver(layout).observe(main);layout();
+}
+
+// Canvas confirmations contain only host-issued choices. Cancel never executes.
+function bindCanvasQuestions(api,doc){
+ const el=id=>doc.getElementById(id),panel=el('canvas-question'),choices=el('canvas-question-choices'),title=el('canvas-question-title'),cancel=el('canvas-question-cancel'),error=el('canvas-question-error');
+ let active=null,waiting=false,previousFocus=null;
+ function submit(value,aborted=false,id=active){
+  if(!active||id!==active||waiting)return;
+  waiting=true;cancel.disabled=true;
+  for(const button of choices.querySelectorAll('button'))button.disabled=true;
+  api.postMessage(aborted?{action:'inlineCancel',id:active}:{action:'inlineAnswer',id:active,value});
+ }
+ cancel.addEventListener('click',()=>submit(undefined,true));
+ panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();submit(undefined,true);}});
+ function restoreFocus(){if(!active&&previousFocus&&!previousFocus.disabled){previousFocus.focus?.();previousFocus=null;}}
+ function receive(message){
+  if(message.type==='inlineQuestion'){
+   if(message.id===active)return true;
+   if(!active&&!previousFocus)previousFocus=doc.activeElement;
+   active=message.id;waiting=false;panel.hidden=false;cancel.disabled=false;error.textContent='';
+   title.textContent=message.title;
+   el('canvas-question-description').textContent=message.prompt||'';
+   choices.replaceChildren(...(message.kind==='choice'?message.choices:[]).map(choice=>{
+    const button=doc.createElement('button');button.type='button';button.textContent=choice.label;
+    button.addEventListener('click',()=>submit(choice.id,false,message.id));return button;
+   }));
+   title.focus();return true;
+  }
+  if(message.type==='inlineError'){
+   if(message.id===active){waiting=false;error.textContent=message.message;cancel.disabled=false;for(const button of choices.querySelectorAll('button'))button.disabled=false;title.focus();}
+   return true;
+  }
+  if(message.type==='inlineClose'){
+   if(message.id===active){active=null;waiting=false;choices.replaceChildren();error.textContent='';panel.hidden=true;restoreFocus();}
+   return true;
+  }
+  return false;
+ }
+ receive.restoreFocus=restoreFocus;
+ receive.rememberFocus=trigger=>{if(!active)previousFocus=trigger;};
+ return receive;
+}
+
 // No workflow data is interpolated into executable HTML. All content arrives via messages.
 function renderCanvas(){const nonce=randomBytes(16).toString('hex');return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'"><style nonce="${nonce}">
 ${themeCss}
@@ -215,16 +435,44 @@ body.vscode-high-contrast #execution-panel[data-running="true"],body.vscode-high
 #result-fields div{border:1px solid var(--a8n-border);border-radius:8px;padding:8px}
 #result-fields strong{font-size:16px;overflow-wrap:anywhere}
 #position-details{margin-top:12px}
-@media(max-width:320px){body{padding:8px}.header-title{flex-wrap:wrap}.canvas-heading{flex-basis:100%}.run-actions{width:100%}#execution-toggle{width:100%}.graph-toolbar{gap:4px}}
+@media(max-width:320px){body{padding:8px}.header-title{flex-wrap:wrap}.canvas-heading{flex-basis:100%}.run-actions{width:100%}#execution-toggle{width:100%}.graph-toolbar{gap:4px}#execution-panel{padding:8px;min-width:0}.exec-controls label,#remote-controls label{min-width:0}.exec-actions button{flex:1 1 100%;min-width:0}#remote-controls select{min-width:0}.graph-panel:has(#execution-panel:not([hidden])) .canvas{height:clamp(120px,24vh,200px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-</style></head><body><header><div class="header-title"><div class="canvas-heading">${mark}<div><div class="eyebrow">A8N workflow canvas</div><h1 id="title">Workflow</h1></div></div><div class="run-actions"><button id="execution-toggle" aria-expanded="false" aria-controls="execution-panel"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 5v14l12-7Z"/></svg> Run</button></div></div><nav class="header-actions" aria-label="Workflow actions"><button id="undo" disabled>${icon("undo")} Undo</button><button id="refresh">${icon("refresh")} Refresh</button><div id="canvas-more" class="canvas-more-actions" role="group" aria-label="More actions"><button id="build">${icon("code")} Generate code</button><button id="compareEdit" disabled>${icon("layers")} View edit diff</button><button id="open">${icon("external")} Open in n8n</button></div></nav></header><p id="diagnostic" role="status"></p><main><section class="graph-panel" aria-label="Workflow graph panel"><nav class="graph-toolbar" aria-label="Graph view controls"><span class="graph-label">Graph</span><button id="zoom-out" aria-label="Zoom out" title="Zoom out">${icon("minus")}</button><span id="zoom-level" class="zoom-label" aria-live="polite">100%</span><button id="zoom-in" aria-label="Zoom in" title="Zoom in">${icon("plus")}</button><button id="zoom-reset" aria-label="Reset zoom">Reset</button><button id="fit" aria-pressed="false">Fit graph</button><button id="toggle-inspector" aria-controls="inspector" aria-expanded="true">${icon("layers")} Inspector</button></nav><div class="wire-toolbar"><span id="wire-hint" role="status">Click an output and an input to connect. Select a line to remove it.</span><button id="wire-cancel" hidden>Cancel</button><button id="wire-remove" hidden>Remove connection</button></div><div class="canvas"><svg id="graph" xmlns="http://www.w3.org/2000/svg" aria-label="Workflow graph"></svg></div><section id="execution-panel" aria-label="Workflow executions" hidden><div class="execution-head"><h2>Test your workflow</h2><span id="exec-state" role="status">Ready</span></div><div class="exec-controls"><label for="exec-mode">Target<select id="exec-mode"><option value="local">Local native code</option><option value="remote">Linked n8n sandbox</option></select></label><button id="exec-run">Run workflow</button></div><div id="sample-fields" aria-label="Sample input values" hidden></div><details id="raw-input" open><summary>Input data (JSON)</summary><label for="exec-input" class="inspector-hint">Edit the complete input object</label><textarea id="exec-input" spellcheck="false" aria-label="Execution input JSON">{}</textarea></details><p id="sample-hint" class="inspector-hint"></p><p id="exec-hint" class="inspector-hint">Runs the current compiler-compatible workflow locally. No AI or n8n account required.</p><div id="remote-controls" hidden><div class="execution-head"><h3>Recent remote executions</h3><button id="exec-refresh">Refresh</button></div><label class="checkbox-label"><input type="checkbox" id="exec-monitor"> Live monitoring</label><label for="exec-select">Execution<select id="exec-select"><option value="">Select an execution</option></select></label><div class="exec-actions"><button id="exec-inspect" disabled>Inspect execution</button><button id="exec-stop" disabled>Stop selected run</button></div><p class="inspector-hint">Confirm the execution ID before stopping. HTTP response does not imply workflow completion.</p></div><p id="exec-error" role="alert" hidden></p><div class="execution-output"><h3>Result</h3><div id="result-fields" aria-label="Result values" hidden></div><details id="raw-result" open><summary>Full result</summary><pre id="exec-output" tabindex="0">No execution yet.</pre></details><h3 id="exec-details-title" hidden>Selected remote execution</h3><pre id="exec-details" tabindex="0" hidden></pre></div></section></section><aside id="inspector" aria-label="Node inspector"><div class="inspector-heading"><h2>${icon("layers")} Node inspector</h2><span class="eyebrow">Local</span></div><label>Node <select id="nodes"></select></label><div id="inspector-state" role="status" class="inspector-hint">Loading node...</div><div class="inspector-section"><h3>Parameters</h3><div class="json-tools"><label for="params">JSON</label><button id="format-json" type="button">Format</button></div><div class="json-editor"><pre id="params-highlight" aria-hidden="true"></pre><textarea id="params" aria-label="JSON parameters" spellcheck="false" wrap="off"></textarea></div><label class="checkbox-label"><input id="disabled" type="checkbox"> Disable node</label><button id="save" class="full-width">Apply parameters</button></div><details id="position-details"><summary>Exact position</summary><fieldset><legend>Coordinates</legend><div class="field-pair"><label>X <input id="posX" type="number" min="-100000" max="100000"></label><label>Y <input id="posY" type="number" min="-100000" max="100000"></label></div><button id="move" class="full-width">Move node</button></fieldset></details><p class="inspector-hint">Edits save locally with a backup. Remote push is explicit.</p></aside></main><p id="status" role="status"></p><script nonce="${nonce}">
-${nodePorts.toString()}\n${portOperation.toString()}\n${executionInput.toString()}\n${scalarEntries.toString()}\n${scalarValue.toString()}\nconst api=acquireVsCodeApi(), el=id=>document.getElementById(id), svg=el('graph'), ns='http://www.w3.org/2000/svg';let graph,selected,node,busy=false,canUndo=false,drag=null,nodeRequest=0,stale=false,zoom=1,baseSize=[650,380];
+#visual-parameters {border:0;padding:0;margin:0;min-width:0}
+#node-data{display:grid;gap:8px;margin:12px 0}
+.node-data-panel{border:1px solid var(--a8n-border);border-radius:8px;min-width:0;overflow:hidden;background:var(--vscode-editor-background)}
+.node-data-panel h3{margin:0;padding:8px 10px;background:var(--a8n-surface);border-bottom:1px solid var(--a8n-border);font-size:12px}
+.node-data-panel p{margin:0;padding:7px 10px;font-size:11px;color:var(--a8n-muted);overflow-wrap:anywhere}
+.node-data-panel pre{margin:0;padding:8px 10px;max-height:190px;overflow:auto;white-space:pre;font:11px/1.55 var(--vscode-editor-font-family,monospace);color:var(--vscode-editor-foreground);border-top:1px solid var(--a8n-border)}
+@media(min-width:1250px){#node-data{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.parameter-field {display:grid;gap:5px;margin:9px 0;min-width:0}
+.parameter-field input,.parameter-field select {width:100%;min-width:0}
+#visual-parameters h4 {font-size:11px;color:var(--a8n-muted);margin:12px 0 4px}
+.expression-summary {font-family:var(--vscode-editor-font-family,monospace);color:var(--vscode-charts-blue,#569cd6);overflow-wrap:anywhere}
+#advanced-parameters {margin:12px 0}
+#node-type-version {overflow-wrap:anywhere}
+/* Accessible adjustable split: graph gets remaining space; the inspector scrolls independently. */
+main {grid-template-columns:minmax(0,1fr) 12px minmax(0,var(--inspector-width,320px));gap:0;align-items:start}
+main.inspector-hidden {grid-template-columns:minmax(0,1fr)}
+main.inspector-hidden #inspector-divider {display:none}
+#inspector {min-width:0;max-height:calc(100vh - 150px);overflow:auto;overscroll-behavior:contain}
+#inspector-divider {align-self:stretch;position:relative;cursor:col-resize;touch-action:none;min-height:120px;background:transparent;outline-offset:-2px}
+#inspector-divider::before {content:'';position:absolute;inset:0 5px;background:var(--a8n-border);border-radius:3px}
+#inspector-divider:hover::before,#inspector-divider:focus-visible::before,main.resizing #inspector-divider::before {background:var(--vscode-focusBorder);inset:0 4px}
+main.resizing,main.resizing * {cursor:col-resize!important;user-select:none}
+@media(max-width:650px){main,main.inspector-hidden{grid-template-columns:minmax(0,1fr);gap:12px}#inspector-divider{display:none}#inspector{max-height:none;overflow:visible}}
+#canvas-question{display:grid;gap:8px;padding:12px;margin:12px 0;border:1px solid var(--vscode-focusBorder);border-radius:4px;background:var(--a8n-raised);overflow-wrap:anywhere}#canvas-question h2,#canvas-question p{margin:0}#canvas-question-choices,#canvas-question-actions{display:flex;gap:8px;flex-wrap:wrap;min-width:0}#canvas-question-choices button{font-weight:600}#canvas-question-error{color:var(--vscode-errorForeground)}
+</style></head><body><header><div class="header-title"><div class="canvas-heading">${mark}<div><div class="eyebrow">A8N workflow canvas</div><h1 id="title">Workflow</h1></div></div><div class="run-actions"><button id="execution-toggle" aria-expanded="false" aria-controls="execution-panel"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 5v14l12-7Z"/></svg> Run</button></div></div><nav class="header-actions" aria-label="Workflow actions"><button id="undo" disabled>${icon("undo")} Undo</button><button id="refresh">${icon("refresh")} Refresh</button><div id="canvas-more" class="canvas-more-actions" role="group" aria-label="More actions"><button id="build">${icon("code")} Generate code</button><button id="compareEdit" disabled>${icon("layers")} View edit diff</button><button id="open">${icon("external")} Open in n8n</button></div></nav></header><section id="canvas-question" aria-labelledby="canvas-question-title" hidden><h2 id="canvas-question-title" tabindex="-1">Confirm action</h2><p id="canvas-question-description"></p><div id="canvas-question-actions"><div id="canvas-question-choices"></div><button type="button" id="canvas-question-cancel">Cancel</button></div><p id="canvas-question-error" role="alert"></p></section><p id="diagnostic" role="status"></p><main><section class="graph-panel" aria-label="Workflow graph panel"><nav class="graph-toolbar" aria-label="Graph view controls"><span class="graph-label">Graph</span><button id="zoom-out" aria-label="Zoom out" title="Zoom out">${icon("minus")}</button><span id="zoom-level" class="zoom-label" aria-live="polite">100%</span><button id="zoom-in" aria-label="Zoom in" title="Zoom in">${icon("plus")}</button><button id="zoom-reset" aria-label="Reset zoom">Reset</button><button id="fit" aria-pressed="false">Fit graph</button><button id="toggle-inspector" aria-controls="inspector" aria-expanded="true">${icon("layers")} Inspector</button></nav><div class="wire-toolbar"><span id="wire-hint" role="status">Click an output and an input to connect. Select a line to remove it.</span><button id="wire-cancel" hidden>Cancel</button><button id="wire-remove" hidden>Remove connection</button></div><div class="canvas"><svg id="graph" xmlns="http://www.w3.org/2000/svg" aria-label="Workflow graph"></svg></div><section id="execution-panel" aria-label="Workflow executions" hidden><div class="execution-head"><h2>Test your workflow</h2><span id="exec-state" role="status">Ready</span></div><div class="exec-controls"><label for="exec-mode">Target<select id="exec-mode"><option value="local">Local native code</option><option value="remote">Linked n8n sandbox</option></select></label><button id="exec-run">Run workflow</button></div><div id="sample-fields" aria-label="Sample input values" hidden></div><details id="raw-input" open><summary>Input data (JSON)</summary><label for="exec-input" class="inspector-hint">Edit the complete input object</label><textarea id="exec-input" spellcheck="false" aria-label="Execution input JSON">{}</textarea></details><p id="sample-hint" class="inspector-hint"></p><p id="exec-hint" class="inspector-hint">Runs the current compiler-compatible workflow locally. No AI or n8n account required.</p><div id="remote-controls" hidden><div class="execution-head"><h3>Recent remote executions</h3><button id="exec-refresh">Refresh</button></div><label class="checkbox-label"><input type="checkbox" id="exec-monitor"> Live monitoring</label><label for="exec-select">Execution<select id="exec-select"><option value="">Select an execution</option></select></label><div class="exec-actions"><button id="exec-inspect" disabled>Inspect execution</button><button id="exec-stop" disabled>Stop selected run</button></div><p class="inspector-hint">Confirm the execution ID before stopping. HTTP response does not imply workflow completion.</p></div><p id="exec-error" role="alert" hidden></p><div class="execution-output"><h3>Result</h3><div id="result-fields" aria-label="Result values" hidden></div><details id="raw-result" open><summary>Full result</summary><pre id="exec-output" tabindex="0">No execution yet.</pre></details><h3 id="exec-details-title" hidden>Selected remote execution</h3><pre id="exec-details" tabindex="0" hidden></pre></div></section></section><div id="inspector-divider" role="separator" tabindex="0" aria-label="Resize node inspector" aria-orientation="vertical" aria-controls="inspector" title="Drag to resize; arrow keys to adjust; double-click to reset"></div><aside id="inspector" aria-label="Node inspector"><div class="inspector-heading"><h2>${icon("layers")} Node inspector</h2><span class="eyebrow">Local</span></div><label>Node <select id="nodes"></select></label><div id="inspector-state" role="status" class="inspector-hint">Loading node...</div><section id="node-data" aria-label="Node input and output"><section class="node-data-panel"><h3>Input</h3><p id="node-input-label">Select a node</p><pre id="node-input" tabindex="0" aria-label="Input data" hidden></pre></section><section class="node-data-panel"><h3>Output</h3><p id="node-output-label">Select a node</p><pre id="node-output" tabindex="0" aria-label="Output data" hidden></pre></section></section><div class="inspector-section"><label>Node name<input id="node-name" maxlength="200"></label><p id="node-type-version" class="inspector-hint"></p><h3>Parameters</h3><p class="inspector-hint">Expression previews use hypothetical input {body: sample webhook JSON}, not recorded node input. Apply parameters to save.</p><fieldset id="visual-parameters" aria-label="Visual parameters" disabled></fieldset><details id="advanced-parameters"><summary>Advanced JSON</summary><div class="json-tools"><label for="params">JSON</label><button id="format-json" type="button">Format</button></div><div class="json-editor"><pre id="params-highlight" aria-hidden="true"></pre><textarea id="params" aria-label="JSON parameters" spellcheck="false" wrap="off"></textarea></div></details><label class="checkbox-label"><input id="disabled" type="checkbox"> Disable node</label><button id="save" class="full-width">Apply parameters</button></div><details id="position-details"><summary>Exact position</summary><fieldset><legend>Coordinates</legend><div class="field-pair"><label>X <input id="posX" type="number" min="-100000" max="100000"></label><label>Y <input id="posY" type="number" min="-100000" max="100000"></label></div><button id="move" class="full-width">Move node</button></fieldset></details><p class="inspector-hint">Edits save locally with a backup. Remote push is explicit.</p></aside></main><p id="status" role="status"></p><script nonce="${nonce}">
+${nodePorts.toString()}\n${portOperation.toString()}\n${executionInput.toString()}\n${scalarEntries.toString()}\n${scalarValue.toString()}\n${expressionSummary.toString()}\n${expressionFields.toString()}\n${expressionModeValue.toString()}\n${parameterControls.toString()}\n${renderParameterControls.toString()}\n${acceptsInspection.toString()}\n${nodeDataView.toString()}
+${inspectorBounds.toString()}\n${inspectorWidth.toString()}\n${bindInspectorResize.toString()}\n${bindCanvasQuestions.toString()}\nconst api=acquireVsCodeApi(), el=id=>document.getElementById(id), svg=el('graph'), ns='http://www.w3.org/2000/svg';let graph,selected,node,busy=false,canUndo=false,drag=null,nodeRequest=0,stale=false,zoom=1,baseSize=[650,380];\nbindInspectorResize(api,document.querySelector('main'),el('inspector-divider'));const receiveQuestion=bindCanvasQuestions(api,document);
+let expressionRequest=0,expressionPending;
+const expressionPreview={sample:()=>{try{return {body:executionInput(el('exec-input').value)};}catch{return null;}},run:(payload,callback)=>{expressionPending?.callback({error:'Superseded by another preview. Preview again.'});expressionPending={request:++expressionRequest,callback};send('expressionPreview',{request:expressionRequest,payload});}};
+function renderVisualParameters(){renderParameterControls(el('visual-parameters'),el('params'),node.type.split('.').pop(),paintJson,expressionPreview);}
 function resizeGraph(){svg.setAttribute('width',Math.round(baseSize[0]*zoom));svg.setAttribute('height',Math.round(baseSize[1]*zoom));const fit=svg.parentElement.classList.contains('fit');el('zoom-level').textContent=fit?'Fit':Math.round(zoom*100)+'%';el('fit').setAttribute('aria-pressed',String(fit));el('fit').textContent=fit?'Actual size':'Fit graph';el('zoom-in').disabled=!graph||(!fit&&zoom>=2);el('zoom-out').disabled=!graph||(!fit&&zoom<=.25);el('zoom-reset').disabled=!graph;}
 function changeZoom(value){if(!graph||drag)return;svg.parentElement.classList.remove('fit');zoom=Math.min(2,Math.max(.25,value));resizeGraph();}
 function send(action,data={}){api.postMessage({action,...data});}function status(s,error=false){el('status').textContent=s;el('status').classList.toggle('error',error);}function element(tag,attrs={},text){const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;}
 function options(select,nodes,value){select.replaceChildren();for(const n of nodes){const o=document.createElement('option');o.value=n.id;o.textContent=n.name;select.append(o);}if(nodes.some(n=>n.id===value))select.value=value;}
 function paintJson(){const input=el('params'),pre=el('params-highlight'),value=input.value,parts=[];const pattern=/"(?:\\\\.|[^"\\\\])*"(?=\\s*:)|"(?:\\\\.|[^"\\\\])*"|-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?|\\b(?:true|false|null)\\b/g;let at=0;for(const match of value.matchAll(pattern)){const index=match.index;parts.push(document.createTextNode(value.slice(at,index)));const token=document.createElement('span');token.className=match[0][0]==='"'?(/^\\s*:/.test(value.slice(index+match[0].length))?'json-key':'json-string'):/^-?\\d/.test(match[0])?'json-number':'json-literal';token.textContent=match[0];parts.push(token);at=index+match[0].length;}parts.push(document.createTextNode(value.slice(at)+'\\n'));pre.replaceChildren(...parts);pre.scrollTop=input.scrollTop;pre.scrollLeft=input.scrollLeft;}
-el('params').addEventListener('input',paintJson);el('params').addEventListener('scroll',()=>{el('params-highlight').scrollTop=el('params').scrollTop;el('params-highlight').scrollLeft=el('params').scrollLeft;});el('format-json').onclick=()=>{try{el('params').value=JSON.stringify(JSON.parse(el('params').value),null,2);paintJson();status('JSON formatted locally. Apply parameters to save.');}catch{status('Parameters must contain valid JSON.',true);}};
+el('params').addEventListener('input',()=>{paintJson();if(node)renderVisualParameters();});el('params').addEventListener('scroll',()=>{el('params-highlight').scrollTop=el('params').scrollTop;el('params-highlight').scrollLeft=el('params').scrollLeft;});el('format-json').onclick=()=>{try{el('params').value=JSON.stringify(JSON.parse(el('params').value),null,2);paintJson();status('JSON formatted locally. Apply parameters to save.');}catch{status('Parameters must contain valid JSON.',true);}};
 function portY(index,count){return count<=1?32:12+40*index/(count-1);}
 function portPoint(n,direction,index,position=n.position){const ports=nodePorts(n,graph.edges)[direction];return [position[0]+(direction==='output'?176:0),position[1]+portY(index,ports.length)];}
 function curve(a,b){const [sx,sy]=a,[tx,ty]=b,offset=Math.max(32,Math.min(180,Math.abs(tx-sx)*.55));return 'M '+sx+' '+sy+' C '+(sx+offset)+' '+sy+' '+(tx-offset)+' '+ty+' '+tx+' '+ty;}
@@ -247,9 +495,10 @@ let edgeViews=[],pendingPort=null,chosenEdge=null,wirePreview=null;const executi
 function paintExecution(){for(const g of svg.querySelectorAll('.node')){const state=executionNodes.get(g.getAttribute('aria-label'));if(state)g.dataset.execution=state;else delete g.dataset.execution;}}
 function updateEdges(id,position){for(const v of edgeViews){if(v.a.id===id||v.b.id===id){const d=edgePath(v.a,v.b,v.e,v.a.id===id?position:v.a.position,v.b.id===id?position:v.b.position);v.path.setAttribute('d',d);v.hit?.setAttribute('d',d);}}}
 function draw(){if(!graph)return;svg.replaceChildren();edgeViews=[];const ns=graph.nodes;const minX=Math.min(0,...ns.map(n=>n.position[0]))-160,minY=Math.min(0,...ns.map(n=>n.position[1]))-160,w=Math.max(1000,Math.max(0,...ns.map(n=>n.position[0]))-minX+336),h=Math.max(680,Math.max(0,...ns.map(n=>n.position[1]))-minY+224);svg.setAttribute('viewBox',[minX,minY,w,h].join(' '));baseSize=[w,h];resizeGraph();const names=new Map(ns.map(n=>[n.name,n]));for(const e of graph.edges){const a=names.get(e.source),b=names.get(e.target);if(!a||!b)continue;const d=edgePath(a,b,e),path=element('path',{class:'edge'+(chosenEdge===e?' chosen':''),d,'pointer-events':'none'});svg.append(path);let hit;if(e.type==='main'){hit=element('path',{class:'edge-hit',d,tabindex:busy||stale?-1:0,role:'button','aria-label':'Connection '+e.source+' to '+e.target+' (output '+(e.output+1)+', input '+(e.input+1)+')','data-source':a.id,'data-target':b.id,'data-output':e.output,'data-input':e.input,'data-selected':String(chosenEdge===e)});activate(hit,()=>selectEdge(e));svg.append(hit);}edgeViews.push({a,b,e,path,hit});}wirePreview=element('path',{class:'wire-preview'});svg.append(wirePreview);wireControls();for(const n of ns){const type=n.type.split('.').pop();const category=['if','switch','merge'].includes(type)?'branch':['set','code'].includes(type)?'transform':type==='respondToWebhook'?'response':['webhook','manualTrigger','scheduleTrigger'].includes(type)?'trigger':'integration';const g=element('g',{class:'node node-'+category+(selected===n.id?' selected':''),transform:'translate('+n.position.join(',')+')',tabindex:0,role:'button','aria-label':n.name});g.append(element('title',{},n.name+' / '+type),element('rect',{class:'node-card',width:176,height:64,rx:10}),nodeGlyph(type),element('text',{class:'node-name',x:48,y:27},n.name.length>17?n.name.slice(0,16)+'…':n.name),element('text',{class:'node-type',x:48,y:45},(Object.hasOwn(typeLabels,type)?typeLabels[type]:type).slice(0,20)));const ports=nodePorts(n,graph.edges);for(const direction of ['input','output'])for(const index of ports[direction])g.append(makePort(n,direction,index,ports[direction].length));if(n.disabled)g.setAttribute('opacity','.5');const executionState=executionNodes.get(n.name);if(executionState)g.dataset.execution=executionState;g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(n.id);}});g.addEventListener('pointerdown',e=>{if(busy||stale||pendingPort)return;e.preventDefault();const p=point(e);drag={id:n.id,start:p,original:n.position.slice(),revision:graph.revision,g,pointer:e.pointerId};g.setPointerCapture(e.pointerId);});g.addEventListener('pointermove',e=>{if(!drag||drag.g!==g)return;const panel=svg.parentElement,box=panel.getBoundingClientRect();if(!panel.classList.contains('fit')){if(e.clientX>box.right-24)panel.scrollLeft+=16;else if(e.clientX<box.left+24)panel.scrollLeft-=16;if(e.clientY>box.bottom-24)panel.scrollTop+=16;else if(e.clientY<box.top+24)panel.scrollTop-=16;}const p=point(e),position=[Math.max(-100000,Math.min(100000,drag.original[0]+p.x-drag.start.x)),Math.max(-100000,Math.min(100000,drag.original[1]+p.y-drag.start.y))];g.setAttribute('transform','translate('+position.join(',')+')');updateEdges(n.id,position);});g.addEventListener('pointercancel',()=>{drag=null;draw();});g.addEventListener('pointerup',e=>{if(!drag||drag.g!==g)return;const d=drag,p=point(e);drag=null;const x=p.x-d.start.x,y=p.y-d.start.y;if(Math.hypot(x,y)<3){pick(n.id);return;}apply([{kind:'move',id:n.id,position:[Math.max(-100000,Math.min(100000,d.original[0]+x)),Math.max(-100000,Math.min(100000,d.original[1]+y))]}],d.revision);});svg.append(g);}}
-function point(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}function requestNode(){send('node',{id:selected,request:++nodeRequest});}function pick(id){selected=id;node=null;el('params').value='';paintJson();el('disabled').checked=false;el('nodes').value=id;buttons();draw();requestNode();}function apply(operations,revision=graph?.revision){if(busy||stale||!revision)return;status('');busy=true;buttons();send('apply',{operations,revision});}function buttons(){el('undo').disabled=busy||stale||!canUndo;el('compareEdit').disabled=busy||stale||!canUndo;const editingDisabled=busy||stale||!node||node.revision!==graph?.revision;el('inspector-state').textContent=stale?'Refresh required':busy?'Applying change...':node&&node.revision===graph?.revision?node.type.split('.').pop()+' · Ready':'Loading node...';for(const id of ['params','format-json','disabled','posX','posY','save','move'])el(id).disabled=editingDisabled;el('build').disabled=busy||stale||!graph?.compilable;el('refresh').disabled=busy;wireControls();execButtons();}
+function point(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}function requestNode(){send('node',{id:selected,request:++nodeRequest});}function pick(id){selected=id;node=null;renderNodeData();el('node-name').value='';el('node-type-version').textContent='';el('visual-parameters').replaceChildren();el('params').value='';paintJson();el('disabled').checked=false;el('nodes').value=id;buttons();draw();requestNode();}function apply(operations,revision=graph?.revision){if(busy||stale||!revision)return;status('');busy=true;buttons();send('apply',{operations,revision});}function buttons(){el('undo').disabled=busy||stale||!canUndo;el('compareEdit').disabled=busy||stale||!canUndo;const editingDisabled=busy||stale||!node||node.revision!==graph?.revision;el('inspector-state').textContent=stale?'Refresh required':busy?'Applying change...':node&&node.revision===graph?.revision?node.type.split('.').pop()+' · Ready':'Loading node...';for(const id of ['params','format-json','disabled','posX','posY','save','move','node-name','visual-parameters'])el(id).disabled=editingDisabled;el('build').disabled=busy||stale||!graph?.compilable;el('refresh').disabled=busy;wireControls();execButtons();}
 
-let executing=false,listing=false,inspecting=false,stopping=false,runs=[],selectedRun=null,monitorTimer=null,inspectId=null;
+let executing=false,listing=false,inspecting=false,stopping=false,runs=[],selectedRun=null,monitorTimer=null,inspectId=null,inspectRequestRevision=null,nodeExecution=null,runRevision=null;
+function renderNodeData(){let sample=null;try{sample=executionInput(el('exec-input').value);}catch{}const view=nodeDataView(graph,node,nodeExecution,sample);for(const key of ['input','output']){const data=view[key],pre=el('node-'+key);el('node-'+key+'-label').textContent=data.label;pre.hidden=data.value===null;pre.textContent=data.value===null?'':data.excerpt?data.value:JSON.stringify(data.value,null,2);}}
 const execMode=el('exec-mode'),execSelect=el('exec-select'),execPanel=el('execution-panel');
 function inputFields(){
  const root=el('sample-fields'),raw=el('exec-input');let body,entries;
@@ -279,27 +528,28 @@ function resultFields(body){
  el('raw-result').open=!entries;
  if(entries)for(const [key,value] of entries){const box=document.createElement('div'),name=document.createElement('span'),result=document.createElement('strong');name.textContent=key;result.textContent=String(value);box.append(name,result);root.append(box);}
 }
-function markInputChanged(){if(executing)return;resultFields(null);el('exec-state').textContent='Ready';el('exec-output').textContent='Input changed. Run again to see the result.';}
+function markInputChanged(){for(const p of el('visual-parameters').querySelectorAll('[role=status]'))p.textContent='Sample changed. Preview again.';expressionPending=undefined;if(executing)return;nodeExecution=null;renderNodeData();resultFields(null);el('exec-state').textContent='Ready';el('exec-output').textContent='Input changed. Run again to see the result.';}
 el('exec-input').addEventListener('input',()=>{markInputChanged();inputFields();});
 function execError(message){el('exec-error').hidden=!message;el('exec-error').textContent=message||'';}
-function execButtons(){const remote=execMode.value==='remote';el('remote-controls').hidden=!remote;el('exec-run').disabled=executing||busy||stale||!graph||(!remote&&!graph.compilable)||!el('exec-input').validity.valid||Array.from(el('sample-fields').querySelectorAll('input')).some(field=>!field.validity.valid);for(const field of el('sample-fields').querySelectorAll('input'))field.disabled=executing;el('exec-input').disabled=executing;execMode.disabled=executing;el('exec-refresh').disabled=listing;el('exec-inspect').disabled=inspecting||!execSelect.value;el('exec-stop').disabled=stopping||!selectedRun?.canStop;execPanel.dataset.running=String(executing||stopping);}
-function clearDetails(){inspectId=null;selectedRun=null;executionNodes.clear();paintExecution();el('exec-details').hidden=true;el('exec-details-title').hidden=true;}
+function execButtons(){const remote=execMode.value==='remote';el('remote-controls').hidden=!remote;el('exec-run').disabled=executing||stopping||busy||stale||!graph||(!remote&&!graph.compilable)||!el('exec-input').validity.valid||Array.from(el('sample-fields').querySelectorAll('input')).some(field=>!field.validity.valid);for(const field of el('sample-fields').querySelectorAll('input'))field.disabled=executing;el('exec-input').disabled=executing;execMode.disabled=executing||stopping;execSelect.disabled=stopping;el('exec-refresh').disabled=listing;el('exec-inspect').disabled=inspecting||!execSelect.value;el('exec-stop').disabled=busy||executing||stopping||!selectedRun?.canStop;el('build').disabled=busy||stale||stopping||!graph?.compilable;execPanel.dataset.running=String(executing||stopping);}
+function clearDetails(){inspectId=null;inspectRequestRevision=null;selectedRun=null;nodeExecution=null;renderNodeData();executionNodes.clear();paintExecution();el('exec-details').hidden=true;el('exec-details-title').hidden=true;}
 function refreshRuns(){if(execPanel.hidden||execMode.value!=='remote'||listing)return;listing=true;execButtons();send('execList');}
 function monitor(){clearInterval(monitorTimer);monitorTimer=null;if(el('exec-monitor').checked&&!execPanel.hidden&&execMode.value==='remote'){refreshRuns();monitorTimer=setInterval(refreshRuns,4000);}}
 el('execution-toggle').onclick=()=>{execPanel.hidden=!execPanel.hidden;el('execution-toggle').setAttribute('aria-expanded',String(!execPanel.hidden));monitor();if(!execPanel.hidden&&execMode.value==='remote')refreshRuns();execButtons();};
 execMode.onchange=()=>{clearDetails();runs=[];execSelect.replaceChildren(new Option('Select an execution',''));execError('');el('exec-hint').textContent=execMode.value==='remote'?'Run sends this JSON to the reviewed published webhook in your linked n8n sandbox. Remote actions may have side effects. Execution history can contain sensitive output.':'Runs the current compiler-compatible workflow locally. No AI or n8n account required.';monitor();refreshRuns();execButtons();};
 el('exec-monitor').onchange=monitor;el('exec-refresh').onclick=refreshRuns;
-el('exec-run').onclick=()=>{if(el('exec-run').disabled)return;try{const body=executionInput(el('exec-input').value);executing=true;execError('');clearDetails();resultFields(null);el('exec-state').textContent='Running…';el('exec-output').textContent='Waiting for workflow response…';execButtons();send('execRun',{mode:execMode.value,body});if(execMode.value==='remote'){el('exec-monitor').checked=true;monitor();}}catch{execError('Enter a valid JSON object.');}};
+el('exec-run').onclick=()=>{if(el('exec-run').disabled)return;try{const body=executionInput(el('exec-input').value);runRevision=graph.revision;executing=true;execError('');clearDetails();resultFields(null);el('exec-state').textContent='Running…';el('exec-output').textContent='Waiting for workflow response…';execButtons();send('execRun',{mode:execMode.value,body});if(execMode.value==='remote'){el('exec-monitor').checked=true;monitor();}}catch{execError('Enter a valid JSON object.');}};
 execSelect.onchange=()=>{clearDetails();selectedRun=runs.find(r=>r.id===execSelect.value)||null;execButtons();};
-el('exec-inspect').onclick=()=>{if(inspecting||!execSelect.value)return;inspecting=true;inspectId=execSelect.value;execError('');execButtons();send('execInspect',{id:inspectId});};
-el('exec-stop').onclick=()=>{if(stopping||!selectedRun?.canStop)return;stopping=true;execError('');execButtons();send('execStop',{id:selectedRun.id});};
-function executionMessage(m){if(m.type==='execRunResult'){executing=false;el('exec-state').textContent=m.result.mode==='local'?'Local run completed':'Webhook response received';el('exec-output').textContent=JSON.stringify(m.result,null,2);resultFields(m.result.mode==='local'?m.result.response?.body:null);refreshRuns();}
-else if(m.type==='execListResult'){listing=false;if(execMode.value==='remote'){const id=execSelect.value;runs=m.result.data;execSelect.replaceChildren(new Option('Select an execution',''),...runs.map(r=>new Option('#'+r.id+' · '+r.status+(r.startedAt?' · '+r.startedAt:''),r.id)));execSelect.value=runs.some(r=>r.id===id)?id:'';selectedRun=runs.find(r=>r.id===execSelect.value)||null;if(!selectedRun)clearDetails();if(inspectId&&selectedRun?.id===inspectId&&!inspecting){inspecting=true;send('execInspect',{id:inspectId});}}}
-else if(m.type==='execInspectResult'){inspecting=false;if(execMode.value==='remote'&&execSelect.value===m.result.id){selectedRun=m.result;executionNodes.clear();for(const n of m.result.nodes)executionNodes.set(n.name,n.status);paintExecution();el('exec-details').hidden=false;el('exec-details-title').hidden=false;el('exec-details').textContent=JSON.stringify(m.result,null,2);}}
+function requestInspection(id){if(inspecting||!id||!graph||stale)return;inspecting=true;inspectId=id;inspectRequestRevision=graph.revision;execButtons();send('execInspect',{id});}
+el('exec-inspect').onclick=()=>{execError('');requestInspection(execSelect.value);};
+el('exec-stop').onclick=()=>{if(el('exec-stop').disabled||!selectedRun?.canStop)return;receiveQuestion.rememberFocus(el('exec-stop'));stopping=true;execError('');execButtons();send('execStop',{id:selectedRun.id});};
+function executionMessage(m){if(m.type==='execRunResult'){executing=false;if(m.result.mode==='local'){nodeExecution={mode:'local',revision:runRevision};renderNodeData();}el('exec-state').textContent=m.result.mode==='local'?'Local run completed':'Webhook response received';el('exec-output').textContent=JSON.stringify(m.result,null,2);resultFields(m.result.mode==='local'?m.result.response?.body:null);refreshRuns();}
+else if(m.type==='execListResult'){listing=false;if(execMode.value==='remote'){const id=execSelect.value;runs=m.result.data;execSelect.replaceChildren(new Option('Select an execution',''),...runs.map(r=>new Option('#'+r.id+' · '+r.status+(r.startedAt?' · '+r.startedAt:''),r.id)));execSelect.value=runs.some(r=>r.id===id)?id:'';selectedRun=runs.find(r=>r.id===execSelect.value)||null;if(!selectedRun)clearDetails();if(inspectId&&selectedRun?.id===inspectId&&!inspecting)requestInspection(inspectId);}}
+else if(m.type==='execInspectResult'){inspecting=false;const accepted=acceptsInspection(execMode.value,execSelect.value,inspectId,inspectRequestRevision,graph?.revision,m.result.id);inspectRequestRevision=null;if(accepted&&!stale){selectedRun=m.result;nodeExecution={mode:'remote',nodes:m.result.nodes,viewRevision:graph.revision};renderNodeData();executionNodes.clear();for(const n of m.result.nodes)executionNodes.set(n.name,n.status);paintExecution();el('exec-details').hidden=false;el('exec-details-title').hidden=false;el('exec-details').textContent=JSON.stringify(m.result,null,2);}}
 else if(m.type==='execStopResult'){stopping=false;el('exec-state').textContent=m.result.stopRequested?'Stop requested; refresh to confirm':'Stop not requested';refreshRuns();}
-else if(m.type==='execError'){if(m.action==='execRun'){executing=false;el('exec-state').textContent='Run failed';el('exec-output').textContent='No confirmed result.';resultFields(null);}if(m.action==='execList'){listing=false;el('exec-monitor').checked=false;monitor();}if(m.action==='execInspect')inspecting=false;if(m.action==='execStop')stopping=false;execError(m.message);}execButtons();}
+else if(m.type==='execError'){if(m.action==='execRun'){executing=false;el('exec-state').textContent='Run failed';el('exec-output').textContent='No confirmed result.';resultFields(null);}if(m.action==='execList'){listing=false;el('exec-monitor').checked=false;monitor();}if(m.action==='execInspect'){inspecting=false;inspectRequestRevision=null;}if(m.action==='execStop')stopping=false;execError(m.message);}execButtons();}
 
-window.addEventListener('message',e=>{const m=e.data;if(m.type.startsWith('exec')){executionMessage(m);return;}if(m.type==='graph'){graph=m.graph;busy=false;stale=false;if(m.run){execMode.value=m.run.mode==='remote'?'remote':'local';el('exec-input').value=JSON.stringify(m.run.body??{},null,2);inputFields();el('raw-input').open=el('sample-fields').hidden;if(m.run.open&&execPanel.hidden){execPanel.hidden=false;el('execution-toggle').setAttribute('aria-expanded','true');}execMode.onchange();}clearWire();status('');canUndo=m.canUndo===true;el('title').textContent=graph.name;el('diagnostic').dataset.compatible=String(graph.compilable);el('diagnostic').textContent=graph.compilable?'Compiler compatible · '+graph.nodes.length+' nodes':'Not compilable: '+(graph.diagnostic?.message||'unsupported draft');options(el('nodes'),graph.nodes,selected);selected=el('nodes').value;node=null;draw();if(selected)requestNode();buttons();}else if(m.type==='node'&&m.request===nodeRequest&&m.node.id===selected){if(m.node.revision!==graph?.revision){stale=true;status('Workflow changed on disk. Refresh the canvas before editing again.',true);buttons();return;}node=m.node;el('posX').value=node.position[0];el('posY').value=node.position[1];el('params').value=JSON.stringify(node.parameters,null,2);paintJson();el('disabled').checked=node.disabled;buttons();}else if(m.type==='error'){if(m.action==='node'&&m.request!==nodeRequest)return;busy=false;clearWire();if(m.code==='E2811'||m.action==='refresh')stale=true;draw();status(m.message,true);buttons();}else if(m.type==='buildResult'){busy=false;status(m.text);buttons();}else if(m.type==='status')status(m.text);});
-el('move').onclick=()=>{const position=[el('posX').valueAsNumber,el('posY').valueAsNumber];if(position.every(v=>Number.isFinite(v)&&Math.abs(v)<=100000))apply([{kind:'move',id:selected,position}],node.revision);else status('Enter numeric X and Y coordinates between -100000 and 100000.',true);};el('nodes').onchange=()=>pick(el('nodes').value);el('save').onclick=()=>{try{apply([{kind:'parameters',id:selected,parameters:JSON.parse(el('params').value)},{kind:'disabled',id:selected,disabled:el('disabled').checked}]);}catch{status('Parameters must contain valid JSON. Correct the input and apply again.',true);}};el('undo').onclick=()=>{busy=true;buttons();send('undo');};el('compareEdit').onclick=()=>send('compareEdit');el('fit').onclick=()=>{if(!graph||drag)return;const fit=svg.parentElement.classList.toggle('fit');if(!fit)zoom=1;resizeGraph();};el('zoom-in').onclick=()=>changeZoom(zoom+.25);el('zoom-out').onclick=()=>changeZoom(zoom-.25);el('zoom-reset').onclick=()=>changeZoom(1);el('toggle-inspector').onclick=()=>{const panel=el('inspector');panel.hidden=!panel.hidden;document.querySelector('main').classList.toggle('inspector-hidden',panel.hidden);el('toggle-inspector').setAttribute('aria-expanded',String(!panel.hidden));};el('refresh').onclick=()=>{busy=true;buttons();send('refresh');};el('open').onclick=()=>send('open');el('build').onclick=()=>{if(el('build').disabled)return;busy=true;status('Generating code…');buttons();send('build');};busy=true;buttons();resizeGraph();send('refresh');
+window.addEventListener('message',e=>{const m=e.data;if(receiveQuestion(m))return;if(m.type==='expressionPreviewResult'){if(expressionPending?.request===m.request){const callback=expressionPending.callback;expressionPending=undefined;callback(m);}return;}if(m.type.startsWith('exec')){executionMessage(m);receiveQuestion.restoreFocus();return;}if(m.type==='graph'){const changed=graph&&graph.revision!==m.graph.revision;graph=m.graph;busy=false;stale=false;if(changed)clearDetails();if(m.run){execMode.value=m.run.mode==='remote'?'remote':'local';el('exec-input').value=JSON.stringify(m.run.body??{},null,2);inputFields();el('raw-input').open=el('sample-fields').hidden;if(m.run.open&&execPanel.hidden){execPanel.hidden=false;el('execution-toggle').setAttribute('aria-expanded','true');}execMode.onchange();}clearWire();status('');canUndo=m.canUndo===true;el('title').textContent=graph.name;el('diagnostic').dataset.compatible=String(graph.compilable);el('diagnostic').textContent=graph.compilable?'Compiler compatible · '+graph.nodes.length+' nodes':'Not compilable: '+(graph.diagnostic?.message||'unsupported draft');options(el('nodes'),graph.nodes,selected);selected=el('nodes').value;node=null;renderNodeData();draw();if(selected)requestNode();buttons();}else if(m.type==='node'&&m.request===nodeRequest&&m.node.id===selected){if(m.node.revision!==graph?.revision){stale=true;status('Workflow changed on disk. Refresh the canvas before editing again.',true);buttons();return;}node=m.node;el('node-name').value=node.name;el('node-type-version').textContent=node.type.split('.').pop()+' · version '+(node.typeVersion??'Unknown');el('posX').value=node.position[0];el('posY').value=node.position[1];el('params').value=JSON.stringify(node.parameters,null,2);paintJson();renderVisualParameters();el('disabled').checked=node.disabled;renderNodeData();buttons();}else if(m.type==='error'){if(m.action==='node'&&m.request!==nodeRequest)return;busy=false;clearWire();if(m.code==='E2811'||m.action==='refresh')stale=true;draw();status(m.message,true);buttons();receiveQuestion.restoreFocus();}else if(m.type==='buildResult'){busy=false;status(m.text);buttons();receiveQuestion.restoreFocus();}else if(m.type==='status')status(m.text);});
+el('move').onclick=()=>{const position=[el('posX').valueAsNumber,el('posY').valueAsNumber];if(position.every(v=>Number.isFinite(v)&&Math.abs(v)<=100000))apply([{kind:'move',id:selected,position}],node.revision);else status('Enter numeric X and Y coordinates between -100000 and 100000.',true);};el('nodes').onchange=()=>pick(el('nodes').value);el('save').onclick=()=>{try{const operations=[{kind:'parameters',id:selected,parameters:JSON.parse(el('params').value)},{kind:'disabled',id:selected,disabled:el('disabled').checked}];if(el('node-name').value!==node.name)operations.push({kind:'rename',id:selected,name:el('node-name').value});apply(operations);}catch{status('Parameters must contain valid JSON. Correct the input and apply again.',true);}};el('undo').onclick=()=>{busy=true;buttons();send('undo');};el('compareEdit').onclick=()=>send('compareEdit');el('fit').onclick=()=>{if(!graph||drag)return;const fit=svg.parentElement.classList.toggle('fit');if(!fit)zoom=1;resizeGraph();};el('zoom-in').onclick=()=>changeZoom(zoom+.25);el('zoom-out').onclick=()=>changeZoom(zoom-.25);el('zoom-reset').onclick=()=>changeZoom(1);el('toggle-inspector').onclick=()=>{const panel=el('inspector');panel.hidden=!panel.hidden;document.querySelector('main').classList.toggle('inspector-hidden',panel.hidden);el('toggle-inspector').setAttribute('aria-expanded',String(!panel.hidden));};el('refresh').onclick=()=>{busy=true;buttons();send('refresh');};el('open').onclick=()=>send('open');el('build').onclick=()=>{if(el('build').disabled)return;receiveQuestion.rememberFocus(el('build'));busy=true;status('Generating code…');buttons();send('build');};busy=true;buttons();resizeGraph();send('refresh');
 </script></body></html>`;}
-module.exports={renderCanvas,nodePorts,portOperation,scalarEntries,scalarValue,executionInput};
+module.exports={renderCanvas,nodePorts,portOperation,scalarEntries,scalarValue,executionInput,expressionSummary,expressionFields,expressionModeValue,parameterControls,inspectorBounds,inspectorWidth,nodeDataView,acceptsInspection,bindCanvasQuestions,bindInspectorResize};

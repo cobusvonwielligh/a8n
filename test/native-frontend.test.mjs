@@ -78,7 +78,7 @@ test('BMI persistence and store update route to typed React integration, with fa
  assert.deepEqual(promptRoute('Update BMI in the state store',defaultTarget(),detected),{mode:'native',framework:'react',effect:'state'});
  for(const framework of ['vue','svelte'])assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:['typescript',framework]}),{mode:'native',framework,effect:'persistence'});
  assert.deepEqual(promptRoute(prompt,defaultTarget(),{...detected,technologies:['typescript']}),{mode:'native',framework:'none',effect:'persistence'});
- assert.throws(()=>promptRoute(prompt+' using JavaScript',defaultTarget(),detected),{code:'E2940'});
+ assert.deepEqual(promptRoute(prompt+' using JavaScript',defaultTarget(),detected),{mode:'native',framework:'react',effect:'persistence'});
  await writeFile(join(root,'src/api/bmi.ts'),`export interface BmiInput { bmi: number }
 export interface BmiRecord { id: string; bmi: number }
 export interface BmiApi { saveBmi(input: BmiInput): Promise<BmiRecord> }
@@ -113,7 +113,7 @@ test('effect routing covers every catalog technology in a TypeScript project',as
  const detected={technologies:['typescript','angular','rxjs'],language:'typescript',moduleSystem:'esm'};
  assert.deepEqual(promptRoute('Save BMI to a database using Angular',defaultTarget(),detected),{mode:'native',framework:'angular',effect:'persistence'});
  assert.throws(()=>promptRoute('Save BMI to a database using React',defaultTarget(),detected),{code:'E2940'});
- assert.throws(()=>promptRoute(prompt,defaultTarget(),{technologies:['javascript','express'],language:'javascript'}),{code:'E2940'});
+ assert.deepEqual(promptRoute(prompt,defaultTarget(),{technologies:['javascript','express'],language:'javascript'}),{mode:'native',framework:'express',effect:'persistence'});
  for(const input of ['Update BMI in the Redux store','Enqueue a BullMQ job','Save BMI using Prisma'])assert.throws(()=>requireSupportedIntent(input),{code:'E2931'});
  assert.doesNotThrow(()=>requireSupportedIntent('Only prepare a database payload'));
 });

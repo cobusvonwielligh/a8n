@@ -29,9 +29,12 @@ function bounded(value){
 }
 export async function executionDetails(bridge,file,id){
  const run=await owned(bridge,file,id,true),result=run.data?.resultData??{};
+ let budget=128*1024;
  const nodes=Object.entries(result.runData??{}).slice(0,1000).map(([name,entries])=>{
   const attempts=Array.isArray(entries)?entries:[],last=attempts.at(-1)??{};
-  return {name,attempts:attempts.length,status:last.error?'error':last.executionStatus??'recorded',durationMs:typeof last.executionTime==='number'?last.executionTime:null};
+  const value=last.data?.main;let output;
+  if(value!==undefined){const json=JSON.stringify(value);const limit=Math.min(16384,budget);if(json.length<=limit){output={kind:'recorded',value};budget-=json.length;}else if(limit>0){output={kind:'excerpt',text:json.slice(0,limit)};budget-=limit;}else output={kind:'unavailable',reason:'Preview budget exhausted'};}
+  return {name,attempts:attempts.length,status:last.error?'error':last.executionStatus??'recorded',durationMs:typeof last.executionTime==='number'?last.executionTime:null,...(output?{output}:{})};
  });
  const lastNode=result.lastNodeExecuted;
  const last=typeof lastNode==='string'?result.runData?.[lastNode]?.at(-1):null;

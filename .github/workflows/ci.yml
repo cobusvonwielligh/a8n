@@ -1,5 +1,12 @@
 name: A8N CI
 on: [push, pull_request]
+# Superseded feature-branch runs must not occupy the release queue.
+# Keep push and PR proofs separate: PRs exercise GitHub's merge ref.
+# Main and tag runs are unique and never canceled by this policy.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && github.run_id || 'latest' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+
 permissions:
   contents: read
 jobs:
@@ -15,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm install --no-save --ignore-scripts --package-lock=false prettier@3.6.2
       - run: npm test
@@ -51,6 +60,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm install --no-save --ignore-scripts --package-lock=false prettier@3.6.2
       - run: npm test
@@ -79,6 +90,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - uses: actions/setup-python@v5
         with:
@@ -130,6 +143,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: node scripts/live-discount.mjs > discount-reference.json
       - run: node scripts/live-model-replay.mjs > model-replay.json
@@ -156,6 +171,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - name: Download pinned local inference runtime and model
         run: |
@@ -197,6 +214,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: node --test test/native-real-runtime.test.mjs
         env:
@@ -212,6 +231,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - name: Exercise generated handlers using real Hono and Next.js servers
         shell: bash

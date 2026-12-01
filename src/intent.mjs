@@ -37,7 +37,6 @@ export function promptRoute(prompt,settings,detected){
  if(!explicit&&!effective.adapter&&client.length>1)throw new NexusError('E2820','Multiple frontend frameworks detected; select the intended framework',{reason:'ambiguous-framework'});
  const framework=explicit??effective.adapter??(client.length===1?client[0]:supported.length===1?supported[0]:frameworks.length===1?frameworks[0]:'none');
  const language=requested.language??effective.language;
- if(language==='javascript')throw new NexusError('E2940','Project-native integration currently requires TypeScript declarations; native JavaScript is not supported.',{reason:'native-typescript-required'});
- if(language!=='typescript'&&!detected.technologies.includes('typescript'))return {mode:'workflow'};
+ if(!['javascript','typescript'].includes(language)&&!detected.technologies.some(t=>['javascript','typescript'].includes(t)))return {mode:'workflow'};
  return {mode:'native',framework,effect};
 }

@@ -1,8 +1,36 @@
 # A8N - Status and release gates
 
-## v0.3.0 release scope
+## Current release and development candidate
 
-See [the consolidated release contract](RELEASE-0.3.0.md) for current functionality and limitations. The sections below preserve historical development evidence; historical limitations are not necessarily current.
+Source version: **v0.5.0**. Check [Releases](https://github.com/cobusvonwielligh/a8n/releases) for publication status. The release umbrella is [PR #79](https://github.com/cobusvonwielligh/a8n/pull/79).
+
+Release focus: [v0.5.0 release acceptance contract](RELEASE-0.5.0-SCOPE.md). The owner prioritizes a complete extension-first journey and bounded, fully verified capabilities over new feature breadth. PRs #95 and #96 are integrated. Baseline `217b0be4b63934ec0e951946bc89d1fdb545bf23` passed all nine jobs in [CI 46502251851](https://github.com/cobusvonwielligh/a8n/actions/runs/46502251851). This is exact-commit evidence, not release approval.
+
+| Capability | Candidate contract | Boundary |
+| --- | --- | --- |
+| Standalone compilation | Restricted n8n graph to deterministic JS/TS | Documented node/version/expression subset; not general n8n parity |
+| Standalone framework adapters | Express, Fastify, Hono, Next.js, React, Vue, Svelte | Client adapters require a caller-provided transport; host mounts server handlers |
+| Native orchestration | Typed project services, native TS and checked JS/JSDoc; supported frontend/server targets and neutral functions | Requires indexed verified contracts; no invented endpoints, credentials or arbitrary component edits |
+| Technology detection | Bounded package metadata and explicit selection | Detection is not dedicated framework emission |
+| Local persistence | Reviewed IndexedDB store plus explicit React/Vue/Svelte bindings | Browser origin only; not a remote database; automatic call-site wiring and migration policy remain incomplete |
+| Extension | Visual editing, resize, inline review and recovery, bounded recorded remote output | Local intermediate traces, full three-pane inspector, drag-and-drop and exhaustive theme/viewport verification remain open |
+| AI | Optional configured provider, contextual planner and role-based review | No universal provider/model compatibility or guaranteed correctness |
+
+**Evidence:** previous combined head `66201bd` passed both complete CI pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474256953), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474240569)). Linux Node 24: 474 tests, 467 passed, 0 failed, 7 skipped. Vue/Svelte head `ba1587f` passed both pipelines ([PR](https://github.com/cobusvonwielligh/a8n/actions/runs/46474648430), [push](https://github.com/cobusvonwielligh/a8n/actions/runs/46474625840)); Linux Node 24: 472 tests, 465 passed, 0 failed, 7 skipped. These counts are separate suites, not additive unique tests. Combined integration and documentation changes require fresh exact-head verification. A successful job is not proof that optional gated tests ran; report skips and scope separately.
+
+## Remaining acceptance coverage
+
+- Actual BMI app wiring, migration, reload, delete/undo and rollback; equivalent supported-target proof.
+- Visual expressions with real sample data and compiler-backed validation.
+- Complete advertised n8n-lite operation matrix and pinned differential proof.
+- Inline AI setup, progress, cancellation, review and recovery in the installed VSIX.
+- Catalog-backed three-pane inspector with data provenance and accessibility proof.
+
+The integrated umbrella includes the bounded BMI source-wiring path and consolidated AI UX #98. At `bf778ce`, [CI 46560791117](https://github.com/cobusvonwielligh/a8n/actions/runs/46560791117) passed 9/9 jobs including installed remote-stop consent. The subsequent credential input-contract correction and version staging are newer than that evidence. The owner authorized publication and deferred further discretionary development/acceptance work; the existing release pipeline still requires successful main CI. General automatic source wiring and complete actual-app installed prompt/rollback coverage remain limited.
+
+## Historical v0.3.0 release scope
+
+See [the historical release contract](RELEASE-0.3.0.md). The sections below preserve historical development evidence; historical limitations are not necessarily current.
 
 ## Historical development snapshot
 

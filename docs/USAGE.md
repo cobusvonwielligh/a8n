@@ -2,13 +2,11 @@
 
 > Detailed commands and historical notes retained from v0.1.1. See the [current quick start](../README.md) for installation.
 
-**A8N - Intelligence, compiled.**
+**Context-aware workflow studio.**
 
-Agent → n8n → Nexus: the bridge between executable AI-designed logic and native, context-aware code.
+Design workflows inside VS Code or from the CLI. Compile the supported subset into standalone JS/TS, or review typed native integration against existing project contracts. The optional n8n bridge supports external editing and reference execution. Compilation is deterministic and requires no AI, network calls or n8n runtime.
 
-A8N is an experimental local-first developer tool. Design a workflow with an AI model or by hand, open it in the real n8n editor, change any node you wish, pull the saved draft, and compile the supported subset into standalone TypeScript. Compilation itself is deterministic and uses no AI, network calls, or n8n runtime.
-
-**v0.1.1 development candidate.** The sidebar puts the selected workflow, prompt composer and canvas actions together. Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. A constrained local Qwen model produced a three-node workflow. The inference record includes the rejected drafts and the accepted prompt. See the [verification scope](STATUS.md).
+**Historical v0.1.1 evidence.** The sidebar puts the selected workflow, prompt composer and canvas actions together. Five discount fixtures have matched the compiled workflow and n8n 1.119.2 over HTTP. The editable canvas has been exercised in VS Code 1.96.4. A constrained local Qwen model produced a three-node workflow. The inference record includes the rejected drafts and the accepted prompt. See the [verification scope](STATUS.md).
 
 ## Prompt costs and local storage
 
@@ -41,7 +39,7 @@ The public npm package is provisionally named `a8nexus`, with `a8n` as the main 
 
 ## The visual workflow editing loop
 
-A8N deliberately uses **the actual n8n editor**, not an imitation. Use a separate development instance, set up n8n's user account and API key, and set these environment variables in your own terminal. Never commit keys or put them in a command argument.
+A8N has its own local canvas. To use the optional external n8n editor, connect a separate development instance with its own user account and API key. Set these environment variables in your terminal. Never commit keys or put them in a command argument.
 
 ```sh
 export N8N_URL=http://localhost:5678
@@ -203,6 +201,6 @@ One run with compiler 0.0.2, Node v24.22.3, Linux 6.18.57 x64 and an Intel Xeon 
 
 In a trusted local Git workspace, use `a8n integrate --stdin --yes` and supply requirements on stdin; add `--expand-query` for an extra model request containing the requirements only. A8N returns a typed preview, not an applied change. The declared v2 targets are function, nestjs-provider, express-handler, fastify-handler, hono-handler and next-handler. HTTP factories require a caller-supplied parser and manual registration.
 
-The default VS Code composer automatically routes recognised external-action and state-store prompts in TypeScript projects to project-native integration across the technology catalog. React, Vue and Svelte have dedicated client targets; NestJS, Express, Fastify, Hono and Next.js have dedicated server targets. Other detected frameworks and libraries can use framework-neutral typed service functions when indexed contracts support the operation; this is not a dedicated adapter. Ambiguous client targets require a selection. It previews existing typed API and store calls rather than generating a standalone webhook or inventing a database. Use **Use my existing code** explicitly for other project-native requests. Native JavaScript and missing API/store declarations are not supported by this route; add the appropriate typed service contracts first. No project files are changed until the reviewed preview is applied.
+The default VS Code composer automatically routes recognised external-action and state-store prompts in TypeScript projects to project-native integration across the technology catalog. React, Vue and Svelte have dedicated client targets; NestJS, Express, Fastify, Hono and Next.js have dedicated server targets. Other detected frameworks and libraries can use framework-neutral typed service functions when indexed contracts support the operation; this is not a dedicated adapter. Ambiguous client targets require a selection. It previews existing typed API and store calls rather than generating a standalone webhook or inventing a database. Use **Use my existing code** explicitly for other project-native requests. JavaScript ESM output can reuse existing exported objects, classes or JSDoc contracts without a TypeScript project configuration. Missing or unverified service contracts still block preview; JavaScript NestJS decorator/DI generation is not supported. No project files are changed until the reviewed preview is applied.
 
 The sidebar opens the native graph for editing. Add or remove calls/guards, edit data ports, validate and review the file changes. For a previously applied integration, select Open applied native graph, which parses the tracked source and checks re-emission equivalence. Unsupported edits or conflicts are rejected. The CLI exposes `a8n integration source-graph --stdin` (JSON with file), `a8n integration graph-update --stdin` (graph JSON), and revision-checked update/rollback. Backups may contain source; keep them local.

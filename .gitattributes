@@ -1,0 +1,4 @@
+# Preserve the exact approved logo bytes on every platform.
+/extensions/vscode/marketplace-icon.png -text
+/extensions/vscode/icon.svg -text
+/docs/assets/marketplace-icon.svg -text
