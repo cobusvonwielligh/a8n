@@ -111,6 +111,9 @@ def exercise_prompt(page, sidebar, workspace):
             page.screenshot(path=Path(evidence) / "prompt-loading.png")
         release.set()
         expect(sidebar.locator("#result")).to_contain_text("Workflow updated.", timeout=30000)
+        # Check the final idle state as well, so a generic completion message cannot overwrite success.
+        expect(sidebar.locator("#roles")).to_be_enabled()
+        expect(sidebar.locator("#result")).to_contain_text("Workflow updated.")
         expect(sidebar.locator("#recovery-hint")).to_be_hidden()
         expect(prompt).to_have_value("")
         assert json.loads(file.read_text())["name"] == candidate["name"]

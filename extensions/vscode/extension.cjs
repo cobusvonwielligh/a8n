@@ -453,12 +453,13 @@ function activate(context) {
         if(!completed){result('Generation cancelled.');return;}
         if(draft!==undefined)await view?.webview.postMessage({type:'sent',prompt:draft});
         result('Workflow updated. Open the canvas to review the generated nodes, then Compile or Verify.');
+        return;
       }
       else if(name==='verify') {
         const fixtures=await chooseWorkspaceJson({root:root(),window:inline,guard,title:'Select acceptance fixtures',initial:path.dirname(f)});if(!fixtures)return;
         const fixture=await contained(fixtures);saved(fixture);const out=await cli(['verify',f,'--fixtures',fixture]);await showResult(out);return;
       }
-      if(name!=='open'&&name!=='build')result(`A8N: ${name} completed`);
+      if(name!=='open'&&name!=='build'&&!resultText)result(`A8N: ${name} completed`);
     }catch(e){errorText=e.message;if(!view?.visible)await vscode.commands.executeCommand('a8nexus.dashboard.focus').catch(()=>{});log.appendLine(e.message);}finally{busy=false;progressText='';finishRun();refresh();}
   }
   function refresh(){
