@@ -371,6 +371,9 @@ function activate(context) {
     panel.onDidChangeViewState(()=>{if(!panel.visible)questions.dispose(panel);});
     panel.onDidDispose(()=>{disposed=true;questions.dispose(panel);sub.dispose();});
     panel.webview.html=renderCanvas();
+    // Run is an explicit user action. Activate its editor rather than leaving
+    // the sidebar or an earlier editor focused while the webview initializes.
+    if(openRun)panel.reveal(panel.viewColumn,false);
   }
   async function sendTarget(v,settings){
     try{guard();const args=['workspace','target',...(settings===undefined?[]:['--stdin','--yes'])];const response=JSON.parse(await cli(args,{},settings===undefined?undefined:JSON.stringify(settings)));if(view===v)await v.webview.postMessage({type:'target',target:response});}

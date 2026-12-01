@@ -435,7 +435,7 @@ body.vscode-high-contrast #execution-panel[data-running="true"],body.vscode-high
 #result-fields div{border:1px solid var(--a8n-border);border-radius:8px;padding:8px}
 #result-fields strong{font-size:16px;overflow-wrap:anywhere}
 #position-details{margin-top:12px}
-@media(max-width:320px){body{padding:8px}.header-title{flex-wrap:wrap}.canvas-heading{flex-basis:100%}.run-actions{width:100%}#execution-toggle{width:100%}.graph-toolbar{gap:4px}}
+@media(max-width:320px){body{padding:8px}.header-title{flex-wrap:wrap}.canvas-heading{flex-basis:100%}.run-actions{width:100%}#execution-toggle{width:100%}.graph-toolbar{gap:4px}#execution-panel{padding:8px;min-width:0}.exec-controls label,#remote-controls label{min-width:0}.exec-actions button{flex:1 1 100%;min-width:0}#remote-controls select{min-width:0}.graph-panel:has(#execution-panel:not([hidden])) .canvas{height:clamp(120px,24vh,200px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 #visual-parameters {border:0;padding:0;margin:0;min-width:0}
 #node-data{display:grid;gap:8px;margin:12px 0}

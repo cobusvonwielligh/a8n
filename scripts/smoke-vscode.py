@@ -1007,6 +1007,9 @@ def exercise_inline_credentials(page, workspace):
         adopted = workspace / "remote-smoke.workflow.json"
         original = adopted.read_bytes()
         assert not posts, "Adoption must be remote read-only"
+        # Restore the workbench foreground after the independent browser proof.
+        # Keep real locator clicks and the existing narrow viewport intact.
+        page.bring_to_front()
         sidebar.locator('button[data-action="run"]').click()
         canvas = webview(page, "#build", title="Smoke remote")
         expect(canvas.locator("#title")).to_have_text("Smoke remote")
