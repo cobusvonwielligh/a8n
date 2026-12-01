@@ -312,12 +312,15 @@ def exercise(page, workspace):
       const send=toolbar.querySelector('#send').getBoundingClientRect();
       const model=toolbar.querySelector('.model-button').getBoundingClientRect();
       const icon=toolbar.querySelector('#send svg').getBoundingClientRect();
+      const label=toolbar.querySelector('#send span').getBoundingClientRect();
       return {rolesHeight:roles.height,sendHeight:send.height,modelHeight:model.height,
         aligned:Math.abs(roles.top-send.top)<1,iconWidth:icon.width,iconHeight:icon.height,
-        centered:Math.abs(icon.left+icon.width/2-send.left-send.width/2)<1};
+        centered:Math.abs((icon.left+label.right)/2-(send.left+send.width/2))<1,
+        iconAligned:Math.abs(icon.top+icon.height/2-send.top-send.height/2)<1,
+        labelVisible:label.width>0&&label.height>0};
     }""")
     assert geometry["rolesHeight"] == geometry["sendHeight"] == geometry["modelHeight"] == 32, geometry
-    assert geometry["aligned"] and geometry["centered"], geometry
+    assert geometry["aligned"] and geometry["centered"] and geometry["iconAligned"] and geometry["labelVisible"], geometry
     assert geometry["iconWidth"] == geometry["iconHeight"] == 16, geometry
     # More actions remains discoverable without opening an outer disclosure.
     expect(sidebar.get_by_role("heading", name="More actions", exact=True)).to_be_visible()
