@@ -138,3 +138,19 @@ test('question choice IDs retain the original order if the caller mutates its li
  items.reverse();h.bridge.handle(h.view,{action:'inlineAnswer',id,value:'0'});
  assert.equal(await answer,'Keep');
 });
+
+
+test('all studio graph panels use an existing editor group after the first split',async()=>{
+ const columns={One:1,Two:2,Beside:-2};
+ const groups={all:[{viewColumn:1}],activeTabGroup:{viewColumn:1}};
+ assert.equal(setup.studioEditorColumn(groups,columns),columns.Beside);
+ groups.all.push({viewColumn:2});groups.activeTabGroup=groups.all[1];
+ for(let i=0;i<10;i++)assert.equal(setup.studioEditorColumn(groups,columns),2);
+ groups.all.push({viewColumn:3});groups.activeTabGroup=groups.all[2];
+ assert.equal(setup.studioEditorColumn(groups,columns),2);
+ groups.all=[{viewColumn:1},{viewColumn:3}];
+ assert.equal(setup.studioEditorColumn(groups,columns),3);
+ const {readFile}=await import('node:fs/promises');
+ const host=await readFile(new URL('../extensions/vscode/extension.cjs',import.meta.url),'utf8');
+ assert.equal((host.match(/createWebviewPanel\([^\n]+studioEditorColumn\(/g)||[]).length,3);
+});

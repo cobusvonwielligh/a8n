@@ -217,4 +217,14 @@ async function chooseWorkspaceJson({root,window,guard,title='Select local workfl
   }catch{errorText='The selected entry changed or cannot be accessed. Choose another.';}
  }
 }
-module.exports={parseInput,executionDefaults,setupWizard,detectedProfile,setupSummary,smartSetup,inlineWindow,chooseWorkspaceJson};
+// Prefer the existing second editor group for all A8N graph panels. A relative
+// Beside placement from an already-split editor can create another group on
+// every open; absolute placement keeps repeated opens bounded without closing
+// any user tabs or changing the user's split layout.
+function studioEditorColumn(tabGroups, columns) {
+ const groups=tabGroups.all;
+ if(groups.length===1)return columns.Beside;
+ if(groups.some(group=>group.viewColumn===columns.Two))return columns.Two;
+ return tabGroups.activeTabGroup?.viewColumn??groups[0]?.viewColumn??columns.One;
+}
+module.exports={parseInput,executionDefaults,setupWizard,detectedProfile,setupSummary,smartSetup,inlineWindow,chooseWorkspaceJson,studioEditorColumn};

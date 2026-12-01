@@ -1010,8 +1010,12 @@ def exercise_inline_credentials(page, workspace):
         # Restore the workbench foreground after the independent browser proof.
         # Keep real locator clicks and the existing narrow viewport intact.
         page.bring_to_front()
+        editor_groups = page.locator(".editor-group-container")
+        before_groups = editor_groups.count()
+        assert before_groups >= 1
         sidebar.locator('button[data-action="run"]').click()
         canvas = webview(page, "#build", title="Smoke remote")
+        assert editor_groups.count() <= max(2, before_groups), "Run must reuse an existing editor group"
         expect(canvas.locator("#title")).to_have_text("Smoke remote")
         canvas.locator("#exec-mode").select_option("remote")
         expect(canvas.locator('#exec-select option[value="smoke-run"]')).to_have_count(1, timeout=30000)

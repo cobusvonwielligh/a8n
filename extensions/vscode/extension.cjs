@@ -7,7 +7,7 @@ const exec = promisify(execFile);
 const { renderSidebar } = require('./sidebar.cjs');
 const { renderPreview } = require('./preview.cjs');
 const { renderCanvas } = require('./canvas.cjs');
-const { smartSetup, detectedProfile, executionDefaults, inlineWindow, chooseWorkspaceJson } = require('./setup.cjs');
+const { smartSetup, detectedProfile, executionDefaults, inlineWindow, chooseWorkspaceJson, studioEditorColumn } = require('./setup.cjs');
 const { renderNativeCanvas, editedGraph } = require('./native-canvas.cjs');
 const { integrationFiles,previewSummary,reviewText,applySummary,inlineReview } = require('./integration-review.cjs');
 
@@ -207,7 +207,7 @@ function activate(context) {
   }
   async function nativeCanvas(){
     if(!nativePreview?.graph)return;
-    const panel=vscode.window.createWebviewPanel('a8nexus.nativeCanvas','A8N · Native Integration Graph',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
+    const panel=vscode.window.createWebviewPanel('a8nexus.nativeCanvas','A8N · Native Integration Graph',studioEditorColumn(vscode.window.tabGroups,vscode.ViewColumn),{enableScripts:true,localResourceRoots:[]});
     let snapshot=nativePreview,closed=false;
     const workspace=root();
     panel.webview.html=renderNativeCanvas();
@@ -307,7 +307,7 @@ function activate(context) {
     return message;
   }
   async function canvas(f,openRun=false){
-    const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
+    const panel=vscode.window.createWebviewPanel('a8nexus.canvas','A8N · Workflow Canvas',studioEditorColumn(vscode.window.tabGroups,vscode.ViewColumn),{enableScripts:true,localResourceRoots:[]});
     let pending=Promise.resolve(),disposed=false;
     function ensureActive(){guard();if(disposed||!panel.visible)throw new Error('Canvas is no longer visible. Reopen it to continue.');}
     const questions=inlineWindow({getView:()=>disposed?undefined:panel,focus:()=>panel.reveal(),guard:ensureActive});
@@ -421,7 +421,7 @@ function activate(context) {
       if(name==='local'){await vscode.window.showTextDocument(vscode.Uri.file(f));return;}
       if(name==='preview'){
         const graph=JSON.parse(await cli(['inspect',f]));
-        const panel=vscode.window.createWebviewPanel('a8nexus.graph','A8N · Workflow Preview',vscode.ViewColumn.Beside,{enableScripts:true,localResourceRoots:[]});
+        const panel=vscode.window.createWebviewPanel('a8nexus.graph','A8N · Workflow Preview',studioEditorColumn(vscode.window.tabGroups,vscode.ViewColumn),{enableScripts:true,localResourceRoots:[]});
         panel.webview.html=renderPreview(graph);
         panel.webview.onDidReceiveMessage(m=>{if(m.action==='open')action('open');});return;
       }
