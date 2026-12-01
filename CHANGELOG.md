@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2
+
+- Recover native integration automatically when a model exhausts its output token budget. Retry with compact JSON and a provider-specific increased budget, preserving requirements and project evidence.
+- Fall back to provider defaults when the increased budget is rejected. Incomplete plans remain unapplied; cancellation and explicit review are preserved.
+
 ## 0.5.1
 
 - Automatically recover from standalone E2931 refusals in the extension composer by planning native integration against existing project contracts.
