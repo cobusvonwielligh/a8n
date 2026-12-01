@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.3
+
+- Refine the sidebar, composer, node cards and inspector with accessible theme-specific colours.
+- Replay the actual local compiled execution path with directional animation, completion and failure markers; untaken branches remain neutral.
+- Add reviewed five-minute BMI monitoring and a main-page alert for the verified legacy React application. The check runs only while the app is open; existing storage and measurements are preserved.
+
 ## 0.5.2
 
 - Recover native integration automatically when a model exhausts its output token budget. Retry with compact JSON and a provider-specific increased budget, preserving requirements and project evidence.

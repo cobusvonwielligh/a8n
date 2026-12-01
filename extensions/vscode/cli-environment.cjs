@@ -107,7 +107,7 @@ function commandDiagnostic(command, stderr, exitSignal) {
     'artifact-conflict':'An existing output file was modified or is not managed by A8N.'
   };
   const reason=diagnostic?.details?.reason;
-  if(code==='E2940'&&reason==='missing-native-contracts')hint='No verified native plan can satisfy this request using the available application contracts. Inspect prompt context evidence; missing services or unsupported application behavior may require an implementation first. Your prompt and project files are unchanged.';
+  if(code==='E2940'&&reason==='missing-native-contracts')hint='No verified plan can satisfy this request with the available application services. A8N cannot create a missing database/API on this route; unsupported scheduling or source wiring may also require a different integration. Inspect prompt context evidence. No project files changed.';
   if(code==='E2940'&&reason==='browser-monitor-contract-missing')hint='The five-minute BMI monitor needs the supported React BMI application source revision. The current source differs or is not indexed. No project files changed.';
   if(code==='E2940'&&reason==='native-framework-missing')hint='The requested framework was not detected in the workspace. Open the correct project or choose an installed framework.';
   if(code==='E2940'&&reason==='native-typescript-required')hint='Native integration requires existing exported API/store contracts. JavaScript may use existing exported objects, classes or JSDoc contracts; TypeScript may use exported declarations.';

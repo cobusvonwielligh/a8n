@@ -91,3 +91,19 @@ for(const f of p.files){
 git('diff','--exit-code');
 assert.deepEqual(applicationChanges(),[]);
 console.log('Exact BMI source preview, cancellation, failure rollback, apply, pinned compiler/build, browser journey and source rollback passed.');
+
+const monitoringPrompt='create new workflow for updating the bmi info every 5 minutes on a shedule and checks weather you are obese. if you are obese, an alert appear on the main page';
+const monitor=await planNative({complete:async()=>{throw Error('The verified monitor must not call a model');}},root,monitoringPrompt,options);
+assert.equal(monitor.plan.kind,'bmi-react-monitor');
+assert.equal(monitor.verification.passed,true,JSON.stringify(monitor.verification));
+assert.equal(monitor.semantics.intervalMs,300000);
+assert.equal(monitor.semantics.scope,'mounted-page');
+assert.equal(monitor.files.length,2);
+assert.deepEqual(applicationChanges(),[]);
+await apply(root,monitor.plan,monitor.revision);
+try{
+ for(const f of monitor.files)assert.equal(await readFile(resolve(root,f.path),'utf8'),f.after);
+ execFileSync(process.execPath,['node_modules/typescript/bin/tsc','--noEmit'],{cwd:root,stdio:'inherit'});
+}finally{await rollbackNative(root,monitor.revision);}
+assert.deepEqual(applicationChanges(),[]);
+console.log('Exact BMI monitor route, two-file apply, legacy compiler and rollback passed.');
